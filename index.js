@@ -19,6 +19,7 @@
  * `personal-bot` agent preset.
  */
 import { PersonalBotService } from './src/host/service.js'
+import { pairComputer } from './src/host/pair.js'
 import { personalBotDomainSpec } from './src/host/store.js'
 
 export const name = 'personal-bot-host'
@@ -137,6 +138,26 @@ export async function apply(ctx, config) {
         }
       },
     }), 'personal-bot owner controls')
+    connectionCtx.effect(() => connectionCtx.connection.fetch.register({
+      path: '/api/personal-bot/cloud',
+      methods: ['POST'],
+      requestBody: 'buffered',
+      fetch: async request => {
+        if (request.headers.get('content-type')?.split(';')[0] !== 'application/json') return new Response(null, { status: 415 })
+        const headers = { 'cache-control': 'no-store' }
+        try {
+          const input = await request.json()
+          if (input.type === 'pair') {
+            if (request.headers.get('x-xixi-pair') !== 'owner') return new Response(null, { status: 403 })
+            return Response.json(await pairComputer(input.target, request.signal), { headers })
+          }
+          return Response.json(await service.cloud.owner(input, request.signal), { headers })
+        } catch (error) {
+          const code = ['AUTH', 'HOST_KEY', 'OFFLINE', 'DESKTOP', 'TAKEOVER', 'NOT_CONFIGURED'].includes(error.message) ? error.message : 'INVALID'
+          return Response.json({ ok: false, code }, { headers })
+        }
+      },
+    }), 'personal-bot cloud computer')
     const register = (path, handler) => connectionCtx.effect(() => connectionCtx.connection.fetch.register({
       path,
       methods: ['POST'],

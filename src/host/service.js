@@ -5,11 +5,13 @@
  * state machine, target/session reads, the tool Guard, and the optional
  * same-origin UI bridge. It is registered as `ctx.personalBot`.
  */
+import { CloudComputer } from './cloud.js'
 import { createProject } from './workspace.js'
 import { ActivityFeed } from './activity.js'
 import { PersonalAgenda, Confirmations } from './personal.js'
 import { randomUUID } from 'node:crypto'
-import { mkdir, realpath } from 'node:fs/promises'
+import { mkdir, realpath, readFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import { hostname, platform } from 'node:os'
 import {
   ACTIVE_TASK_SET,
@@ -138,6 +140,7 @@ export class PersonalBotService {
     this.feed = new ActivityFeed()
     this.agenda = new PersonalAgenda(personal)
     this.confirmations = new Confirmations()
+    this.cloud = new CloudComputer(this.agenda, this.confirmations)
     if (this.agenda.read().takeover) this.desktop.interrupt('Owner has control')
     this.logger = logger ?? null
     /** @type {Promise<any>|null} */
@@ -189,11 +192,13 @@ export class PersonalBotService {
   }
 
   personalState() {
-    const { paused, revision, counts, timeline } = this.desktop.report()
+    const { paused, revision, counts, timeline, latencyMs } = this.desktop.report()
+    const remote = this.cloud.desktop.report()
     return {
       ...this.agenda.read(), zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       tools: this.availableTools(),
-      desktop: { paused, revision, counts, timeline: timeline.slice(-5) },
+      desktop: { paused, revision, counts, latencyMs, timeline: timeline.slice(-5) },
+      cloudActivity: { counts: remote.counts, latencyMs: remote.latencyMs, timeline: remote.timeline.slice(-6) },
       requests: this.confirmations.list(),
     }
   }
@@ -212,11 +217,21 @@ export class PersonalBotService {
       return
     }
     await this.agenda.edit(input)
+    if (input.action === 'cloud' || input.action === 'takeover') this.cloud.interrupt()
     if (input.action === 'takeover') {
       if (input.value) {
         this.desktop.interrupt('Owner took control')
         this.confirmations.close()
       } else this.desktop.resume()
+    }
+  }
+
+  async cloudStep(agent, input, signal) {
+    this._assertRegisteredCaller(agent)
+    try {
+      return await this.cloud.bot(agent, input, signal, this.ctx.get?.('attachments'))
+    } catch {
+      throw invalidArgument('Cloud operation unavailable, interrupted or declined. Check owner controls and observe again before acting. Do not replay commands.')
     }
   }
 
@@ -438,6 +453,7 @@ export class PersonalBotService {
 
   dispose() {
     this._disposed = true
+    this.cloud.interrupt()
     clearInterval(this._maintenance)
     clearInterval(this._clock)
     this.confirmations.close()
@@ -2411,7 +2427,20 @@ export class PersonalBotService {
     }
   }
 
+  async importCloudTarget() {
+    if (!this.agenda.table || this.agenda.read().cloud !== undefined) return
+    try {
+      const file = join(botHomeDirectory(), '..', 'cloud.json')
+      const target = JSON.parse(await readFile(file, 'utf8'))
+      await this.agenda.edit({ action: 'cloud', target })
+    } catch (error) {
+      if (error.code !== 'ENOENT') this._log('warn', 'Cloud provisioning was skipped')
+    }
+  }
+
   async start() {
+    // A single-use bootstrap for provisioning without writing to a live DSH database.
+    await this.importCloudTarget()
     const tick = () => {
       if (!this._disposed && !this._hiding) void this.agenda.tick(plan => this.deliverPlan(plan))
         .catch(error => this._log('warn', 'Schedule check failed: ' + error.message))

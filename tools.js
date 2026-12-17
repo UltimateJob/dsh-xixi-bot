@@ -29,7 +29,7 @@ function tool(definition) {
     name: definition.name,
     description: definition.description,
     parameters: definition.parameters,
-    output: { schema: definition.outputSchema ?? OUTPUT_SCHEMA, render: textRender },
+    output: { schema: definition.outputSchema ?? OUTPUT_SCHEMA, render: definition.render ?? textRender },
     host: 'independent',
     execute: definition.execute,
   }
@@ -226,6 +226,24 @@ function defineTools(service) {
         additionalProperties: false,
       },
       execute: (args, exec) => call('manageConnector', ['remove', args.connector_id, null, exec.signal], exec),
+    }),
+    tool({
+      name: 'personal_bot_cloud',
+      description: 'Use the owner-configured SSH computer. Check status first. Use launch with app browser, files or terminal to switch applications. Run one shell command or observe the remote desktop. Observe returns an image and a frame_id good for one gesture only. Coordinates are 1280 × 800. Commands and gestures require confirmation in Activity. Verify outcomes by observing again. Never retry an uncertain command.',
+      parameters: {
+        type: 'object', additionalProperties: false, required: ['type'],
+        properties: {
+          type: { type: 'string', enum: ['status', 'run', 'launch', 'observe', 'click', 'double_click', 'key', 'type', 'scroll'] },
+          app: { type: 'string', enum: ['browser', 'files', 'terminal'] },
+          frame_id: { type: 'string' }, command: { type: 'string' },
+          x: { type: 'integer' }, y: { type: 'integer' }, key: { type: 'string' },
+          text: { type: 'string' }, delta: { type: 'integer' },
+        },
+      },
+      render: (args, { attachment, ...value }) => [
+        ...textRender(args, value), ...(attachment ? [{ type: 'image', attachment }] : []),
+      ],
+      execute: (args, exec) => call('cloudStep', [args, exec.signal], exec),
     }),
     tool({
       name: 'personal_bot_agenda',

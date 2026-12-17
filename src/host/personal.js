@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { cloudSchema } from './cloud.js'
 import { z } from 'zod'
 
 const planSchema = z.object({
@@ -10,6 +11,7 @@ const planSchema = z.object({
 })
 
 export const personalSchema = z.object({
+  cloud: cloudSchema.nullable().optional(),
   memories: z.array(z.object({
     id: z.string(), text: z.string().trim().min(1).max(600), updatedAt: z.number().int(),
   })).max(50).optional(),
@@ -53,6 +55,10 @@ export class PersonalAgenda {
   edit(input, now = Date.now()) {
     return this.change(state => {
       switch (input.action) {
+        case 'cloud':
+          if (input.target === null) state.cloud = null
+          else state.cloud = cloudSchema.parse(input.target)
+          return
         case 'remember':
         case 'forget': {
           const notes = state.memories ??= []
