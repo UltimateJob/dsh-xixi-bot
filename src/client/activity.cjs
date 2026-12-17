@@ -1,7 +1,6 @@
 "use strict";
 
 const paths = {
-  memory: "M3 21 17 7M6 18v-6l8-8a4.25 4.25 0 0 1 6 6l-8 8H6Zm5-5h5",
   add: "M5 12h14M12 5v14",
   arrow: "m6 9 6 6 6-6",
   jobs: "M3 5h18v14H3zM7 9l3 3-3 3m6 0h4",
@@ -35,63 +34,16 @@ function createActivity(React) {
       h("path", { d: paths[key] || paths.unknown }));
   }
 
-  function group(t, kind, count, open, toggle, body, extra) {
+  function group(t, kind, count, open, toggle, body) {
     return h("section", { className: "wl-group", "data-activity": kind },
       h("div", { className: "wl-head" },
         h("h3", null, h("button", { type: "button", "aria-expanded": open, onClick: toggle },
-          kind === "memory" ? glyph(kind, 17) : null, t("feed." + kind),
-          count ? h("small", null, count) : null, glyph("arrow", 13))),
-        extra),
+          t("feed." + kind),
+          count ? h("small", null, count) : null, glyph("arrow", 13)))),
       open ? body : null);
   }
 
-  function Memory({ t, state }) {
-    const [open, setOpen] = useState(true);
-    const [all, setAll] = useState(false);
-    const [draft, setDraft] = useState(null);
-    const [removing, setRemoving] = useState(false);
-    const [failed, setFailed] = useState(false);
-    if (!state.data) return null;
-    const items = state.data.memories || [];
-    function edit(note) {
-      setDraft(note);
-      setOpen(true);
-      setFailed(false);
-      setRemoving(false);
-    }
-    async function submit(action) {
-      if (await state.request({ ...draft, action })) edit(null);
-      else setFailed(true);
-    }
-    const add = () => edit({ text: "" });
-    const control = (label, onClick, disabled, className = "wl-link") =>
-      h("button", { type: "button", className, onClick, disabled: state.busy || disabled }, t(label));
-    const body = draft ? h("div", { className: "dpb-personal wl-editor" },
-      h("textarea", { autoFocus: true, rows: 4, value: draft.text, maxLength: 600, disabled: state.busy,
-        "aria-label": t("feed.memory"), placeholder: t("feed.example"),
-        onChange: e => { setDraft({ ...draft, text: e.target.value }); setRemoving(false); },
-        onKeyDown: e => {
-          if (e.nativeEvent?.isComposing) return;
-          if (e.key === "Escape") edit(null);
-          if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && draft.text.trim()) { e.preventDefault(); submit("remember"); }
-        } }),
-      h("small", { role: failed ? "alert" : undefined }, t(failed ? "feed.conflict" : "feed.privacy")),
-      h("div", { className: "wl-head" },
-        draft.id ? control(removing ? "plan.confirmRemove" : "plan.remove", () => removing ? submit("forget") : setRemoving(true), false, "wl-link wl-danger") : null,
-        h("span", { style: { flex: 1 } }),
-        control("connectors.form.cancel", () => edit(null)),
-        control("feed.save", () => submit("remember"), !draft.text.trim(), "dpb-personal__primary"))) :
-      h(React.Fragment, null,
-        items.length ? (all ? items : items.slice(0, 1)).map(note =>
-          h("button", { type: "button", key: note.id, className: "wl-note", onClick: () => edit(note), title: t("feed.edit") },
-            h("small", null, t("feed.updated") + " " + stamp(note.updatedAt)),
-            h("span", null, note.text))) :
-          h("button", { type: "button", className: "wl-hint", onClick: add }, t("feed.hint")),
-        items.length > 1 ? control(all ? "feed.less" : "feed.older", () => setAll(!all)) : null);
-    return group(t, "memory", items.length, open, () => setOpen(!open), body,
-      draft || items.length >= 50 ? null : h("button", { type: "button", className: "wl-add", onClick: add,
-        title: t("feed.add"), "aria-label": t("feed.add") }, glyph("add")));
-  }
+  const Memory = require("./memory.cjs").createMemory(React, stamp);
 
   function Row({ item, kind, t, onCopy, canCopy, onOpen }) {
     const [copied, setCopied] = useState(false);

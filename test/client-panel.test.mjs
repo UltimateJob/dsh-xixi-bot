@@ -458,6 +458,7 @@ function mountPanel(fetchImpl, sessionOptions = {}) {
   const sandbox = {
     window: {
       Notification: sessionOptions.Notification || { permission: "granted" },
+      ...sessionOptions.window,
       __ModuleLoader__: {
         load(value) {
           registration = value;
@@ -1079,6 +1080,9 @@ test("BotPet renders the circular avatar with the sprite crop and the status lab
     assert.equal(handle.props.title, "Open details");
     assert.equal(handle.props["aria-expanded"], undefined);
     assert.equal(typeof handle.props.onClick, "function");
+    const label = petElement(harness, "data-personal-bot-pet-label");
+    assert.equal(label.type, "button");
+    assert.equal(label.props.onClick, handle.props.onClick);
   } finally {
     harness.cleanup();
   }
@@ -1220,8 +1224,13 @@ test("the character pane opens from the header, lists task results, and marks th
     return true;
   };
   renderer.flush();
-  findComponent(renderer, "BotCharacterPane").props.onQuickAction("detail.quick.prompt.tasks");
-  assert.deepEqual(prompts, [{ sessionId: "bot-session-1", prompt: "detail.quick.prompt.tasks", notice: "detail.quick.draftKept" }]);
+  const invoke = findComponent(renderer, "BotCharacterPane").props.onQuickAction;
+  invoke("detail.quick.prompt.tasks", { replace: true });
+  invoke("detail.results.askPrompt");
+  assert.deepEqual(prompts, [
+    { sessionId: "bot-session-1", prompt: "detail.quick.prompt.tasks", notice: undefined },
+    { sessionId: "bot-session-1", prompt: "detail.results.askPrompt", notice: "detail.quick.draftKept" },
+  ]);
 
   // The notification switch persists, and the pane closes again.
   findComponent(renderer, "BotCharacterPane").props.onToggleNotifications();
@@ -1229,6 +1238,50 @@ test("the character pane opens from the header, lists task results, and marks th
   findComponent(renderer, "BotCharacterPane").props.onClose();
   await waitFor(() => findComponent(renderer, "BotCharacterPane") === null, renderer);
   assert.equal(petProps(renderer).expanded, false);
+});
+
+test("a new cloud draft opens settings once and waits for the user to close an active desktop", async () => {
+  let poll;
+  let draft = { id: "draft-1" };
+  let requests = [];
+  const { renderer } = mountPanel(async url => response(200, url.endsWith("/status")
+    ? { ok: true, counts: {}, results: [], active: [] }
+    : { ok: true, state: "ready", bot: bot() }), {
+    window: {
+      fetch: async () => response(200, { requests, cloud: { host: "test.invalid" }, cloudSetup: { draft } }),
+      setTimeout: callback => { poll = callback; },
+      addEventListener: () => {}, removeEventListener: () => {}, clearInterval: () => {},
+      setInterval: () => {},
+      clearTimeout: () => {},
+    },
+  });
+  const pane = () => findComponent(renderer, "BotCharacterPane");
+  const desktop = () => findComponent(renderer, "Viewer");
+  const button = label => findNode(renderer.tree, node => node.type === "button" && node.props["aria-label"] === label);
+  renderer.render();
+  await waitFor(() => pane()?.props.pageRequest?.page === "settings", renderer);
+  assert.equal(button("cloud.panel").props["aria-expanded"], true);
+  pane().props.onClose();
+  renderer.flush();
+  await poll();
+  renderer.flush();
+  assert.equal(pane(), null);
+  button("cloud.title").props.onClick();
+  renderer.flush();
+  assert.ok(desktop());
+  draft = { id: "draft-2" };
+  requests = [{ id: "decision" }];
+  await poll();
+  renderer.flush();
+  assert.equal(pane(), null);
+  desktop().props.close();
+  renderer.flush();
+  assert.equal(pane().props.pageRequest.page, "settings");
+  assert.equal(petProps(renderer).pill.text, "plan.confirm");
+  petProps(renderer).pill.onAction();
+  renderer.flush();
+  assert.equal(pane().props.pageRequest.page, "activity");
+  renderer.unmount();
 });
 
 test("BotPet renders the status pill with its retry action only when one is offered", () => {
@@ -1275,7 +1328,10 @@ test("BotPet renders the status pill with its retry action only when one is offe
 test("the character pane lists unfinished tasks, the task summary, and hands every card its data", () => {
   const prompts = [];
   const renderer = renderPaneComponent(PanelModule.BotCharacterPane, paneProps({
-    onQuickAction: (prompt) => prompts.push(prompt),
+    onQuickAction: (prompt, options) => {
+      assert.equal(options.replace, true);
+      prompts.push(prompt);
+    },
   }));
   const pane = findNode(renderer.tree, (node) => hasProp(node, "data-personal-bot-detail"));
   assert.ok(pane);
@@ -1783,7 +1839,7 @@ test("the pane can be resized by drag and keyboard, and remembers its width", ()
   }
 });
 
-test("the connector section says so when DSH started before the interface was built", async () => {
+test("a healthy connector list never flags a restart based on the UI build time", async () => {
   const hadBuiltAt = Object.prototype.hasOwnProperty.call(globalThis, "__DPB_BUILT_AT__");
   const previousBuiltAt = globalThis.__DPB_BUILT_AT__;
   const face = (hostBootedAt) => ({
@@ -1799,7 +1855,8 @@ test("the connector section says so when DSH started before the interface was bu
     const stale = renderPaneComponent(PanelModule.BotConnectorsSection, { t: paneT, connectors: face(1000) });
     for (let tick = 0; tick < 5; tick += 1) await Promise.resolve();
     stale.flush();
-    assert.equal(collectText(findNode(stale.tree, (node) => hasProp(node, "data-personal-bot-stale-host"))), "connectors.staleHost");
+    assert.equal(findNode(stale.tree, (node) => hasProp(node, "data-personal-bot-stale-host")), null);
+    assert.doesNotMatch(collectText(stale.tree), /connectors\.note|connectors\.staleHost/);
     const current = renderPaneComponent(PanelModule.BotConnectorsSection, { t: paneT, connectors: face(3000) });
     for (let tick = 0; tick < 5; tick += 1) await Promise.resolve();
     current.flush();
@@ -1808,6 +1865,51 @@ test("the connector section says so when DSH started before the interface was bu
     if (hadBuiltAt) globalThis.__DPB_BUILT_AT__ = previousBuiltAt;
     else delete globalThis.__DPB_BUILT_AT__;
   }
+});
+
+test("connector access is one switch once credentials exist, with a retry on actual failures", () => {
+  const calls = [];
+  const personal = { data: { shared: false }, request: input => calls.push(input) };
+  const render = (configured, phase = "ready") => renderPaneComponent(PanelModule.BotConnectorsSection, {
+    t: paneT, personal,
+    connectors: { open: () => ({
+      getSnapshot: () => ({ phase, connectors: [{ id: "github", name: "GitHub", configured }] }),
+      subscribe: () => () => {}, reload: () => calls.push("reload"),
+    }) },
+  });
+  const sharing = node => node.props?.role === "switch";
+  assert.equal(findNode(render(false).tree, sharing), null);
+  const control = findNode(render(true).tree, sharing);
+  assert.equal(control.props["aria-checked"], "false");
+  control.props.onClick();
+  assert.deepEqual(calls[0], { action: "shared", value: true });
+  const error = render(false, "error");
+  findNode(error.tree, node => node.type === "button").props.onClick();
+  assert.equal(calls[1], "reload");
+});
+
+test("personal preferences stay quiet until edited and desktop control follows activity", async () => {
+  const { Controls } = requireCjs("../src/client/personal.cjs").createPersonalControls(fakeReact);
+  const calls = [];
+  const data = { preferences: "", desktop: { timeline: [] }, tools: { desktop: true }, requests: [] };
+  const render = page => renderPaneComponent(Controls, {
+    t: paneT, page, state: { data, request: async input => calls.push(input) },
+  });
+  const settings = render("settings");
+  assert.doesNotMatch(collectText(settings.tree), /plan\.(save|available|desktop|sharing|device)/);
+  findNode(settings.tree, node => node.type === "textarea").props.onChange({ target: { value: "Chinese" } });
+  settings.flush();
+  await findNode(settings.tree, node => node.type === "button").props.onClick();
+  assert.deepEqual(calls[0], { action: "preferences", text: "Chinese" });
+  assert.doesNotMatch(collectText(render("activity").tree), /plan\.take/);
+  data.desktop.timeline.push({ kind: "observe", at: Date.now(), app: "Editor" });
+  const action = render("activity");
+  assert.match(collectText(action.tree), /Editor/);
+  await findNode(action.tree, node => node.type === "button").props.onClick();
+  assert.deepEqual(calls[1], { action: "takeover", value: true });
+  data.takeover = true;
+  data.desktop.timeline = [];
+  assert.match(collectText(render("activity").tree), /plan\.release/);
 });
 
 test("the connector section shows its loading and error states, and nothing without the platform", () => {

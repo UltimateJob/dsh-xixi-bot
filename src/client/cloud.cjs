@@ -2,9 +2,10 @@
 
 async function request(input, signal) {
   const response = await window.fetch("/api/personal-bot/cloud", {
-    method: "POST", headers: { "content-type": "application/json", ...(input.type === "pair" ? { "x-xixi-pair": "owner" } : {}) },
+    method: "POST", headers: { "content-type": "application/json", ...(["pair", "trust", "cancel"].includes(input.type) ? { "x-xixi-pair": "owner" } : {}) },
     credentials: "same-origin", cache: "no-store", body: JSON.stringify(input), signal,
   });
+  if (response.status === 403) throw new Error("SECURE");
   if (!response.ok) throw new Error("OFFLINE");
   const result = await response.json();
   if (!result.ok) throw new Error(result.code);
@@ -139,50 +140,103 @@ function createCloud(React) {
 
   function Computer({ state, t, compact = false }) {
     const target = state.data?.cloud;
-    const [auto, setAuto] = useState(true);
+    const [auto, setAuto] = useState(false);
     const [form, setForm] = useState(null);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState("");
     const [info, setInfo] = useState("");
     const [remove, setRemove] = useState(false);
+    const password = useRef(null);
+    const [filled, setFilled] = useState(false);
+    const { draft, job } = state.data?.cloudSetup || {};
+    const active = job && !["done", "error"].includes(job.stage);
+    const editable = !compact && !active;
+    const secure = typeof window !== "undefined" && window.isSecureContext;
+    const blank = (host, user, key) => ({ host, user, key: key || "dsh-xixi-bot_ed25519" });
+    const edit = (source) => {
+      setAuto(!source && !!state.data.cloudSetup);
+      setForm(blank(source ? source.host + ":" + source.port : "", source?.user || "", source?.key));
+      setError(""); setInfo(""); setFilled(false); setRemove(false);
+    };
+    useEffect(() => {
+      if (!editable) return;
+      const source = draft || (job?.stage === "error" && job);
+      if (!source) return;
+      setForm(blank(source.address, source.user));
+      setAuto(true); setFilled(false); setInfo(""); setError("");
+      if (password.current) password.current.value = "";
+    }, [draft?.id, job?.id, job?.stage, compact]);
     if (!state.data || (compact && !target)) return null;
-    const field = (key, label, placeholder) => h("label", null, t("cloud." + label),
-      h("input", { type: key === "port" ? "number" : "text", value: form[key], autoComplete: "off", spellCheck: false,
+    const field = (key, label, placeholder) => h("label", null, t(label),
+      h("input", { type: "text", value: form[key], autoComplete: "off", spellCheck: false,
         onChange: e => setForm({ ...form, [key]: e.target.value }), placeholder, disabled: busy }));
-    const probe = async () => {
+    const explain = (code, setup = true) => t((!setup || ["OFFLINE", "DESKTOP"].includes(code) ? "cloud." : "setup.") + code);
+    const act = async (fn) => {
       setBusy(true); setError(""); setInfo("");
-      try {
-        const config = form ? { ...form, host: form.host.trim(), port: Number(form.port) } : target;
-        if (form && auto) config.key = "dsh-xixi-bot_ed25519";
-        const result = await request({ type: form && auto ? "pair" : "probe", target: config });
-        if (form) {
-          if (!await state.request({ action: "cloud", target: config })) throw new Error("INVALID");
-          setForm(null);
-        }
-        setInfo(result.missing.length ? t("cloud.missing") + " " + result.missing.join(", ") : t("cloud.connected"));
-      } catch (e) {
-        setError(t("cloud." + (["AUTH", "HOST_KEY", "OFFLINE", "DESKTOP", "INVALID"].includes(e.message) ? e.message : "OFFLINE")));
+      try { await fn(); }
+      catch (e) {
+        setError(explain(/^[A-Z_]+$/.test(e.message) ? e.message : "OFFLINE", auto || !!active));
       } finally { setBusy(false); }
     };
+    const update = async input => {
+      await request(input);
+      await state.request();
+    };
+    const cancel = () => act(async () => {
+      if (draft || job) await update({ type: "cancel", id: draft?.id || job.id });
+      setForm(null); setFilled(false);
+    });
+    const probe = () => act(async () => {
+      if (form && auto) {
+        if (!secure) throw new Error("SECURE");
+        const value = password.current.value;
+        password.current.value = ""; setFilled(false);
+        await update({ type: "pair", address: form.host.trim(), user: form.user.trim(), password: value });
+        setForm(null);
+        return;
+      }
+      let config = target;
+      if (form) {
+        const parts = /^(?:ssh:\/\/)?([a-zA-Z0-9.-]+)(?::(\d{1,5}))?$/.exec(form.host.trim());
+        if (!parts) throw new Error("INVALID");
+        config = { ...form, host: parts[1], user: form.user.trim(), port: Number(parts[2] || 22) };
+      }
+      const result = await request({ type: "probe", target: config });
+      if (form && !result.missing.length) {
+        if (!await state.request({ action: "cloud", target: config })) throw new Error("INVALID");
+        setForm(null);
+      }
+      setInfo(result.missing.length ? t("cloud.missing") + " " + result.missing.join(", ") : t("cloud.connected"));
+    });
     const metrics = state.data.cloudActivity;
     return h("section", { className: "xx-cloud dpb-personal", "data-cloud-computer": "" },
       h("div", { className: "wl-head" }, icon(),
         h("strong", null, t("cloud.title")),
-        !form && !compact ? button(t(target ? "cloud.edit" : "cloud.add"), () => {
-          setAuto(!target);
-          setForm(target || { host: "", port: "22", user: "dsh-xixi", key: "dsh-xixi-bot_ed25519" });
-          setError(""); setInfo(""); setRemove(false);
-        }, busy) : null),
+        !form && editable ? button(t(target ? "cloud.edit" : "cloud.add"), () => edit(target), busy) : null),
+      active && !compact ? h("div", { className: "xx-form" },
+        h("span", { dir: "ltr" }, job.user + "@" + job.address),
+        h("p", { role: "status" }, t("setup." + job.stage)),
+        job.fingerprint ? h("code", { dir: "ltr" }, job.fingerprint) : null,
+        h("div", { className: "wl-head" }, button(t("connectors.form.cancel"), cancel, busy),
+          job.fingerprint ? button(t("setup.confirm"), () => act(() => update({
+            type: "trust", id: job.id, fingerprint: job.fingerprint,
+          })), busy, true) : null)) :
       form ? h("div", { className: "xx-form" },
-        h("div", { className: "xx-fields" }, field("host", "host", "server.example.org"), field("port", "port", "22")),
-        field("user", "user", "dsh-xixi"),
-        h("select", { value: auto ? "pair" : "manual", onChange: e => setAuto(e.target.value === "pair"), disabled: busy, "aria-label": "SSH" },
-          h("option", { value: "pair" }, t("cloud.pair")), h("option", { value: "manual" }, t("cloud.manual"))),
-        !auto ? field("key", "key", "id_ed25519") : null,
-        h("p", null, t("cloud.hint")),
+        field("host", "setup.host", "server.example.org:22"),
+        field("user", auto ? "setup.user" : "cloud.user", auto ? "root / ubuntu" : "dsh-xixi"),
+        auto ? h("label", null, t("setup.password"),
+          h("input", { type: "password", ref: password, autoComplete: "new-password", maxLength: 512,
+            placeholder: t("setup.once"), disabled: busy || !secure, onChange: e => setFilled(!!e.target.value) })) :
+          field("key", "cloud.key", "id_ed25519"),
+        h("p", null, !auto ? t("cloud.hint") : !secure ? t("setup.SECURE") :
+          t("setup.ubuntu") + (form.user ? " " + t(form.user.trim() === "root" ? "setup.root" : "setup.sudo") : "")),
+        state.data.cloudSetup ? button(t(auto ? "setup.manual" : "setup.auto"), () => {
+          setAuto(!auto); setFilled(false); setError("");
+        }, busy) : null,
         h("div", { className: "wl-head" },
-          button(t("connectors.form.cancel"), () => { setForm(null); setError(""); }, busy),
-          button(t(busy ? "cloud.wait" : "cloud.save"), probe, busy || !form.host || !form.user || (!auto && !form.key) || !form.port, true))) :
+          button(t("connectors.form.cancel"), cancel, busy),
+          button(t(busy ? "cloud.wait" : auto ? "setup.submit" : "cloud.save"), probe,
+            busy || !form.host.trim() || !form.user.trim() || (auto ? !filled || !secure : !form.key), true))) :
         target ? h(React.Fragment, null,
           h("div", { className: "wl-head xx-host" }, h("span", null, target.user + "@" + target.host + ":" + target.port),
             button(t("cloud.open"), state.openCloud, busy)),
@@ -198,7 +252,8 @@ function createCloud(React) {
           )
           : h("p", null, t("cloud.intro")),
       info ? h("p", { role: "status" }, info) : null,
-      error ? h("p", { role: "alert" }, error) : null);
+      error || (form && !draft && auto && job?.stage === "error") ?
+        h("p", { role: "alert" }, error || explain(job.code)) : null);
   }
   return { Computer, Viewer };
 }

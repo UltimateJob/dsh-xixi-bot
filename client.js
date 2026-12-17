@@ -6,7 +6,7 @@ window.__ModuleLoader__.load({
     var exports = module.exports;
     Object.defineProperty(exports, Symbol.toStringTag, { value: "Module" });
     const __react = require("react");
-    globalThis.__DPB_BUILT_AT__ = 1797494341873;
+    globalThis.__DPB_BUILT_AT__ = 1797497284572;
     const __modules = Object.create(null);
     __modules["./constants.cjs"] = function (module, exports, require) {
 "use strict";
@@ -778,6 +778,8 @@ module.exports = {
 // Both baseline locales are complete; the Client locale service merges each
 // dictionary into the namespace registered in index.cjs.
 const zh = Object.freeze({
+  ...require("./memory-locales.cjs").zh,
+  ...require("./setup-locales.cjs").zh,
   "cloud.browser": "浏览器",
   "cloud.files": "文件",
   "cloud.terminal": "终端",
@@ -796,7 +798,7 @@ const zh = Object.freeze({
   "cloud.port": "端口",
   "cloud.user": "普通用户",
   "cloud.key": "本机密钥名（~/.ssh）",
-  "cloud.hint": "首次连接请先在本机 SSH 核对主机指纹。自动配对会生成专用密钥，并向远端账号添加公钥。",
+  "cloud.hint": "请先在运行 DSH 的电脑上通过 SSH 核对指纹。已有密钥适用于安装好桌面组件的普通账号。",
   "cloud.type": "输入到远程窗口",
   "cloud.send": "输入",
   "cloud.view": "接管后可以点击和输入。画面每 3 秒刷新。",
@@ -880,23 +882,14 @@ const zh = Object.freeze({
   "field.save": "保存连接",
   "field.remove": "移除连接",
   "plan.session": "未命名会话",
-  "plan.available": "已挂载",
-  "plan.noDesktop": "当前会话未挂载桌面工具。",
-  "cap.files": "文件",
-  "cap.shell": "终端",
-  "cap.web": "网页",
-  "cap.desktop": "桌面",
   "panel.plans": "计划",
   "plan.preferences": "个人偏好",
-  "plan.hint": "汐汐可在跟进时读取。请勿填写密码或密钥。",
+  "plan.hint": "请勿填写密码或密钥。",
   "plan.example": "例如，用中文回复，先说结论。周报只列风险和下一步。",
   "plan.save": "保存偏好",
   "plan.saved": "已保存",
-  "plan.sharing": "连接器使用范围",
-  "plan.shared": "当前所有会话都能使用连接器。对外写入仍需确认。",
-  "plan.private": "仅汐汐能使用连接器。对外写入需在动态页确认。",
-  "plan.restrict": "仅允许汐汐",
-  "plan.share": "允许其他会话使用",
+  "plan.shared": "对外写入仍需你确认。",
+  "plan.share": "允许其他会话使用连接器",
   "plan.new": "交给汐汐跟进",
   "plan.placeholder": "例如，每周整理未完成的任务，告诉我哪里需要做决定。",
   "plan.date": "首次执行时间",
@@ -924,10 +917,10 @@ const zh = Object.freeze({
   "plan.allow": "允许本次",
   "plan.deny": "拒绝",
   "plan.desktop": "桌面操作",
+  "plan.pauseDesktop": "暂停汐汐的桌面操作",
   "plan.release": "交还汐汐",
   "plan.take": "我来接管",
-  "plan.taken": "已阻止汐汐发起新的 DSH 桌面调用。正在执行的步骤可能仍会完成。",
-  "plan.device": "使用 DSH 的桌面工具时，你可以暂停后续操作。",
+  "plan.taken": "已暂停新的桌面操作，正在执行的步骤可能仍会完成。",
   "plan.error": "操作未完成，请检查数据或刷新重试。",
   "plan.refresh": "刷新",
   "plan.retry": "补发回执",
@@ -940,7 +933,7 @@ const zh = Object.freeze({
   "panel.check": "复核任务",
   "panel.off": "此设备未授予通知权限",
   "panel.delivery": "回执未送达",
-  "nav.label": "DSH Xixi Bot",
+  "nav.label": "我的汐汐",
   "name": "DSH Xixi Bot",
   "avatar.label": "DSH Xixi Bot · 汐汐",
   "character.name": "汐汐",
@@ -957,12 +950,12 @@ const zh = Object.freeze({
   "detail.active.days": "{n} 天前",
   "detail.active.unknown": "暂无记录",
   "detail.quick.title": "快捷操作",
-  "detail.quick.sessions": "会话",
+  "detail.quick.sessions": "会话概览",
   "detail.quick.workspaces": "工作区",
-  "detail.quick.tasks": "任务",
-  "detail.quick.prompt.sessions": "看看现在有哪些会话在跑。",
-  "detail.quick.prompt.workspaces": "列出我的工作区。",
-  "detail.quick.prompt.tasks": "列出我的任务和状态。",
+  "detail.quick.tasks": "任务进度",
+  "detail.quick.prompt.sessions": "请汇总当前活跃的会话，列出每个会话的主题、最新进展和需要我确认的事项。",
+  "detail.quick.prompt.workspaces": "请列出我可以使用的工作区，注明各自的路径和用途，并标出当前工作区。",
+  "detail.quick.prompt.tasks": "请按状态整理我的任务，概括各项进展、遇到的问题和下一步，优先列出需要我处理的事项。",
   "detail.quick.draftKept": "输入框里还有草稿，已为你聚焦，没有覆盖。",
   "detail.notifications.title": "桌面通知",
   "detail.notifications.body": "任务完成或失败时通知我",
@@ -1004,10 +997,10 @@ const zh = Object.freeze({
   "detail.rightbar": "在原生对话中打开（DeepSeek 侧边栏可用）",
   "detail.resize": "拖动调整侧栏宽度",
   "connectors.title": "连接器",
-  "connectors.note": "在这里填写凭据，避免把密钥留在聊天记录里。",
-  "connectors.staleHost": "界面已更新。请在任务结束后重启 DSH，加载最新的工具和权限设置。",
+  "connectors.note": "凭据请填写在这里，避免发到聊天中。",
   "connectors.loading": "正在读取…",
-  "connectors.error.load": "读取连接器失败。",
+  "connectors.error.load": "暂时无法读取连接器。",
+  "connectors.error.change": "操作未完成，请刷新后重试。",
   "connectors.tag.missing": "未配置",
   "connectors.tag.connected": "已连接",
   "connectors.tag.failed": "连接失败",
@@ -1089,6 +1082,8 @@ const zh = Object.freeze({
 });
 
 const en = Object.freeze({
+  ...require("./memory-locales.cjs").en,
+  ...require("./setup-locales.cjs").en,
   "cloud.browser": "Browser",
   "cloud.files": "Files",
   "cloud.terminal": "Terminal",
@@ -1107,7 +1102,7 @@ const en = Object.freeze({
   "cloud.port": "Port",
   "cloud.user": "Non-root user",
   "cloud.key": "Key in ~/.ssh",
-  "cloud.hint": "Verify the host fingerprint with SSH first. Pairing generates a dedicated key and adds its public key to this account.",
+  "cloud.hint": "Use a regular account with desktop components installed. Verify the host key on the DSH machine first.",
   "cloud.type": "Text for remote window",
   "cloud.send": "Type",
   "cloud.view": "Take control to click and type. Refreshes every 3 seconds.",
@@ -1191,23 +1186,14 @@ const en = Object.freeze({
   "field.save": "Save connection",
   "field.remove": "Remove connection",
   "plan.session": "Untitled",
-  "plan.available": "Tools",
-  "plan.noDesktop": "This session has no desktop tool.",
-  "cap.files": "Files",
-  "cap.shell": "Shell",
-  "cap.web": "Web",
-  "cap.desktop": "Desktop",
   "panel.plans": "Plans",
   "plan.preferences": "Preferences",
-  "plan.hint": "Xixi can read these when following up. Leave out credentials.",
+  "plan.hint": "Leave out passwords and keys.",
   "plan.example": "For example, lead with the outcome and keep weekly reports brief.",
   "plan.save": "Save preferences",
   "plan.saved": "Saved",
-  "plan.sharing": "Connector access",
-  "plan.shared": "All sessions can use connectors. Writes need confirmation.",
-  "plan.private": "Only Xixi can use connectors. Confirm writes in Activity.",
-  "plan.restrict": "Limit to Xixi",
-  "plan.share": "Share with other sessions",
+  "plan.shared": "External changes still require your approval.",
+  "plan.share": "Share connectors with other sessions",
   "plan.new": "Ask Xixi to follow up",
   "plan.placeholder": "Summarize open tasks and flag decisions for me.",
   "plan.date": "First run",
@@ -1235,10 +1221,10 @@ const en = Object.freeze({
   "plan.allow": "Allow once",
   "plan.deny": "Decline",
   "plan.desktop": "Desktop actions",
+  "plan.pauseDesktop": "Pause desktop actions",
   "plan.release": "Hand back",
   "plan.take": "Take control",
-  "plan.taken": "New DSH desktop calls are blocked. In-flight steps may still finish.",
-  "plan.device": "You can pause new DSH desktop actions here.",
+  "plan.taken": "New desktop actions are paused. Steps in progress may still finish.",
   "plan.error": "Could not complete the request. Check your input or refresh.",
   "plan.refresh": "Refresh",
   "plan.retry": "Resend receipt",
@@ -1251,7 +1237,7 @@ const en = Object.freeze({
   "panel.check": "Review work",
   "panel.off": "Notifications are unavailable on this device",
   "panel.delivery": "Undelivered",
-  "nav.label": "DSH Xixi Bot",
+  "nav.label": "My Xixi",
   "name": "DSH Xixi Bot",
   "avatar.label": "DSH Xixi Bot · Xixi",
   "character.name": "Xixi",
@@ -1271,9 +1257,9 @@ const en = Object.freeze({
   "detail.quick.sessions": "Sessions",
   "detail.quick.workspaces": "Workspaces",
   "detail.quick.tasks": "Tasks",
-  "detail.quick.prompt.sessions": "Which sessions are running right now?",
-  "detail.quick.prompt.workspaces": "List my workspaces.",
-  "detail.quick.prompt.tasks": "List my tasks and their status.",
+  "detail.quick.prompt.sessions": "Summarize each active session, including its topic, latest progress, and any decisions you need from me.",
+  "detail.quick.prompt.workspaces": "List my available workspaces, their paths, and what each is used for. Highlight the current workspace.",
+  "detail.quick.prompt.tasks": "Group my tasks by status and summarize progress, blockers, and next steps. Start with tasks that need my attention.",
   "detail.quick.draftKept": "Your draft is kept; the composer is focused and nothing was overwritten.",
   "detail.notifications.title": "Desktop notifications",
   "detail.notifications.body": "Notify me when a task finishes or fails",
@@ -1315,10 +1301,10 @@ const en = Object.freeze({
   "detail.rightbar": "Open in the native conversation (DeepSeek sidebar available)",
   "detail.resize": "Drag to resize the panel",
   "connectors.title": "Connectors",
-  "connectors.note": "Enter credentials here to keep them out of your chat history.",
-  "connectors.staleHost": "DSH started before this interface update: restart DSH so Xixi gets the latest tool guard and connector tools.",
+  "connectors.note": "Keep credentials here and out of chat.",
   "connectors.loading": "Loading…",
   "connectors.error.load": "Could not read the connectors.",
+  "connectors.error.change": "Action failed. Refresh and try again.",
   "connectors.tag.missing": "Not configured",
   "connectors.tag.connected": "Connected",
   "connectors.tag.failed": "Failed",
@@ -2065,9 +2051,13 @@ function BotPet(props) {
         : null,
     ),
     h(
-      "div",
+      "button",
       {
+        type: "button",
         className: "dpb-pet__label",
+        title: activateLabel || undefined,
+        "aria-expanded": typeof props.expanded === "boolean" ? String(props.expanded) : undefined,
+        onClick: props.onActivate,
         "data-personal-bot-pet-label": "",
       },
       h(
@@ -2216,6 +2206,7 @@ function createPersonalControls(React) {
     const [busy, setBusy] = useState(false);
     const pending = useRef(false);
     const epoch = useRef(0);
+    const installing = useRef(false);
 
     async function request(change) {
       if (pending.current || typeof window === "undefined" || !window.fetch) return false;
@@ -2229,6 +2220,8 @@ function createPersonalControls(React) {
           method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(change),
         } : {});
         if (id !== epoch.current) return false;
+        const job = payload.cloudSetup?.job;
+        installing.current = job && !["done", "error"].includes(job.stage);
         setData(payload);
         setError(false);
         return true;
@@ -2249,7 +2242,7 @@ function createPersonalControls(React) {
       let timer;
       async function refresh() {
         await request();
-        if (!closed) timer = window.setTimeout(refresh, 5000);
+        if (!closed) timer = window.setTimeout(refresh, installing.current ? 1200 : 5000);
       }
       void refresh();
       return () => {
@@ -2281,27 +2274,22 @@ function createPersonalControls(React) {
       t("plan.error"), " ", action("refresh", () => request())) : null;
     if (!data) return alert || note(t("detail.results.loading"));
     if (page === "settings") {
+      const changed = draft !== null && draft !== data.preferences;
       return h(React.Fragment, null, alert, section(
-        heading("preferences"), note(t("plan.hint")),
-        h("textarea", { rows: 4, maxLength: 2000, "aria-label": t("plan.preferences"),
-          value: draft ?? data.preferences, placeholder: t("plan.example"),
-          onChange: e => { setDraft(e.target.value); setSaved(false); } }),
         h("div", { className: "dpb-char__section-head" },
+          heading("preferences"),
+          saved ? h("span", { role: "status", className: "dpb-char__note" }, t("plan.saved")) : null),
+        h("textarea", { rows: 3, maxLength: 2000, "aria-label": t("plan.preferences"),
+          disabled: busy && changed, value: draft ?? data.preferences, placeholder: t("plan.example"),
+          onChange: e => { setDraft(e.target.value); setSaved(false); } }),
+        changed ? h("div", { className: "dpb-char__section-head" },
+          note(t("plan.hint")),
           action("save", async () => {
-            if (await request({ action: "preferences", text: draft ?? data.preferences })) {
+            if (await request({ action: "preferences", text: draft })) {
               setDraft(null);
               setSaved(true);
             }
-          }, true),
-          saved ? h("span", { role: "status" }, t("plan.saved")) : null),
-      ), section(
-        heading("desktop"),
-        note(t(data.takeover ? "plan.taken" : data.tools?.desktop === false ? "plan.noDesktop" : "plan.device")),
-        data.tools ? note(t("plan.available") + " " + Object.keys(data.tools).filter(key => data.tools[key]).map(key => t("cap." + key)).join(" · ")) : null,
-        action(data.takeover ? "release" : "take", () => request({ action: "takeover", value: !data.takeover })),
-      ), section(
-        heading("sharing"), note(t(data.shared ? "plan.shared" : "plan.private")),
-        action(data.shared ? "restrict" : "share", () => request({ action: "shared", value: !data.shared })),
+          }, true)) : null,
       ));
     }
     if (page === "plans") {
@@ -2333,7 +2321,7 @@ function createPersonalControls(React) {
           h("strong", null, plan.text),
           !plan.enabled && plan.last !== "draft" && !(plan.lastAt && plan.repeat === "once") ? note(t("plan.paused")) : null,
           note(new Date(plan.due).toLocaleString() + " · " + t("plan." + plan.repeat)),
-          note(t("plan." + plan.last) + (plan.lastAt ? " · " + new Date(plan.lastAt).toLocaleString() : "")),
+          plan.last === "waiting" ? null : note(t("plan." + plan.last) + (plan.lastAt ? " · " + new Date(plan.lastAt).toLocaleString() : "")),
           h("div", { className: "dpb-char__section-head" },
             plan.lastAt && plan.repeat === "once" ? null :
               action(plan.enabled ? "pause" : "enable", () => request({ action: "enable", id: plan.id, value: !plan.enabled })),
@@ -2345,7 +2333,12 @@ function createPersonalControls(React) {
         )),
       ));
     }
-    const latest = data.desktop.timeline.slice().reverse().find(row => row.kind === "observe");
+    // A mounted desktop tool alone does not mean Xixi is using it.
+    const events = data.desktop?.timeline || [];
+    const latest = events.slice().reverse().find(row => row.kind === "observe");
+    const last = events[events.length - 1];
+    const recent = !data.desktop?.paused && last && (last.kind === "observe" || last.kind === "commit")
+      && Date.now() - last.at < 120000;
     return h(React.Fragment, null, alert,
       data.requests.length ? section(heading("confirm"), note(t("plan.timeout")),
         data.requests.map(item => h("div", { key: item.id, className: "dpb-personal__item" },
@@ -2360,11 +2353,11 @@ function createPersonalControls(React) {
             action("deny", () => request({ action: "decide", id: item.id, allow: false })),
             action("allow", () => request({ action: "decide", id: item.id, allow: true }), true)),
         ))) : null,
-      data.takeover || data.tools?.desktop || latest ? section(
+      data.takeover || recent ? section(
         h("div", { className: "dpb-char__section-head" },
           heading("desktop"), action(data.takeover ? "release" : "take", () => request({ action: "takeover", value: !data.takeover }))),
         data.takeover ? note(t("plan.taken")) : null,
-        latest ? note([latest.app, latest.window, new Date(latest.at).toLocaleTimeString()].filter(Boolean).join(" · ")) : null,
+        recent && latest ? note([latest.app, latest.window, new Date(latest.at).toLocaleTimeString()].filter(Boolean).join(" · ")) : null,
       ) : null);
   }
   return { Controls, usePersonal };
@@ -2376,7 +2369,6 @@ module.exports = { createPersonalControls, confirmationFields };
 "use strict";
 
 const paths = {
-  memory: "M3 21 17 7M6 18v-6l8-8a4.25 4.25 0 0 1 6 6l-8 8H6Zm5-5h5",
   add: "M5 12h14M12 5v14",
   arrow: "m6 9 6 6 6-6",
   jobs: "M3 5h18v14H3zM7 9l3 3-3 3m6 0h4",
@@ -2410,63 +2402,16 @@ function createActivity(React) {
       h("path", { d: paths[key] || paths.unknown }));
   }
 
-  function group(t, kind, count, open, toggle, body, extra) {
+  function group(t, kind, count, open, toggle, body) {
     return h("section", { className: "wl-group", "data-activity": kind },
       h("div", { className: "wl-head" },
         h("h3", null, h("button", { type: "button", "aria-expanded": open, onClick: toggle },
-          kind === "memory" ? glyph(kind, 17) : null, t("feed." + kind),
-          count ? h("small", null, count) : null, glyph("arrow", 13))),
-        extra),
+          t("feed." + kind),
+          count ? h("small", null, count) : null, glyph("arrow", 13)))),
       open ? body : null);
   }
 
-  function Memory({ t, state }) {
-    const [open, setOpen] = useState(true);
-    const [all, setAll] = useState(false);
-    const [draft, setDraft] = useState(null);
-    const [removing, setRemoving] = useState(false);
-    const [failed, setFailed] = useState(false);
-    if (!state.data) return null;
-    const items = state.data.memories || [];
-    function edit(note) {
-      setDraft(note);
-      setOpen(true);
-      setFailed(false);
-      setRemoving(false);
-    }
-    async function submit(action) {
-      if (await state.request({ ...draft, action })) edit(null);
-      else setFailed(true);
-    }
-    const add = () => edit({ text: "" });
-    const control = (label, onClick, disabled, className = "wl-link") =>
-      h("button", { type: "button", className, onClick, disabled: state.busy || disabled }, t(label));
-    const body = draft ? h("div", { className: "dpb-personal wl-editor" },
-      h("textarea", { autoFocus: true, rows: 4, value: draft.text, maxLength: 600, disabled: state.busy,
-        "aria-label": t("feed.memory"), placeholder: t("feed.example"),
-        onChange: e => { setDraft({ ...draft, text: e.target.value }); setRemoving(false); },
-        onKeyDown: e => {
-          if (e.nativeEvent?.isComposing) return;
-          if (e.key === "Escape") edit(null);
-          if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && draft.text.trim()) { e.preventDefault(); submit("remember"); }
-        } }),
-      h("small", { role: failed ? "alert" : undefined }, t(failed ? "feed.conflict" : "feed.privacy")),
-      h("div", { className: "wl-head" },
-        draft.id ? control(removing ? "plan.confirmRemove" : "plan.remove", () => removing ? submit("forget") : setRemoving(true), false, "wl-link wl-danger") : null,
-        h("span", { style: { flex: 1 } }),
-        control("connectors.form.cancel", () => edit(null)),
-        control("feed.save", () => submit("remember"), !draft.text.trim(), "dpb-personal__primary"))) :
-      h(React.Fragment, null,
-        items.length ? (all ? items : items.slice(0, 1)).map(note =>
-          h("button", { type: "button", key: note.id, className: "wl-note", onClick: () => edit(note), title: t("feed.edit") },
-            h("small", null, t("feed.updated") + " " + stamp(note.updatedAt)),
-            h("span", null, note.text))) :
-          h("button", { type: "button", className: "wl-hint", onClick: add }, t("feed.hint")),
-        items.length > 1 ? control(all ? "feed.less" : "feed.older", () => setAll(!all)) : null);
-    return group(t, "memory", items.length, open, () => setOpen(!open), body,
-      draft || items.length >= 50 ? null : h("button", { type: "button", className: "wl-add", onClick: add,
-        title: t("feed.add"), "aria-label": t("feed.add") }, glyph("add")));
-  }
+  const Memory = require("./memory.cjs").createMemory(React, stamp);
 
   function Row({ item, kind, t, onCopy, canCopy, onOpen }) {
     const [copied, setCopied] = useState(false);
@@ -2523,14 +2468,273 @@ function createActivity(React) {
 
 module.exports = { createActivity };
     };
+    __modules["./memory.cjs"] = function (module, exports, require) {
+"use strict";
+
+const style = `
+.wl-group.xx-memory[data-activity=memory] {
+  position: relative; padding: 10px 13px 7px; color: var(--xx-ink);
+  border-radius: 12px; border: 1px solid var(--xx-line);
+  background: linear-gradient(152deg, color-mix(in srgb, #389672 5%, var(--xx-paper)), var(--xx-paper) 58%);
+  box-shadow: 0 2px 6px color-mix(in srgb, var(--xx-ink) 3%, transparent);
+}
+.xx-memory .xm-header, .xx-memory .xm-footer, .xx-memory .xm-toggle, .xx-memory .xm-square {
+  display: flex; align-items: center; gap: 7px;
+}
+.xx-memory .xm-header { min-height: 24px; font-weight: 550; }
+.xx-memory .xm-feather { color: color-mix(in srgb, #3d9e78 77%, var(--xx-ink)); }
+.xx-memory .xm-btns { position: relative; margin-inline-start: auto; }
+.xx-memory .xm-square { justify-content: center; color: var(--xx-muted); width: 26px; height: 26px; border-radius: 7px; }
+.xx-memory .xm-square:hover, .xx-memory .xm-square[aria-expanded=true], .xx-memory .xm-menu button:hover { background: var(--xx-surface); color: var(--xx-ink); }
+.xx-memory .xm-menu {
+  position: absolute; right: 0; top: 100%; z-index: 4; border: 1px solid var(--xx-line);
+  padding: 4px; width: max-content; max-width: 220px; border-radius: 10px;
+  background: var(--xx-paper); box-shadow: 0 5px 16px color-mix(in srgb, var(--xx-ink) 10%, transparent);
+}
+.xx-memory .xm-menu button { display: block; width: 100%; padding: 6px 9px; font-size: 12px; border-radius: 6px; }
+.xx-memory .xm-date { display: block; margin: 5px 0 6px; color: var(--xx-muted); font-size: 11.5px; }
+.xx-memory .xm-text, .xx-memory .xm-empty { margin: 5px 0; font-size: 13px; line-height: 1.63; white-space: pre-wrap; overflow-wrap: anywhere; }
+.xx-memory .xm-text { color: color-mix(in srgb, var(--xx-ink) 75%, var(--xx-muted)); }
+.xx-memory .xm-empty { color: var(--xx-muted); font-size: 12.5px; margin: 8px 0; }
+.xx-memory .xm-footer { border-top: 1px solid var(--xx-line); margin-top: 12px; padding-top: 5px; }
+.xx-memory .xm-toggle { flex: 1; min-height: 28px; font-weight: 500; color: var(--xx-muted); }
+.xx-memory .xm-toggle:hover, .xx-memory .xm-item:hover { color: var(--xx-blue); }
+.xx-memory .xm-toggle[aria-expanded=false] svg { transform: rotate(-90deg); }
+.xx-memory .xm-item { padding: 8px 0; display: block; width: 100%; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+.xx-memory .xm-item + .xm-item { border-top: 1px solid var(--xx-line); }
+.xx-memory .xm-item small { display: block; font-size: 11px; margin-top: 4px; }
+.xx-memory .xm-list { max-height: 300px; overflow: auto; }
+.xx-memory button:focus-visible { outline: 2px solid var(--xx-blue); outline-offset: 1px; }
+.xx-memory button:disabled { opacity: .55; cursor: default; }
+`;
+
+function createMemory(React, stamp) {
+  const { createElement: h, useState } = React;
+
+  function icon(name) {
+    const feather = name === "feather";
+    const size = feather ? 19 : name === "arrow" ? 13 : 16;
+    return h("svg", { className: feather ? "xm-feather" : "", width: size, height: size,
+      "aria-hidden": true, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.75,
+      strokeLinecap: "round", strokeLinejoin: "round" },
+      feather ? h("path", { d: "M5 1 6.3 3.7 9 5 6.3 6.3 5 9 3.7 6.3 1 5 3.7 3.7Z", fill: "currentColor", stroke: "none" }) : null,
+      h("path", { d: {
+        feather: "M5 22c1.5-4 4.6-8.2 8.8-11.7M7.1 17.8C6.8 10.8 13 4.4 22 4c-1.8 1.9-3.2 4.4-4 7l-3 1.5 2 .4c-2 3.4-6.1 5-9.9 4.9Z",
+        arrow: "m6 9 6 6 6-6",
+        add: "M12 4v16M4 12h16",
+        options: "M4 12h.2M12 12h.2M20 12h.2",
+      }[name], strokeWidth: name === "options" ? 3.2 : undefined }));
+  }
+
+  return function Memory({ t, state }) {
+    const [menu, setMenu] = useState(false);
+    const [longOpen, setLongOpen] = useState(null);
+    const [expanded, setExpanded] = useState(null);
+    const [draft, setDraft] = useState(null);
+    const [removing, setRemoving] = useState(false);
+    const [clearAt, setClearAt] = useState(null);
+    const [failed, setFailed] = useState(false);
+    if (!state.data) return null;
+    const { memories: items = [], recentMemory: recent, autoMemory = true } = state.data;
+    const open = longOpen ?? (!recent && items.length > 0);
+    const full = expanded === recent?.updatedAt;
+    const text = Array.from(recent?.text || "");
+    function dismiss() {
+      setMenu(false);
+      setClearAt(null);
+    }
+    function edit(note) {
+      dismiss();
+      setDraft(note);
+      setLongOpen(true);
+      setFailed(false);
+      setRemoving(false);
+    }
+    async function submit(action) {
+      if (await state.request({ ...draft, action })) edit(null);
+      else setFailed(true);
+    }
+    async function change(input) {
+      dismiss();
+      setFailed(!await state.request(input));
+    }
+    const add = () => edit({ text: "" });
+    const control = (label, onClick, disabled, className = "wl-link") =>
+      h("button", { type: "button", className, onClick, disabled: state.busy || disabled }, t(label));
+    const editor = draft ? h("div", { className: "dpb-personal wl-editor" },
+      h("textarea", { autoFocus: true, rows: 4, value: draft.text, maxLength: 600, disabled: state.busy,
+        "aria-label": t("feed.memory"), placeholder: t("feed.example"),
+        onChange: e => { setDraft({ ...draft, text: e.target.value }); setRemoving(false); },
+        onKeyDown: e => {
+          if (e.nativeEvent?.isComposing) return;
+          if (e.key === "Escape") edit(null);
+          if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && draft.text.trim()) { e.preventDefault(); submit("remember"); }
+        } }),
+      h("small", null, t("feed.privacy")),
+      h("div", { className: "wl-head" },
+        draft.id ? control(removing ? "plan.confirmRemove" : "plan.remove", () => removing ? submit("forget") : setRemoving(true), false, "wl-link wl-danger") : null,
+        h("span", { style: { flex: 1 } }),
+        control("connectors.form.cancel", () => edit(null)),
+        control("feed.save", () => submit("remember"), !draft.text.trim(), "dpb-personal__primary"))) : null;
+
+    return h("section", { className: "wl-group xx-memory", "data-activity": "memory", "aria-label": t("feed.memory") },
+      h("style", null, style),
+      h("div", { className: "xm-header" },
+        icon("feather"), t("memory.recent"), autoMemory ? null : h("small", null, t("memory.paused")),
+        h("div", { className: "xm-btns",
+          onKeyDown: e => { if (e.key === "Escape") { dismiss(); e.currentTarget.firstElementChild?.focus(); } },
+          onBlur: e => { if (!e.currentTarget.contains(e.relatedTarget)) dismiss(); } },
+          h("button", { type: "button", className: "xm-square", "aria-expanded": menu, title: t("memory.options"),
+            "aria-label": t("memory.options"), onClick: () => menu ? dismiss() : setMenu(true) }, icon("options")),
+          menu ? h("div", { className: "xm-menu" },
+            control(autoMemory ? "memory.pause" : "memory.resume", () => change({ action: "autoMemory", value: !autoMemory }), false, ""),
+            !draft && items.length < 50 ? control("memory.add", add, false, "") : null,
+            recent ? control(clearAt === recent.updatedAt ? "memory.confirm" : "memory.clear",
+              () => clearAt === recent.updatedAt ? change({ action: "clearRecent", updatedAt: clearAt }) : setClearAt(recent.updatedAt),
+              false, "wl-danger") : null) : null)),
+      recent ? h(React.Fragment, null,
+        h("small", { className: "xm-date", title: t("memory." + recent.source) }, t("feed.updated") + " " + stamp(recent.updatedAt)),
+        h("p", { className: "xm-text" }, text.length > 150 && !full ? text.slice(0, 150).join("") + "…" : recent.text),
+        text.length > 150 ? control(full ? "memory.collapse" : "memory.expand", () => setExpanded(full ? null : recent.updatedAt)) : null) :
+        h("p", { className: "xm-empty" }, t(autoMemory ? "memory.empty" : "memory.off")),
+      h("div", { className: "xm-footer" },
+        h("button", { type: "button", className: "xm-toggle", "aria-expanded": open, onClick: () => setLongOpen(!open) },
+          icon("arrow"), t("memory.long"), items.length ? h("small", null, items.length) : null),
+        !draft && items.length < 50 ? h("button", { type: "button", className: "xm-square", title: t("memory.add"),
+          "aria-label": t("memory.add"), onClick: add }, icon("add")) : null),
+      open ? editor || h("div", { className: "xm-list" },
+        !items.length || items.length >= 50 ? h("p", { className: "xm-empty" }, t(items.length ? "memory.full" : "memory.emptyLong")) : null,
+        items.map(note => h("button", { type: "button", key: note.id, className: "xm-item", onClick: () => edit(note), title: t("feed.edit") },
+          note.text, h("small", null, (note.source ? t("memory." + note.source) + " · " : "") + stamp(note.updatedAt))))) : null,
+      failed ? h("small", { role: "alert", className: "wl-danger" }, t("feed.conflict")) : null);
+  };
+}
+
+module.exports = { createMemory };
+    };
+    __modules["./memory-locales.cjs"] = function (module, exports, require) {
+"use strict";
+
+const zh = {
+  "memory.recent": "近期记忆",
+  "memory.long": "长期记忆",
+  "memory.options": "记忆选项",
+  "memory.empty": "聊过的事情，汐汐会在这里整理。",
+  "memory.emptyLong": "说一句「记住，我喜欢…」，汐汐就会记下你的偏好。",
+  "memory.pause": "暂停自动记忆",
+  "memory.resume": "开启自动记忆",
+  "memory.paused": "已暂停",
+  "memory.clear": "清除近期记忆",
+  "memory.confirm": "确认清除",
+  "memory.local": "会话摘录",
+  "memory.bot": "汐汐整理",
+  "memory.expand": "展开全文",
+  "memory.collapse": "收起",
+  "memory.add": "添加长期记忆",
+  "memory.full": "长期记忆已满，可先删除不再需要的条目。",
+  "memory.off": "自动记忆已暂停，已有记忆仍可使用。",
+};
+
+const en = {
+  "memory.recent": "Recent memory",
+  "memory.long": "Long-term memory",
+  "memory.options": "Memory options",
+  "memory.empty": "Xixi will summarize your conversations here.",
+  "memory.emptyLong": "Say “Remember, I prefer…” to save a preference.",
+  "memory.pause": "Pause automatic memory",
+  "memory.resume": "Resume automatic memory",
+  "memory.paused": "Paused",
+  "memory.clear": "Clear recent memory",
+  "memory.confirm": "Confirm clear",
+  "memory.local": "Chat excerpt",
+  "memory.bot": "Summarized by Xixi",
+  "memory.expand": "Show more",
+  "memory.collapse": "Show less",
+  "memory.add": "Add long-term memory",
+  "memory.full": "Memory is full. Remove an old entry to make space.",
+  "memory.off": "Automatic memory is paused. Existing memories remain available.",
+};
+
+module.exports = { zh, en };
+    };
+    __modules["./setup-locales.cjs"] = function (module, exports, require) {
+"use strict";
+module.exports = {
+  zh: {
+    "setup.host": "SSH 地址",
+    "setup.user": "用户名",
+    "setup.password": "登录密码",
+    "setup.once": "仅用于本次安装",
+    "setup.ubuntu": "适用于 Ubuntu。将安装轻量桌面和浏览器，生成本机专用密钥。密码用后即弃。",
+    "setup.root": "安装完成后，用普通用户 dsh-xixi 连接。",
+    "setup.sudo": "需有 sudo 权限。以后用此账号免密连接。",
+    "setup.manual": "使用已有密钥",
+    "setup.auto": "使用密码自动安装",
+    "setup.submit": "连接并安装",
+    "setup.connect": "正在连接服务器…",
+    "setup.trust": "首次连接，请与服务器提供方核对 SSH 指纹。",
+    "setup.confirm": "指纹一致，继续",
+    "setup.install": "正在检查 Ubuntu 环境…",
+    "setup.packages": "正在安装桌面组件…",
+    "setup.browser": "正在准备浏览器…",
+    "setup.key": "正在配置专用密钥…",
+    "setup.verify": "正在验证免密登录和桌面画面…",
+    "setup.SECURE": "请在本机 DSH 或 HTTPS 页面输入密码。",
+    "setup.AUTH": "登录失败。请检查用户名、密码及服务器的密码登录设置。",
+    "setup.ACCOUNT": "远端账号或主目录不符合要求。已有账号可尝试密钥连接。",
+    "setup.APT": "桌面组件安装失败，请检查 Ubuntu 软件源和磁盘空间。",
+    "setup.BROWSER": "浏览器安装失败，请检查服务器能否访问 Google 软件源。",
+    "setup.KEY": "无法配置专用密钥，请检查 SSH 目录权限。",
+    "setup.SUDO": "请使用 root 或可用同一密码执行 sudo 的账号。",
+    "setup.HOST_KEY": "主机指纹未通过核验，连接已停止。请向服务器提供方确认。",
+    "setup.BUSY": "已有安装正在进行，请稍后查看。",
+    "setup.TIMEOUT": "操作超时，请检查服务器状态后重新连接。",
+    "setup.SYSTEM": "请使用 macOS 或 Linux 版 DSH 连接 Ubuntu x86-64 服务器。",
+    "setup.INVALID": "请检查 SSH 地址、端口和用户名。地址格式如 server.example.org:22。",
+  },
+  en: {
+    "setup.host": "SSH address",
+    "setup.user": "Username",
+    "setup.password": "Login password",
+    "setup.once": "For this setup only",
+    "setup.ubuntu": "For Ubuntu. Installs a lightweight desktop and browser and creates a dedicated local key. The password is discarded.",
+    "setup.root": "After setup, Xixi signs in as the regular user dsh-xixi.",
+    "setup.sudo": "Requires sudo. Xixi will sign in as this user with a key.",
+    "setup.manual": "Use an existing key",
+    "setup.auto": "Install with a password",
+    "setup.submit": "Connect & install",
+    "setup.connect": "Connecting to server…",
+    "setup.trust": "First connection. Check this SSH fingerprint with the server provider.",
+    "setup.confirm": "Fingerprint matches",
+    "setup.install": "Checking Ubuntu…",
+    "setup.packages": "Installing the desktop…",
+    "setup.browser": "Setting up the browser…",
+    "setup.key": "Installing the dedicated key…",
+    "setup.verify": "Checking key access and the desktop image…",
+    "setup.SECURE": "Open DSH locally or over HTTPS to enter a password.",
+    "setup.AUTH": "Check the username, password and SSH password login settings.",
+    "setup.ACCOUNT": "The account or home directory is unsuitable. For an existing account try key access.",
+    "setup.APT": "Check the Ubuntu package sources and disk space.",
+    "setup.BROWSER": "The browser installation failed. Check access to Google's package repository.",
+    "setup.KEY": "Check permissions on the SSH directories.",
+    "setup.SUDO": "Use root or a user with sudo access using the same password.",
+    "setup.HOST_KEY": "Host key verification failed. Confirm the fingerprint with your provider.",
+    "setup.BUSY": "Another setup is in progress.",
+    "setup.TIMEOUT": "Timed out. Check the server before reconnecting.",
+    "setup.SYSTEM": "Use DSH on macOS or Linux with an Ubuntu x86-64 server.",
+    "setup.INVALID": "Check the SSH address, port and username. Try server.example.org:22.",
+  },
+};
+    };
     __modules["./cloud.cjs"] = function (module, exports, require) {
 "use strict";
 
 async function request(input, signal) {
   const response = await window.fetch("/api/personal-bot/cloud", {
-    method: "POST", headers: { "content-type": "application/json", ...(input.type === "pair" ? { "x-xixi-pair": "owner" } : {}) },
+    method: "POST", headers: { "content-type": "application/json", ...(["pair", "trust", "cancel"].includes(input.type) ? { "x-xixi-pair": "owner" } : {}) },
     credentials: "same-origin", cache: "no-store", body: JSON.stringify(input), signal,
   });
+  if (response.status === 403) throw new Error("SECURE");
   if (!response.ok) throw new Error("OFFLINE");
   const result = await response.json();
   if (!result.ok) throw new Error(result.code);
@@ -2665,50 +2869,103 @@ function createCloud(React) {
 
   function Computer({ state, t, compact = false }) {
     const target = state.data?.cloud;
-    const [auto, setAuto] = useState(true);
+    const [auto, setAuto] = useState(false);
     const [form, setForm] = useState(null);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState("");
     const [info, setInfo] = useState("");
     const [remove, setRemove] = useState(false);
+    const password = useRef(null);
+    const [filled, setFilled] = useState(false);
+    const { draft, job } = state.data?.cloudSetup || {};
+    const active = job && !["done", "error"].includes(job.stage);
+    const editable = !compact && !active;
+    const secure = typeof window !== "undefined" && window.isSecureContext;
+    const blank = (host, user, key) => ({ host, user, key: key || "dsh-xixi-bot_ed25519" });
+    const edit = (source) => {
+      setAuto(!source && !!state.data.cloudSetup);
+      setForm(blank(source ? source.host + ":" + source.port : "", source?.user || "", source?.key));
+      setError(""); setInfo(""); setFilled(false); setRemove(false);
+    };
+    useEffect(() => {
+      if (!editable) return;
+      const source = draft || (job?.stage === "error" && job);
+      if (!source) return;
+      setForm(blank(source.address, source.user));
+      setAuto(true); setFilled(false); setInfo(""); setError("");
+      if (password.current) password.current.value = "";
+    }, [draft?.id, job?.id, job?.stage, compact]);
     if (!state.data || (compact && !target)) return null;
-    const field = (key, label, placeholder) => h("label", null, t("cloud." + label),
-      h("input", { type: key === "port" ? "number" : "text", value: form[key], autoComplete: "off", spellCheck: false,
+    const field = (key, label, placeholder) => h("label", null, t(label),
+      h("input", { type: "text", value: form[key], autoComplete: "off", spellCheck: false,
         onChange: e => setForm({ ...form, [key]: e.target.value }), placeholder, disabled: busy }));
-    const probe = async () => {
+    const explain = (code, setup = true) => t((!setup || ["OFFLINE", "DESKTOP"].includes(code) ? "cloud." : "setup.") + code);
+    const act = async (fn) => {
       setBusy(true); setError(""); setInfo("");
-      try {
-        const config = form ? { ...form, host: form.host.trim(), port: Number(form.port) } : target;
-        if (form && auto) config.key = "dsh-xixi-bot_ed25519";
-        const result = await request({ type: form && auto ? "pair" : "probe", target: config });
-        if (form) {
-          if (!await state.request({ action: "cloud", target: config })) throw new Error("INVALID");
-          setForm(null);
-        }
-        setInfo(result.missing.length ? t("cloud.missing") + " " + result.missing.join(", ") : t("cloud.connected"));
-      } catch (e) {
-        setError(t("cloud." + (["AUTH", "HOST_KEY", "OFFLINE", "DESKTOP", "INVALID"].includes(e.message) ? e.message : "OFFLINE")));
+      try { await fn(); }
+      catch (e) {
+        setError(explain(/^[A-Z_]+$/.test(e.message) ? e.message : "OFFLINE", auto || !!active));
       } finally { setBusy(false); }
     };
+    const update = async input => {
+      await request(input);
+      await state.request();
+    };
+    const cancel = () => act(async () => {
+      if (draft || job) await update({ type: "cancel", id: draft?.id || job.id });
+      setForm(null); setFilled(false);
+    });
+    const probe = () => act(async () => {
+      if (form && auto) {
+        if (!secure) throw new Error("SECURE");
+        const value = password.current.value;
+        password.current.value = ""; setFilled(false);
+        await update({ type: "pair", address: form.host.trim(), user: form.user.trim(), password: value });
+        setForm(null);
+        return;
+      }
+      let config = target;
+      if (form) {
+        const parts = /^(?:ssh:\/\/)?([a-zA-Z0-9.-]+)(?::(\d{1,5}))?$/.exec(form.host.trim());
+        if (!parts) throw new Error("INVALID");
+        config = { ...form, host: parts[1], user: form.user.trim(), port: Number(parts[2] || 22) };
+      }
+      const result = await request({ type: "probe", target: config });
+      if (form && !result.missing.length) {
+        if (!await state.request({ action: "cloud", target: config })) throw new Error("INVALID");
+        setForm(null);
+      }
+      setInfo(result.missing.length ? t("cloud.missing") + " " + result.missing.join(", ") : t("cloud.connected"));
+    });
     const metrics = state.data.cloudActivity;
     return h("section", { className: "xx-cloud dpb-personal", "data-cloud-computer": "" },
       h("div", { className: "wl-head" }, icon(),
         h("strong", null, t("cloud.title")),
-        !form && !compact ? button(t(target ? "cloud.edit" : "cloud.add"), () => {
-          setAuto(!target);
-          setForm(target || { host: "", port: "22", user: "dsh-xixi", key: "dsh-xixi-bot_ed25519" });
-          setError(""); setInfo(""); setRemove(false);
-        }, busy) : null),
+        !form && editable ? button(t(target ? "cloud.edit" : "cloud.add"), () => edit(target), busy) : null),
+      active && !compact ? h("div", { className: "xx-form" },
+        h("span", { dir: "ltr" }, job.user + "@" + job.address),
+        h("p", { role: "status" }, t("setup." + job.stage)),
+        job.fingerprint ? h("code", { dir: "ltr" }, job.fingerprint) : null,
+        h("div", { className: "wl-head" }, button(t("connectors.form.cancel"), cancel, busy),
+          job.fingerprint ? button(t("setup.confirm"), () => act(() => update({
+            type: "trust", id: job.id, fingerprint: job.fingerprint,
+          })), busy, true) : null)) :
       form ? h("div", { className: "xx-form" },
-        h("div", { className: "xx-fields" }, field("host", "host", "server.example.org"), field("port", "port", "22")),
-        field("user", "user", "dsh-xixi"),
-        h("select", { value: auto ? "pair" : "manual", onChange: e => setAuto(e.target.value === "pair"), disabled: busy, "aria-label": "SSH" },
-          h("option", { value: "pair" }, t("cloud.pair")), h("option", { value: "manual" }, t("cloud.manual"))),
-        !auto ? field("key", "key", "id_ed25519") : null,
-        h("p", null, t("cloud.hint")),
+        field("host", "setup.host", "server.example.org:22"),
+        field("user", auto ? "setup.user" : "cloud.user", auto ? "root / ubuntu" : "dsh-xixi"),
+        auto ? h("label", null, t("setup.password"),
+          h("input", { type: "password", ref: password, autoComplete: "new-password", maxLength: 512,
+            placeholder: t("setup.once"), disabled: busy || !secure, onChange: e => setFilled(!!e.target.value) })) :
+          field("key", "cloud.key", "id_ed25519"),
+        h("p", null, !auto ? t("cloud.hint") : !secure ? t("setup.SECURE") :
+          t("setup.ubuntu") + (form.user ? " " + t(form.user.trim() === "root" ? "setup.root" : "setup.sudo") : "")),
+        state.data.cloudSetup ? button(t(auto ? "setup.manual" : "setup.auto"), () => {
+          setAuto(!auto); setFilled(false); setError("");
+        }, busy) : null,
         h("div", { className: "wl-head" },
-          button(t("connectors.form.cancel"), () => { setForm(null); setError(""); }, busy),
-          button(t(busy ? "cloud.wait" : "cloud.save"), probe, busy || !form.host || !form.user || (!auto && !form.key) || !form.port, true))) :
+          button(t("connectors.form.cancel"), cancel, busy),
+          button(t(busy ? "cloud.wait" : auto ? "setup.submit" : "cloud.save"), probe,
+            busy || !form.host.trim() || !form.user.trim() || (auto ? !filled || !secure : !form.key), true))) :
         target ? h(React.Fragment, null,
           h("div", { className: "wl-head xx-host" }, h("span", null, target.user + "@" + target.host + ":" + target.port),
             button(t("cloud.open"), state.openCloud, busy)),
@@ -2724,7 +2981,8 @@ function createCloud(React) {
           )
           : h("p", null, t("cloud.intro")),
       info ? h("p", { role: "status" }, info) : null,
-      error ? h("p", { role: "alert" }, error) : null);
+      error || (form && !draft && auto && job?.stage === "error") ?
+        h("p", { role: "alert" }, error || explain(job.code)) : null);
   }
   return { Computer, Viewer };
 }
@@ -2744,27 +3002,33 @@ module.exports = `
   --xx-wash: color-mix(in srgb, var(--xx-blue) 5%, var(--xx-paper));
   --xx-edge: color-mix(in srgb, var(--xx-blue) 12%, var(--xx-line));
   --xx-surface: color-mix(in srgb, var(--xx-muted) 5%, var(--xx-paper));
-  --dpb-pet-avatar: 38;
-  --dpb-pet-lane: 63px;
 }
-.dpb-pet-layer {
-  inset: 0 0 auto; height: var(--dpb-pet-lane);
-  border-bottom: 1px solid var(--xx-line); background: var(--xx-paper);
+/* Scope the controls to the space left for chat after a side pane opens. */
+.dpb-pet-layer { container: xixi-pet / inline-size; }
+.dpb-pet__avatar, .dpb-pet__sprite, .dpb-pet__ring, .dpb-pet__handle { corner-shape: round; }
+.dpb-pet__avatar {
+  background: var(--xx-paper);
+  box-shadow: 0 0 0 3px var(--xx-paper), 0 0 0 4px var(--xx-edge), 0 5px 14px var(--xx-edge);
 }
-.dpb-pet-layer .dpb-pet {
-  left: calc(18px + var(--dsh-frame-leading-clearance, 0px)); top: 12px; transform: none;
-  flex-direction: row; align-items: center; gap: 10px;
-}
-.dpb-pet-layer .dpb-pet__label { padding: 0; gap: 10px; background: none; }
-.dpb-pet-layer .dpb-pet__name { font-size: 15px; letter-spacing: .02em; }
-.dpb-pet-layer .dpb-pet__chevron { display: none; }
-.dpb-pet-layer .dpb-pet__pill { position: absolute; top: 48px; left: 0; }
-.xx-tabs { position: absolute; top: 15px; right: 18px; display: flex; gap: 6px; pointer-events: auto; }
+.dpb-pet__label { min-height: 24px; }
+.dpb-pet__label:hover, .dpb-pet__label[aria-expanded=true] { background: var(--xx-wash); }
+.dpb-pet__label:hover .dpb-pet__name, .dpb-pet__label[aria-expanded=true] .dpb-pet__name { color: var(--xx-blue); }
+.xx-tabs { position: absolute; top: 15px; right: 18px; display: flex; gap: 6px; }
 .xx-toggle {
-  cursor: pointer;
-  display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 12px;
-  background: var(--xx-surface); border: 1px solid var(--xx-line); color: var(--xx-ink);
-  font: inherit; font-size: 13px; border-radius: 9px;
+  pointer-events: auto; cursor: pointer; appearance: none;
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 34px; padding: 0 11px;
+  background: var(--xx-paper); border: 1px solid var(--xx-line); color: var(--xx-muted);
+  font: inherit; font-weight: 500; font-size: 13px; border-radius: 10px;
+}
+.xx-toggle:focus-visible { outline: 2px solid var(--xx-blue); outline-offset: 2px; }
+@container xixi-pet (max-width: 620px) {
+  .xx-tabs { right: 12px; }
+  .xx-toggle { padding: 0; width: 34px; }
+  .xx-toggle span { display: none; }
+}
+@container xixi-pet (max-width: 310px) {
+  .xx-tabs { left: 12px; justify-content: space-between; }
+  .xx-toggle:only-child { margin-left: auto; }
 }
 .xx-toggle:hover, .xx-toggle[aria-expanded=true] { color: var(--xx-blue); background: var(--xx-wash); border-color: var(--xx-edge); }
 .dpb-panel:not(.dpb-panel--chat) {
@@ -2787,7 +3051,7 @@ module.exports = `
   background: linear-gradient(122deg, var(--xx-wash), var(--xx-paper));
 }
 .xx-tide { pointer-events: none; color: var(--xx-blue); position: absolute; z-index: -1; width: 100%; height: 100%; inset: 0; }
-.dpb-char__avatar { width: 44px; height: 44px; background: var(--xx-paper); box-shadow: 0 0 0 3px var(--xx-paper), 0 0 0 4px var(--xx-edge); }
+.dpb-char__avatar { corner-shape: round; width: 44px; height: 44px; background: var(--xx-paper); box-shadow: 0 0 0 3px var(--xx-paper), 0 0 0 4px var(--xx-edge); }
 .dpb-char__name { display: flex; align-items: center; gap: 8px; font-size: 17px; }
 .dpb-char__role { font-size: 10px; font-weight: 650; letter-spacing: .08em; padding: 2px 5px; border-radius: 5px; color: var(--xx-blue); background: var(--xx-paper); }
 .dpb-char__close, .dpb-char__corner { top: 25px; border-radius: 8px; }
@@ -2816,9 +3080,24 @@ module.exports = `
 .dpb-char__section .dpb-char__row-button, .dpb-char__refresh, .dpb-char__result-ask, .dpb-char__result-copy { font-weight: 500; min-height: 24px; }
 .dpb-personal .dpb-personal__primary { padding: 7px 13px; border-radius: 9px; font-size: 13px; background: var(--xx-blue); }
 .dpb-personal__primary:hover { filter: brightness(.95); }
+.dpb-char__section .dpb-char__refresh {
+  display: inline-grid; place-items: center; color: var(--xx-muted); width: 26px; border-radius: 7px;
+}
+.dpb-char__section .dpb-char__refresh:hover { background: var(--xx-surface); color: var(--xx-ink); }
+.dpb-char__page .dpb-char__empty { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; }
+.dpb-char__empty p { margin: 0; flex: 1 0 160px; }
+.dpb-char__empty [data-personal-bot-empty-cta] { padding-inline: 8px; border-radius: 7px; background: var(--xx-wash); }
 .dpb-personal__item { gap: 4px; }
+.dpb-personal__item > .dpb-char__section-head { justify-content: start; gap: 6px; margin-top: 4px; }
+.dpb-personal__item .dpb-char__row-button { padding: 3px 9px; border-radius: 7px; background: var(--xx-surface); color: var(--xx-muted); }
+.dpb-personal__item .dpb-char__row-button:hover { background: var(--xx-wash); color: var(--xx-blue); }
 .dpb-personal__item strong { font-weight: 550; }
-.dpb-char__page .dpb-char__action { background: var(--xx-surface); }
+.dpb-char__page .dpb-char__action {
+  background: var(--xx-surface); border: 1px solid transparent; border-radius: 10px; gap: 6px; padding: 9px 3px;
+}
+.dpb-char__page .dpb-char__action svg { color: var(--xx-muted); }
+.dpb-char__page .dpb-char__action:hover { background: var(--xx-wash); border-color: var(--xx-edge); }
+.dpb-char__page .dpb-char__action:hover, .dpb-char__page .dpb-char__action:hover svg { color: var(--xx-blue); }
 .dpb-personal textarea, .dpb-personal input, .dpb-personal select { background: var(--xx-paper); border-color: var(--dsw-alias-border-l2); color: var(--xx-ink); }
 .dpb-personal textarea:focus, .dpb-personal input:focus, .dpb-personal select:focus { outline: 2px solid var(--xx-edge); border-color: var(--xx-blue); }
 .xx-cloud { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--xx-line); border-radius: 13px; }
@@ -2831,14 +3110,17 @@ module.exports = `
 .xx-host { justify-content: space-between; font-size: 12px; }
 .xx-host span, .xx-window { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; color: var(--xx-muted); }
 .xx-form, .xx-form label { display: grid; gap: 7px; font-size: 12px; min-width: 0; }
-.xx-fields { display: grid; grid-template-columns: minmax(0,1fr) 72px; gap: 8px; }
+.xx-form { gap: 12px; overflow-wrap: anywhere; }
+.xx-form > code { white-space: normal; padding: 9px; border-radius: 8px; background: var(--xx-surface); user-select: all; }
+.xx-form > .wl-link { justify-self: start; }
+.xx-form input { width: 100%; min-width: 0; box-sizing: border-box; }
 .xx-form .wl-head { justify-content: space-between; }
 .xx-screen {
   flex: 0 0 54%; min-width: 0; display: flex; flex-direction: column; color: var(--xx-ink);
   background: var(--xx-paper); border-left: 1px solid var(--xx-line); container-type: inline-size;
 }
 .xx-screen.xx-wide { position: absolute; inset: 0; z-index: 32; }
-.xx-bar { display: flex; align-items: center; min-height: var(--dpb-pet-lane); padding: 0 16px; gap: 8px; border-bottom: 1px solid var(--xx-line); }
+.xx-bar { display: flex; align-items: center; min-height: 60px; padding: 0 16px; gap: 8px; border-bottom: 1px solid var(--xx-line); }
 .xx-bar > svg { color: var(--xx-blue); }
 .xx-window { margin-left: 10px; font-size: 12px; }
 .xx-screen .xx-tool {
@@ -2880,14 +3162,10 @@ module.exports = `
   .xx-dock .xx-tool { padding: 7px 6px; }
   .xx-foot span { display:none; }
   .xx-bar { gap:3px; }
-  .xx-toggle { padding:0 7px; font-size:12px; }
-  .xx-toggle svg { display:none; }
 }
 @media (max-width: 520px) {
   .dpb-panel .dpb-detail { row-gap: 3px; }
   .dpb-char__pages button { padding-block: 9px; }
-  .dpb-pet-layer .dpb-pet { left: 12px; }
-  .xx-tabs { right: 12px; }
 }
 `;
     };
@@ -3087,11 +3365,18 @@ const PANEL_CSS = `
   touch-action: manipulation;
   cursor: pointer;
 }
+.dpb-pet__label:focus-visible,
 .dpb-pet__handle:focus-visible {
   outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
   outline-offset: 2px;
 }
 .dpb-pet__label {
+  appearance: none;
+  font-family: inherit;
+  cursor: pointer;
+  pointer-events: auto;
+  margin: 0;
+  border: 0;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -3126,7 +3411,7 @@ const PANEL_CSS = `
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  max-width: 280px;
+  max-width: min(280px, 100%);
   min-height: 28px;
   margin-top: 2px;
   padding: 4px 12px;
@@ -3276,8 +3561,8 @@ const PANEL_CSS = `
 .dpb-char__page .dpb-char__action {
   white-space: normal;
   overflow-wrap: anywhere;
-  flex-direction: row;
-  min-height: 34px;
+  flex-direction: column;
+  min-height: 44px;
   border-radius: 7px;
   padding: 6px 2px;
   font-size: 12px;
@@ -4357,6 +4642,7 @@ const ICON_PATHS = Object.freeze({
   bell: "M8 2.5a3.5 3.5 0 0 0-3.5 3.5v2.5L3 10.5v1h10v-1l-1.5-2V6A3.5 3.5 0 0 0 8 2.5zM6.5 12.5a1.5 1.5 0 0 0 3 0",
   device: "M2.5 3.5h11v7.5h-11zM6 13.5h4M8 11v2.5",
   link: "M6.5 9.5l3-3M5.5 7.5l-1.5 1.5a2.1 2.1 0 0 0 3 3l1.5-1.5M10.5 8.5l1.5-1.5a2.1 2.1 0 0 0-3-3L7.5 5.5",
+  sync: "M13 7a5 5 0 1 0-.8 4M13 3v4H9",
   server: "M3 3.5h10v3.5H3zM3 9h10v3.5H3zM5 5.2h.01M5 10.7h.01",
 });
 
@@ -4541,7 +4827,7 @@ function connectorRow(props, children) {
       h("span", { className: "dpb-char__row-title", title }, title),
       meta ? h("span", { className: "dpb-char__row-meta", title: meta }, meta) : null,
     ),
-    h("span", { className: "dpb-char__tag", "data-tone": tone }, tag),
+    h("span", { className: tone === "off" ? "dpb-sr-only" : "dpb-char__tag", "data-tone": tone }, tag),
     h("span", { className: "wl-connector-actions" }, children),
   );
 }
@@ -4552,6 +4838,8 @@ function connectorForm(t, form, change) {
   return h(
     "div",
     { className: "dpb-char__form", "data-personal-bot-connector-form": connector.id },
+    h("strong", null, connector.name),
+    h("p", { className: "dpb-char__note" }, t("connectors.note")),
     connector.fields.map((field) => (field.boolean
       ? h(
           "label",
@@ -4615,14 +4903,13 @@ function connectorForm(t, form, change) {
 
 /** The platform's own connectors: configure, test, and remove each one. */
 function BotConnectorsSection(props) {
-  const { t, connectors } = props;
+  const { t, connectors, personal } = props;
   const faceRef = useRef(connectors);
   faceRef.current = connectors;
   const controllerRef = useRef(null);
   const [snapshot, setSnapshot] = useState(null);
   const [form, setForm] = useState(null);
   const [confirmRemove, setConfirmRemove] = useState(null);
-  const [staleHost, setStaleHost] = useState(false);
   useEffect(() => {
     const face = faceRef.current;
     if (!face || typeof face.open !== "function") return undefined;
@@ -4630,17 +4917,7 @@ function BotConnectorsSection(props) {
     controllerRef.current = opened;
     setSnapshot(opened.getSnapshot());
     const unsubscribe = opened.subscribe(() => setSnapshot(opened.getSnapshot()));
-    // A Host that booted before this bundle was built still runs the old
-    // guard and tools; say so instead of showing a state the Bot cannot use.
-    const builtAt = globalThis.__DPB_BUILT_AT__;
-    let alive = true;
-    if (typeof builtAt === "number" && typeof opened.version === "function") {
-      Promise.resolve(opened.version()).then((info) => {
-        if (alive && info && Number.isFinite(info.hostBootedAt)) setStaleHost(info.hostBootedAt < builtAt);
-      }).catch(() => {});
-    }
     return () => {
-      alive = false;
       unsubscribe();
       controllerRef.current = null;
       if (typeof face.close === "function") face.close();
@@ -4650,11 +4927,14 @@ function BotConnectorsSection(props) {
   if (!connectors) return null;
   const controller = controllerRef.current;
   const state = snapshot;
+  const failure = key => h("div", { role: "alert", className: "dpb-char__section-head", key },
+    h("p", { className: "dpb-char__note", "data-personal-bot-connectors": "error" }, t(key)),
+    controller?.reload ? h("button", { type: "button", className: "dpb-char__row-button", onClick: () => controller.reload() }, t("plan.refresh")) : null);
   let body;
   if (!state || state.phase === "idle" || state.phase === "loading") {
     body = h("p", { className: "dpb-char__empty", "data-personal-bot-connectors": "loading" }, t("connectors.loading"));
   } else if (state.phase === "error") {
-    body = h("p", { className: "dpb-char__empty", "data-personal-bot-connectors": "error" }, t("connectors.error.load"));
+    body = failure("connectors.error.load");
   } else {
     const rows = state.connectors.map((connector) => {
       const [tagKey, tone] = connectorTag(t, connector);
@@ -4666,6 +4946,7 @@ function BotConnectorsSection(props) {
             type: "button",
             className: "dpb-char__row-button",
             "data-personal-bot-connector-configure": connector.id,
+            "aria-label": t("connectors.configure") + " " + connector.name,
             disabled: Boolean(state.busy),
             onClick: () => {
               setConfirmRemove(null);
@@ -4718,6 +4999,7 @@ function BotConnectorsSection(props) {
       }, buttons);
     });
     body = [
+      state.error && !form ? failure("connectors.error.change") : null,
       h("ul", { key: "list", className: "dpb-char__list", "data-personal-bot-connectors": "list" }, rows),
       form
         ? connectorForm(t, { ...form, busy: Boolean(state.busy) }, (next) => {
@@ -4755,9 +5037,17 @@ function BotConnectorsSection(props) {
     "section",
     { className: "dpb-char__section", "data-personal-bot-connectors-section": "" },
     h("h3", { className: "dpb-char__section-title" }, t("connectors.title")),
-    h("p", { className: "dpb-char__section-note" }, t("connectors.note")),
-    staleHost
-      ? h("p", { className: "dpb-char__note dpb-char__note--error", role: "status", "data-personal-bot-stale-host": "" }, t("connectors.staleHost"))
+    personal?.data && (personal.data.shared || state?.connectors?.some(item => item.configured))
+      ? h("div", { className: "dpb-char__switch-row" },
+          h("span", { className: "dpb-char__switch-text" },
+            h("span", { className: "dpb-char__switch-title" }, t("plan.share")),
+            personal.data.shared ? h("span", { className: "dpb-char__note" }, t("plan.shared")) : null),
+          h("button", {
+            type: "button", role: "switch", className: "dpb-char__switch",
+            "aria-label": t("plan.share"), "aria-checked": String(personal.data.shared),
+            disabled: personal.busy,
+            onClick: () => personal.request({ action: "shared", value: !personal.data.shared }),
+          }))
       : null,
     body,
   );
@@ -4830,16 +5120,12 @@ function BotCharacterPane(props) {
     else return;
     event.preventDefault?.();
   }
-  const [page, setPage] = useState("activity");
+  const [page, setPage] = useState(props.pageRequest?.page || "activity");
   useEffect(() => { props.onActivity?.(page === "activity"); }, [page]);
   const personal = props.personal || { data: null };
-  const jump = useRef(props.activityRequest);
   useEffect(() => {
-    if (props.activityRequest !== jump.current) {
-      jump.current = props.activityRequest;
-      setPage("activity");
-    }
-  }, [props.activityRequest]);
+    if (props.pageRequest) setPage(props.pageRequest.page);
+  }, [props.pageRequest]);
   const controls = id => h(Controls, { state: personal, page: id, t });
   const [attention, setAttention] = useState(false);
   const needsReview = results.filter(row => row.state !== "completed" || row.deliveryFailed);
@@ -4968,7 +5254,7 @@ function BotCharacterPane(props) {
     h("nav", { className: "dpb-char__pages", "aria-label": t("detail.title") },
       ["activity", "plans", "settings"].map(id => h("button", {
         key: id, type: "button", "aria-pressed": page === id, onClick: () => setPage(id),
-      }, t("panel." + id), id === "activity" && personal.data?.requests.length ? " · " + personal.data.requests.length : null)),
+      }, t("panel." + id), id === "activity" && personal.data?.requests?.length ? " · " + personal.data.requests.length : null)),
     ),
     h("div", { className: "dpb-char__page", hidden: page !== "activity" },
     controls("activity"),
@@ -5008,10 +5294,11 @@ function BotCharacterPane(props) {
             {
               type: "button",
               className: "dpb-char__refresh",
+              title: t("detail.results.refresh"), "aria-label": t("detail.results.refresh"),
               "data-personal-bot-results-refresh": "",
               onClick: onRefresh,
             },
-            t("detail.results.refresh"),
+            charIcon("sync"),
           ),
         ),
       ),
@@ -5040,7 +5327,8 @@ function BotCharacterPane(props) {
             type: "button",
             className: "dpb-char__action",
             "data-personal-bot-quick": action.id,
-            onClick: () => onQuickAction(t(action.prompt)),
+            title: t(action.prompt),
+            onClick: () => onQuickAction(t(action.prompt), { replace: true }),
           },
           charIcon(action.id),
           h("span", null, t(action.label)),
@@ -5052,7 +5340,7 @@ function BotCharacterPane(props) {
     h("div", { className: "dpb-char__page", hidden: page !== "settings" },
     h(Computer, { t, state: personal }),
     controls("settings"),
-    h(BotConnectorsSection, { t, connectors }),
+    h(BotConnectorsSection, { t, connectors, personal }),
     h(
       "section",
       { className: "dpb-char__section" },
@@ -5094,6 +5382,17 @@ function BotCharacterPane(props) {
         ),
       ),
       cwd ? h("p", { className: "dpb-char__note" }, t("detail.runtime.directory"), "：", cwd) : null,
+      personal.data?.tools?.desktop || personal.data?.takeover
+        ? h("div", { className: "dpb-char__switch-row" },
+            h("span", { className: "dpb-char__switch-text" },
+              h("span", { className: "dpb-char__switch-title" }, t("plan.pauseDesktop"))),
+            h("button", {
+              type: "button", role: "switch", className: "dpb-char__switch",
+              "aria-label": t("plan.pauseDesktop"), "aria-checked": String(personal.data.takeover),
+              disabled: personal.busy,
+              onClick: () => personal.request({ action: "takeover", value: !personal.data.takeover }),
+            }))
+        : null,
     ),
     ),
   );
@@ -5153,11 +5452,13 @@ function createComponents(store) {
     const [checked, setChecked] = useState(false);
     const [detailOpen, setDetails] = useState(false);
     const [cloudOpen, setCloudOpen] = useState(false);
-    function setDetailOpen(value) {
+    const [pageRequest, setPageRequest] = useState(null);
+    function setDetailOpen(value, page = "activity") {
       setCloudOpen(false);
+      setReadingActivity(page === "activity");
+      setPageRequest({ page });
       setDetails(value);
     }
-    const [activityRequest, setActivityRequest] = useState(0);
     const [readingActivity, setReadingActivity] = useState(true);
     const [seenResults, setSeenResults] = useState(() => readSeenResults());
     const [denied, setDenied] = useState(false);
@@ -5295,6 +5596,15 @@ function createComponents(store) {
     );
     const personal = usePersonal(active && chatMode);
     personal.openCloud = () => { setDetails(false); setCloudOpen(true); };
+    const draftId = personal.data?.cloudSetup?.draft?.id;
+    const shownDraft = useRef(null);
+    useEffect(() => {
+      // A fresh proposal from chat should lead to its private form exactly
+      // once. Keep an open desktop uninterrupted until the user closes it.
+      if (!active || cloudOpen || !draftId || shownDraft.current === draftId) return;
+      shownDraft.current = draftId;
+      setDetailOpen(true, "settings");
+    }, [active, cloudOpen, draftId]);
     const sessionRunning = Boolean(attachForSession && attachForSession.snapshot && attachForSession.snapshot.running);
 
     // The Host moves a listed Bot Session to a hidden one as soon as it goes
@@ -5385,9 +5695,10 @@ function createComponents(store) {
       }
     }
 
-    function quickAction(prompt) {
+    function quickAction(prompt, { replace = false } = {}) {
       if (typeof promptBot !== "function" || !attachSessionId) return;
-      promptBot(attachSessionId, prompt, t("detail.quick.draftKept"));
+      const inserted = promptBot(attachSessionId, prompt, replace ? undefined : t("detail.quick.draftKept"));
+      if (inserted && typeof window !== "undefined" && window.innerWidth <= 900) setDetailOpen(false);
     }
 
     const clipboard = typeof navigator === "undefined" ? null : navigator.clipboard;
@@ -5485,14 +5796,14 @@ function createComponents(store) {
       let pill = null;
       if (!attachedReference) {
         pill = { state: "loading", text: t("chat.status.loading"), actionLabel: null, onAction: null };
-      } else if (personal.data?.requests.length && !detailOpen) {
-        pill = { state: "results", text: t("plan.confirm"), actionLabel: t("detail.results.view"), onAction: () => { setActivityRequest(value => value + 1); setDetailOpen(true); } };
+      } else if (personal.data?.requests?.length && (!detailOpen || !readingActivity)) {
+        pill = { state: "results", text: t("plan.confirm"), actionLabel: t("detail.results.view"), onAction: () => { setDetailOpen(true); } };
       } else if (unseen.length > 0) {
         pill = {
           state: "results",
           text: t("detail.results.new").replace("{n}", String(unseen.length)),
           actionLabel: t("detail.results.view"),
-          onAction: () => { setActivityRequest(value => value + 1); setDetailOpen(true); },
+          onAction: () => { setDetailOpen(true); },
         };
       }
       return h(
@@ -5519,14 +5830,16 @@ function createComponents(store) {
                 { className: "dpb-pet-layer", "data-personal-bot-pet-layer": "" },
                 h("div", { className: "xx-tabs" },
                 personal.data?.cloud ? h("button", { type: "button", className: "xx-toggle", "aria-expanded": cloudOpen,
+                  "aria-label": t("cloud.title"), title: t("cloud.title"),
                   onClick: cloudOpen ? () => setCloudOpen(false) : personal.openCloud },
                   h("svg", { width: 16, height: 16, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.6, "aria-hidden": true },
-                    h("rect", { x: 3, y: 4, width: 18, height: 13, rx: 2 }), h("path", { d: "M12 17v4m-5 0h10" })), t("cloud.title")) : null,
+                    h("rect", { x: 3, y: 4, width: 18, height: 13, rx: 2 }), h("path", { d: "M12 17v4m-5 0h10" })), h("span", null, t("cloud.title"))) : null,
                 h("button", { type: "button", className: "xx-toggle", "aria-expanded": detailOpen,
+                  "aria-label": t("cloud.panel"), title: t("cloud.panel"),
                   onClick: () => setDetailOpen(open => !open) },
                   h("svg", { width: 16, height: 16, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.7, "aria-hidden": true },
                     h("rect", { x: 3, y: 4, width: 18, height: 16, rx: 3 }), h("path", { d: "M14 4v16" })),
-                  t("cloud.panel"))),
+                  h("span", null, t("cloud.panel")))),
                 h(BotPet, {
                   status: petStatus,
                   statusLabel: t(petStatusLabel),
@@ -5547,12 +5860,12 @@ function createComponents(store) {
           ),
           cloudOpen && personal.data?.cloud ? h(Viewer, {
             key: JSON.stringify(personal.data.cloud), t, state: personal, close: () => setCloudOpen(false),
-            approvals: () => { setActivityRequest(value => value + 1); setDetailOpen(true); },
+            approvals: () => { setDetailOpen(true); },
           }) : null,
           detailOpen
             ? h(BotCharacterPane, {
                 personal,
-                activityRequest, onActivity: setReadingActivity,
+                pageRequest, onActivity: setReadingActivity,
                 t,
                 host: character ? character.host : null,
                 counts,
@@ -5685,6 +5998,32 @@ const name = "dsh-xixi-bot";
 // public retain/refresh/catalog API used by the Bot panel.
 const inject = ["slots", "locale", "uiWorkspace", "layout", "uiConversation", "sessions"];
 
+// Modern DSH can restore inline references and transcript quotes in one
+// editor update. Retain those spans, dropping old prose and slash commands.
+// Attachments live outside the draft and are never changed here.
+function replaceComposerText(input, state, text) {
+  const draft = input.draftSnapshot;
+  if (draft?.references?.length || draft?.quotes?.length) {
+    const next = { text: "", references: [], quotes: [] };
+    const spans = [...(draft.references || []), ...(draft.quotes || [])].sort((a, b) => a.offset - b.offset);
+    for (const span of spans) {
+      const target = span.clipboardText === undefined ? next.quotes : next.references;
+      target.push({ ...span, offset: next.text.length });
+      next.text += draft.text.slice(span.offset, span.offset + span.length) + "\n";
+    }
+    input.setDraft({ ...next, text: next.text + text });
+    return;
+  }
+  input.setDraft(text);
+  // Early 0.2 releases only support plain drafts. Insert each chip before
+  // the text with a fresh revision, preserving their original order.
+  if (!draft && state?.occurrences?.length && typeof input.insertReference === "function") {
+    for (const ref of state.occurrences.slice().reverse()) {
+      input.insertReference(ref, { start: 0, end: 0, draftRev: input.state.getSnapshot().draftRev });
+    }
+  }
+}
+
 const ONBOARDING_SOURCE_KIND = "personal-bot/onboarding";
 
 function onboardingMessageId(event) {
@@ -5800,19 +6139,22 @@ function apply(ctx) {
         }
       },
       promptBot: (sessionId, text, draftKeptNotice) => {
-        // Prefill the Bot's own composer through the public Conversation
-        // input. An existing draft is never overwritten.
+        // Only replace the text in this session. Attachments and other
+        // composer context stay with the host. Non-shortcut prompts can
+        // opt in to protecting an unfinished draft by providing a notice.
         try {
           const scope = ctx.sessions.scope ? ctx.sessions.scope(sessionId) : undefined;
           const input = scope ? ctx.get("conversation")?.input?.for?.(scope) : null;
           if (!input || typeof input.setDraft !== "function") return false;
-          const draft = input.state?.getSnapshot?.()?.draft;
-          if (typeof draft === "string" && draft.trim().length > 0) {
+          const snapshot = input.state?.getSnapshot?.();
+          if (["adjudicating", "submitting", "sending"].includes(snapshot?.phase)) return false;
+          const draft = snapshot?.draft;
+          if (draftKeptNotice && typeof draft === "string" && draft.trim().length > 0) {
             if (typeof input.focus === "function") input.focus();
-            if (draftKeptNotice && typeof input.notify === "function") input.notify("info", draftKeptNotice);
+            if (typeof input.notify === "function") input.notify("info", draftKeptNotice);
             return false;
           }
-          input.setDraft(text);
+          replaceComposerText(input, snapshot, text);
           if (typeof input.focus === "function") input.focus();
           return true;
         } catch {

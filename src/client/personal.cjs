@@ -25,6 +25,7 @@ function createPersonalControls(React) {
     const [busy, setBusy] = useState(false);
     const pending = useRef(false);
     const epoch = useRef(0);
+    const installing = useRef(false);
 
     async function request(change) {
       if (pending.current || typeof window === "undefined" || !window.fetch) return false;
@@ -38,6 +39,8 @@ function createPersonalControls(React) {
           method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(change),
         } : {});
         if (id !== epoch.current) return false;
+        const job = payload.cloudSetup?.job;
+        installing.current = job && !["done", "error"].includes(job.stage);
         setData(payload);
         setError(false);
         return true;
@@ -58,7 +61,7 @@ function createPersonalControls(React) {
       let timer;
       async function refresh() {
         await request();
-        if (!closed) timer = window.setTimeout(refresh, 5000);
+        if (!closed) timer = window.setTimeout(refresh, installing.current ? 1200 : 5000);
       }
       void refresh();
       return () => {
@@ -90,27 +93,22 @@ function createPersonalControls(React) {
       t("plan.error"), " ", action("refresh", () => request())) : null;
     if (!data) return alert || note(t("detail.results.loading"));
     if (page === "settings") {
+      const changed = draft !== null && draft !== data.preferences;
       return h(React.Fragment, null, alert, section(
-        heading("preferences"), note(t("plan.hint")),
-        h("textarea", { rows: 4, maxLength: 2000, "aria-label": t("plan.preferences"),
-          value: draft ?? data.preferences, placeholder: t("plan.example"),
-          onChange: e => { setDraft(e.target.value); setSaved(false); } }),
         h("div", { className: "dpb-char__section-head" },
+          heading("preferences"),
+          saved ? h("span", { role: "status", className: "dpb-char__note" }, t("plan.saved")) : null),
+        h("textarea", { rows: 3, maxLength: 2000, "aria-label": t("plan.preferences"),
+          disabled: busy && changed, value: draft ?? data.preferences, placeholder: t("plan.example"),
+          onChange: e => { setDraft(e.target.value); setSaved(false); } }),
+        changed ? h("div", { className: "dpb-char__section-head" },
+          note(t("plan.hint")),
           action("save", async () => {
-            if (await request({ action: "preferences", text: draft ?? data.preferences })) {
+            if (await request({ action: "preferences", text: draft })) {
               setDraft(null);
               setSaved(true);
             }
-          }, true),
-          saved ? h("span", { role: "status" }, t("plan.saved")) : null),
-      ), section(
-        heading("desktop"),
-        note(t(data.takeover ? "plan.taken" : data.tools?.desktop === false ? "plan.noDesktop" : "plan.device")),
-        data.tools ? note(t("plan.available") + " " + Object.keys(data.tools).filter(key => data.tools[key]).map(key => t("cap." + key)).join(" · ")) : null,
-        action(data.takeover ? "release" : "take", () => request({ action: "takeover", value: !data.takeover })),
-      ), section(
-        heading("sharing"), note(t(data.shared ? "plan.shared" : "plan.private")),
-        action(data.shared ? "restrict" : "share", () => request({ action: "shared", value: !data.shared })),
+          }, true)) : null,
       ));
     }
     if (page === "plans") {
@@ -142,7 +140,7 @@ function createPersonalControls(React) {
           h("strong", null, plan.text),
           !plan.enabled && plan.last !== "draft" && !(plan.lastAt && plan.repeat === "once") ? note(t("plan.paused")) : null,
           note(new Date(plan.due).toLocaleString() + " · " + t("plan." + plan.repeat)),
-          note(t("plan." + plan.last) + (plan.lastAt ? " · " + new Date(plan.lastAt).toLocaleString() : "")),
+          plan.last === "waiting" ? null : note(t("plan." + plan.last) + (plan.lastAt ? " · " + new Date(plan.lastAt).toLocaleString() : "")),
           h("div", { className: "dpb-char__section-head" },
             plan.lastAt && plan.repeat === "once" ? null :
               action(plan.enabled ? "pause" : "enable", () => request({ action: "enable", id: plan.id, value: !plan.enabled })),
@@ -154,7 +152,12 @@ function createPersonalControls(React) {
         )),
       ));
     }
-    const latest = data.desktop.timeline.slice().reverse().find(row => row.kind === "observe");
+    // A mounted desktop tool alone does not mean Xixi is using it.
+    const events = data.desktop?.timeline || [];
+    const latest = events.slice().reverse().find(row => row.kind === "observe");
+    const last = events[events.length - 1];
+    const recent = !data.desktop?.paused && last && (last.kind === "observe" || last.kind === "commit")
+      && Date.now() - last.at < 120000;
     return h(React.Fragment, null, alert,
       data.requests.length ? section(heading("confirm"), note(t("plan.timeout")),
         data.requests.map(item => h("div", { key: item.id, className: "dpb-personal__item" },
@@ -169,11 +172,11 @@ function createPersonalControls(React) {
             action("deny", () => request({ action: "decide", id: item.id, allow: false })),
             action("allow", () => request({ action: "decide", id: item.id, allow: true }), true)),
         ))) : null,
-      data.takeover || data.tools?.desktop || latest ? section(
+      data.takeover || recent ? section(
         h("div", { className: "dpb-char__section-head" },
           heading("desktop"), action(data.takeover ? "release" : "take", () => request({ action: "takeover", value: !data.takeover }))),
         data.takeover ? note(t("plan.taken")) : null,
-        latest ? note([latest.app, latest.window, new Date(latest.at).toLocaleTimeString()].filter(Boolean).join(" · ")) : null,
+        recent && latest ? note([latest.app, latest.window, new Date(latest.at).toLocaleTimeString()].filter(Boolean).join(" · ")) : null,
       ) : null);
   }
   return { Controls, usePersonal };

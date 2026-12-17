@@ -173,9 +173,13 @@ function BotPet(props) {
         : null,
     ),
     h(
-      "div",
+      "button",
       {
+        type: "button",
         className: "dpb-pet__label",
+        title: activateLabel || undefined,
+        "aria-expanded": typeof props.expanded === "boolean" ? String(props.expanded) : undefined,
+        onClick: props.onActivate,
         "data-personal-bot-pet-label": "",
       },
       h(

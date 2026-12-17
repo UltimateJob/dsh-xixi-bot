@@ -79,7 +79,9 @@ function createFakeContext() {
   const conversation = {
     input: {
       for: () => ({
-        state: { getSnapshot: () => ({ draft: composer.draft }) },
+        state: { getSnapshot: () => ({ draft: composer.draft, ...composer.snapshot }) },
+        get draftSnapshot() { return composer.document; },
+        insertReference: (ref, span) => composer.insertReference(ref, span),
         setDraft: (value) => { composer.draft = value; composer.drafts.push(value); },
         focus: () => { composer.focused += 1; },
         notify: (level, value) => { composer.notices.push({ level, value }); },
@@ -246,7 +248,7 @@ test("apply registers the four public slots and the locale namespace", () => {
   assert.equal(sidebar.options.id, "personal-bot");
   assert.equal(sidebar.options.order, -1);
   assert.equal(sidebar.options.locale, "dsh-xixi-bot");
-  assert.equal(sidebar.options.label(), "DSH Xixi Bot");
+  assert.equal(sidebar.options.label(), "My Xixi");
   assert.equal(typeof sidebar.component, "function");
 
   const main = byName("main");
@@ -259,7 +261,7 @@ test("apply registers the four public slots and the locale namespace", () => {
   assert.equal(face.openSession, undefined, "the panel must not offer a native-open action");
   assert.equal(typeof face.promptBot, "function");
   assert.equal(face.sessions, fake.sessions);
-  // Quick actions prefill the Bot's composer and never overwrite a draft.
+  // Follow-up actions can protect a draft. Explicit shortcuts replace only text.
   assert.equal(face.promptBot("session-123", "list my tasks", "draft kept"), true);
   assert.deepEqual(fake.composer.drafts, ["list my tasks"]);
   assert.equal(fake.composer.focused, 1);
@@ -267,6 +269,34 @@ test("apply registers the four public slots and the locale namespace", () => {
   assert.deepEqual(fake.composer.drafts, ["list my tasks"]);
   assert.equal(fake.composer.focused, 2);
   assert.deepEqual(fake.composer.notices, [{ level: "info", value: "draft kept" }]);
+  assert.equal(face.promptBot("session-123", "list my workspaces"), true);
+  assert.equal(face.promptBot("session-123", "list my sessions"), true);
+  assert.deepEqual(fake.composer.drafts, ["list my tasks", "list my workspaces", "list my sessions"]);
+  assert.equal(fake.composer.focused, 4);
+  assert.equal(fake.composer.notices.length, 1);
+  fake.composer.document = {
+    text: "old @file \n> quote",
+    references: [{ clipboardText: "@file", offset: 4, length: 5 }],
+    quotes: [{ text: "quote", offset: 11, length: 7 }],
+  };
+  fake.composer.snapshot = { attachmentIds: ["attachment"] };
+  assert.equal(face.promptBot("session-123", "new task"), true);
+  assert.equal(fake.composer.draft.text, "@file\n> quote\nnew task");
+  assert.equal(fake.composer.draft.references[0].offset, 0);
+  assert.equal(fake.composer.draft.quotes[0].offset, 6);
+  assert.deepEqual(fake.composer.snapshot.attachmentIds, ["attachment"]);
+  fake.composer.document = undefined;
+  fake.composer.snapshot = { occurrences: [{ ref: "a" }, { ref: "b" }], draftRev: 5 };
+  const chips = [];
+  fake.composer.insertReference = (ref, span) => {
+    assert.equal(span.draftRev, fake.composer.snapshot.draftRev++);
+    chips.splice(span.start, 0, ref.ref);
+  };
+  assert.equal(face.promptBot("session-123", "another task"), true);
+  assert.deepEqual(chips, ["a", "b"]);
+  fake.composer.snapshot.phase = "sending";
+  assert.equal(face.promptBot("session-123", "too late"), false);
+  assert.equal(fake.composer.draft, "another task");
   assert.equal(typeof face.hooks.bot.getSnapshot, "function");
   assert.equal(typeof face.hooks.bot.subscribe, "function");
   assert.deepEqual(fake.opened, []);
@@ -507,6 +537,10 @@ test("the licensed character artwork is embedded and the UI uses theme tokens", 
   assert.match(uiSource, /\.dpb-pet-layer \{[\s\S]*?position: absolute/);
   assert.match(uiSource, /padding-top: var\(--dpb-pet-lane\)/);
   assert.match(uiSource, /clip-path: circle\(50%/);
+  assert.match(uiSource, /\.dpb-pet \{[^}]*left: 50%;[^}]*translateX\(-50%\)/);
+  const theme = readFileSync(path.join(ROOT, "src", "client", "theme.cjs"), "utf8");
+  assert.doesNotMatch(theme, /\.dpb-pet \{[^}]*(left:|transform:|flex-direction: row)/);
+  assert.match(theme, /@container xixi-pet/);
   for (const gone of [/dpb-chat__header/, /dpb-chat__native/, /dpb-chat__detail-toggle/, /dpb-chat__character/]) {
     assert.doesNotMatch(uiSource, gone);
   }
@@ -543,6 +577,7 @@ test("the whale-girl character is defined in both client locales", () => {
   plugin.apply(fake.ctx);
   const dictionaries = fake.dictionaries.get("dsh-xixi-bot");
   assert.ok(dictionaries);
+  assert.equal(dictionaries.zh["nav.label"], "我的汐汐");
   assert.equal(dictionaries.zh["character.name"], "汐汐");
   assert.equal(dictionaries.en["character.name"], "Xixi");
   assert.equal(dictionaries.zh["character.role"], "鲸鱼娘");

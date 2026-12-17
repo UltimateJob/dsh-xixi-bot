@@ -21,6 +21,32 @@ const name = "dsh-xixi-bot";
 // public retain/refresh/catalog API used by the Bot panel.
 const inject = ["slots", "locale", "uiWorkspace", "layout", "uiConversation", "sessions"];
 
+// Modern DSH can restore inline references and transcript quotes in one
+// editor update. Retain those spans, dropping old prose and slash commands.
+// Attachments live outside the draft and are never changed here.
+function replaceComposerText(input, state, text) {
+  const draft = input.draftSnapshot;
+  if (draft?.references?.length || draft?.quotes?.length) {
+    const next = { text: "", references: [], quotes: [] };
+    const spans = [...(draft.references || []), ...(draft.quotes || [])].sort((a, b) => a.offset - b.offset);
+    for (const span of spans) {
+      const target = span.clipboardText === undefined ? next.quotes : next.references;
+      target.push({ ...span, offset: next.text.length });
+      next.text += draft.text.slice(span.offset, span.offset + span.length) + "\n";
+    }
+    input.setDraft({ ...next, text: next.text + text });
+    return;
+  }
+  input.setDraft(text);
+  // Early 0.2 releases only support plain drafts. Insert each chip before
+  // the text with a fresh revision, preserving their original order.
+  if (!draft && state?.occurrences?.length && typeof input.insertReference === "function") {
+    for (const ref of state.occurrences.slice().reverse()) {
+      input.insertReference(ref, { start: 0, end: 0, draftRev: input.state.getSnapshot().draftRev });
+    }
+  }
+}
+
 const ONBOARDING_SOURCE_KIND = "personal-bot/onboarding";
 
 function onboardingMessageId(event) {
@@ -136,19 +162,22 @@ function apply(ctx) {
         }
       },
       promptBot: (sessionId, text, draftKeptNotice) => {
-        // Prefill the Bot's own composer through the public Conversation
-        // input. An existing draft is never overwritten.
+        // Only replace the text in this session. Attachments and other
+        // composer context stay with the host. Non-shortcut prompts can
+        // opt in to protecting an unfinished draft by providing a notice.
         try {
           const scope = ctx.sessions.scope ? ctx.sessions.scope(sessionId) : undefined;
           const input = scope ? ctx.get("conversation")?.input?.for?.(scope) : null;
           if (!input || typeof input.setDraft !== "function") return false;
-          const draft = input.state?.getSnapshot?.()?.draft;
-          if (typeof draft === "string" && draft.trim().length > 0) {
+          const snapshot = input.state?.getSnapshot?.();
+          if (["adjudicating", "submitting", "sending"].includes(snapshot?.phase)) return false;
+          const draft = snapshot?.draft;
+          if (draftKeptNotice && typeof draft === "string" && draft.trim().length > 0) {
             if (typeof input.focus === "function") input.focus();
-            if (draftKeptNotice && typeof input.notify === "function") input.notify("info", draftKeptNotice);
+            if (typeof input.notify === "function") input.notify("info", draftKeptNotice);
             return false;
           }
-          input.setDraft(text);
+          replaceComposerText(input, snapshot, text);
           if (typeof input.focus === "function") input.focus();
           return true;
         } catch {

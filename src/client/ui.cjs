@@ -193,11 +193,18 @@ const PANEL_CSS = `
   touch-action: manipulation;
   cursor: pointer;
 }
+.dpb-pet__label:focus-visible,
 .dpb-pet__handle:focus-visible {
   outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
   outline-offset: 2px;
 }
 .dpb-pet__label {
+  appearance: none;
+  font-family: inherit;
+  cursor: pointer;
+  pointer-events: auto;
+  margin: 0;
+  border: 0;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -232,7 +239,7 @@ const PANEL_CSS = `
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  max-width: 280px;
+  max-width: min(280px, 100%);
   min-height: 28px;
   margin-top: 2px;
   padding: 4px 12px;
@@ -382,8 +389,8 @@ const PANEL_CSS = `
 .dpb-char__page .dpb-char__action {
   white-space: normal;
   overflow-wrap: anywhere;
-  flex-direction: row;
-  min-height: 34px;
+  flex-direction: column;
+  min-height: 44px;
   border-radius: 7px;
   padding: 6px 2px;
   font-size: 12px;
@@ -1463,6 +1470,7 @@ const ICON_PATHS = Object.freeze({
   bell: "M8 2.5a3.5 3.5 0 0 0-3.5 3.5v2.5L3 10.5v1h10v-1l-1.5-2V6A3.5 3.5 0 0 0 8 2.5zM6.5 12.5a1.5 1.5 0 0 0 3 0",
   device: "M2.5 3.5h11v7.5h-11zM6 13.5h4M8 11v2.5",
   link: "M6.5 9.5l3-3M5.5 7.5l-1.5 1.5a2.1 2.1 0 0 0 3 3l1.5-1.5M10.5 8.5l1.5-1.5a2.1 2.1 0 0 0-3-3L7.5 5.5",
+  sync: "M13 7a5 5 0 1 0-.8 4M13 3v4H9",
   server: "M3 3.5h10v3.5H3zM3 9h10v3.5H3zM5 5.2h.01M5 10.7h.01",
 });
 
@@ -1647,7 +1655,7 @@ function connectorRow(props, children) {
       h("span", { className: "dpb-char__row-title", title }, title),
       meta ? h("span", { className: "dpb-char__row-meta", title: meta }, meta) : null,
     ),
-    h("span", { className: "dpb-char__tag", "data-tone": tone }, tag),
+    h("span", { className: tone === "off" ? "dpb-sr-only" : "dpb-char__tag", "data-tone": tone }, tag),
     h("span", { className: "wl-connector-actions" }, children),
   );
 }
@@ -1658,6 +1666,8 @@ function connectorForm(t, form, change) {
   return h(
     "div",
     { className: "dpb-char__form", "data-personal-bot-connector-form": connector.id },
+    h("strong", null, connector.name),
+    h("p", { className: "dpb-char__note" }, t("connectors.note")),
     connector.fields.map((field) => (field.boolean
       ? h(
           "label",
@@ -1721,14 +1731,13 @@ function connectorForm(t, form, change) {
 
 /** The platform's own connectors: configure, test, and remove each one. */
 function BotConnectorsSection(props) {
-  const { t, connectors } = props;
+  const { t, connectors, personal } = props;
   const faceRef = useRef(connectors);
   faceRef.current = connectors;
   const controllerRef = useRef(null);
   const [snapshot, setSnapshot] = useState(null);
   const [form, setForm] = useState(null);
   const [confirmRemove, setConfirmRemove] = useState(null);
-  const [staleHost, setStaleHost] = useState(false);
   useEffect(() => {
     const face = faceRef.current;
     if (!face || typeof face.open !== "function") return undefined;
@@ -1736,17 +1745,7 @@ function BotConnectorsSection(props) {
     controllerRef.current = opened;
     setSnapshot(opened.getSnapshot());
     const unsubscribe = opened.subscribe(() => setSnapshot(opened.getSnapshot()));
-    // A Host that booted before this bundle was built still runs the old
-    // guard and tools; say so instead of showing a state the Bot cannot use.
-    const builtAt = globalThis.__DPB_BUILT_AT__;
-    let alive = true;
-    if (typeof builtAt === "number" && typeof opened.version === "function") {
-      Promise.resolve(opened.version()).then((info) => {
-        if (alive && info && Number.isFinite(info.hostBootedAt)) setStaleHost(info.hostBootedAt < builtAt);
-      }).catch(() => {});
-    }
     return () => {
-      alive = false;
       unsubscribe();
       controllerRef.current = null;
       if (typeof face.close === "function") face.close();
@@ -1756,11 +1755,14 @@ function BotConnectorsSection(props) {
   if (!connectors) return null;
   const controller = controllerRef.current;
   const state = snapshot;
+  const failure = key => h("div", { role: "alert", className: "dpb-char__section-head", key },
+    h("p", { className: "dpb-char__note", "data-personal-bot-connectors": "error" }, t(key)),
+    controller?.reload ? h("button", { type: "button", className: "dpb-char__row-button", onClick: () => controller.reload() }, t("plan.refresh")) : null);
   let body;
   if (!state || state.phase === "idle" || state.phase === "loading") {
     body = h("p", { className: "dpb-char__empty", "data-personal-bot-connectors": "loading" }, t("connectors.loading"));
   } else if (state.phase === "error") {
-    body = h("p", { className: "dpb-char__empty", "data-personal-bot-connectors": "error" }, t("connectors.error.load"));
+    body = failure("connectors.error.load");
   } else {
     const rows = state.connectors.map((connector) => {
       const [tagKey, tone] = connectorTag(t, connector);
@@ -1772,6 +1774,7 @@ function BotConnectorsSection(props) {
             type: "button",
             className: "dpb-char__row-button",
             "data-personal-bot-connector-configure": connector.id,
+            "aria-label": t("connectors.configure") + " " + connector.name,
             disabled: Boolean(state.busy),
             onClick: () => {
               setConfirmRemove(null);
@@ -1824,6 +1827,7 @@ function BotConnectorsSection(props) {
       }, buttons);
     });
     body = [
+      state.error && !form ? failure("connectors.error.change") : null,
       h("ul", { key: "list", className: "dpb-char__list", "data-personal-bot-connectors": "list" }, rows),
       form
         ? connectorForm(t, { ...form, busy: Boolean(state.busy) }, (next) => {
@@ -1861,9 +1865,17 @@ function BotConnectorsSection(props) {
     "section",
     { className: "dpb-char__section", "data-personal-bot-connectors-section": "" },
     h("h3", { className: "dpb-char__section-title" }, t("connectors.title")),
-    h("p", { className: "dpb-char__section-note" }, t("connectors.note")),
-    staleHost
-      ? h("p", { className: "dpb-char__note dpb-char__note--error", role: "status", "data-personal-bot-stale-host": "" }, t("connectors.staleHost"))
+    personal?.data && (personal.data.shared || state?.connectors?.some(item => item.configured))
+      ? h("div", { className: "dpb-char__switch-row" },
+          h("span", { className: "dpb-char__switch-text" },
+            h("span", { className: "dpb-char__switch-title" }, t("plan.share")),
+            personal.data.shared ? h("span", { className: "dpb-char__note" }, t("plan.shared")) : null),
+          h("button", {
+            type: "button", role: "switch", className: "dpb-char__switch",
+            "aria-label": t("plan.share"), "aria-checked": String(personal.data.shared),
+            disabled: personal.busy,
+            onClick: () => personal.request({ action: "shared", value: !personal.data.shared }),
+          }))
       : null,
     body,
   );
@@ -1936,16 +1948,12 @@ function BotCharacterPane(props) {
     else return;
     event.preventDefault?.();
   }
-  const [page, setPage] = useState("activity");
+  const [page, setPage] = useState(props.pageRequest?.page || "activity");
   useEffect(() => { props.onActivity?.(page === "activity"); }, [page]);
   const personal = props.personal || { data: null };
-  const jump = useRef(props.activityRequest);
   useEffect(() => {
-    if (props.activityRequest !== jump.current) {
-      jump.current = props.activityRequest;
-      setPage("activity");
-    }
-  }, [props.activityRequest]);
+    if (props.pageRequest) setPage(props.pageRequest.page);
+  }, [props.pageRequest]);
   const controls = id => h(Controls, { state: personal, page: id, t });
   const [attention, setAttention] = useState(false);
   const needsReview = results.filter(row => row.state !== "completed" || row.deliveryFailed);
@@ -2074,7 +2082,7 @@ function BotCharacterPane(props) {
     h("nav", { className: "dpb-char__pages", "aria-label": t("detail.title") },
       ["activity", "plans", "settings"].map(id => h("button", {
         key: id, type: "button", "aria-pressed": page === id, onClick: () => setPage(id),
-      }, t("panel." + id), id === "activity" && personal.data?.requests.length ? " · " + personal.data.requests.length : null)),
+      }, t("panel." + id), id === "activity" && personal.data?.requests?.length ? " · " + personal.data.requests.length : null)),
     ),
     h("div", { className: "dpb-char__page", hidden: page !== "activity" },
     controls("activity"),
@@ -2114,10 +2122,11 @@ function BotCharacterPane(props) {
             {
               type: "button",
               className: "dpb-char__refresh",
+              title: t("detail.results.refresh"), "aria-label": t("detail.results.refresh"),
               "data-personal-bot-results-refresh": "",
               onClick: onRefresh,
             },
-            t("detail.results.refresh"),
+            charIcon("sync"),
           ),
         ),
       ),
@@ -2146,7 +2155,8 @@ function BotCharacterPane(props) {
             type: "button",
             className: "dpb-char__action",
             "data-personal-bot-quick": action.id,
-            onClick: () => onQuickAction(t(action.prompt)),
+            title: t(action.prompt),
+            onClick: () => onQuickAction(t(action.prompt), { replace: true }),
           },
           charIcon(action.id),
           h("span", null, t(action.label)),
@@ -2158,7 +2168,7 @@ function BotCharacterPane(props) {
     h("div", { className: "dpb-char__page", hidden: page !== "settings" },
     h(Computer, { t, state: personal }),
     controls("settings"),
-    h(BotConnectorsSection, { t, connectors }),
+    h(BotConnectorsSection, { t, connectors, personal }),
     h(
       "section",
       { className: "dpb-char__section" },
@@ -2200,6 +2210,17 @@ function BotCharacterPane(props) {
         ),
       ),
       cwd ? h("p", { className: "dpb-char__note" }, t("detail.runtime.directory"), "：", cwd) : null,
+      personal.data?.tools?.desktop || personal.data?.takeover
+        ? h("div", { className: "dpb-char__switch-row" },
+            h("span", { className: "dpb-char__switch-text" },
+              h("span", { className: "dpb-char__switch-title" }, t("plan.pauseDesktop"))),
+            h("button", {
+              type: "button", role: "switch", className: "dpb-char__switch",
+              "aria-label": t("plan.pauseDesktop"), "aria-checked": String(personal.data.takeover),
+              disabled: personal.busy,
+              onClick: () => personal.request({ action: "takeover", value: !personal.data.takeover }),
+            }))
+        : null,
     ),
     ),
   );
@@ -2259,11 +2280,13 @@ function createComponents(store) {
     const [checked, setChecked] = useState(false);
     const [detailOpen, setDetails] = useState(false);
     const [cloudOpen, setCloudOpen] = useState(false);
-    function setDetailOpen(value) {
+    const [pageRequest, setPageRequest] = useState(null);
+    function setDetailOpen(value, page = "activity") {
       setCloudOpen(false);
+      setReadingActivity(page === "activity");
+      setPageRequest({ page });
       setDetails(value);
     }
-    const [activityRequest, setActivityRequest] = useState(0);
     const [readingActivity, setReadingActivity] = useState(true);
     const [seenResults, setSeenResults] = useState(() => readSeenResults());
     const [denied, setDenied] = useState(false);
@@ -2401,6 +2424,15 @@ function createComponents(store) {
     );
     const personal = usePersonal(active && chatMode);
     personal.openCloud = () => { setDetails(false); setCloudOpen(true); };
+    const draftId = personal.data?.cloudSetup?.draft?.id;
+    const shownDraft = useRef(null);
+    useEffect(() => {
+      // A fresh proposal from chat should lead to its private form exactly
+      // once. Keep an open desktop uninterrupted until the user closes it.
+      if (!active || cloudOpen || !draftId || shownDraft.current === draftId) return;
+      shownDraft.current = draftId;
+      setDetailOpen(true, "settings");
+    }, [active, cloudOpen, draftId]);
     const sessionRunning = Boolean(attachForSession && attachForSession.snapshot && attachForSession.snapshot.running);
 
     // The Host moves a listed Bot Session to a hidden one as soon as it goes
@@ -2491,9 +2523,10 @@ function createComponents(store) {
       }
     }
 
-    function quickAction(prompt) {
+    function quickAction(prompt, { replace = false } = {}) {
       if (typeof promptBot !== "function" || !attachSessionId) return;
-      promptBot(attachSessionId, prompt, t("detail.quick.draftKept"));
+      const inserted = promptBot(attachSessionId, prompt, replace ? undefined : t("detail.quick.draftKept"));
+      if (inserted && typeof window !== "undefined" && window.innerWidth <= 900) setDetailOpen(false);
     }
 
     const clipboard = typeof navigator === "undefined" ? null : navigator.clipboard;
@@ -2591,14 +2624,14 @@ function createComponents(store) {
       let pill = null;
       if (!attachedReference) {
         pill = { state: "loading", text: t("chat.status.loading"), actionLabel: null, onAction: null };
-      } else if (personal.data?.requests.length && !detailOpen) {
-        pill = { state: "results", text: t("plan.confirm"), actionLabel: t("detail.results.view"), onAction: () => { setActivityRequest(value => value + 1); setDetailOpen(true); } };
+      } else if (personal.data?.requests?.length && (!detailOpen || !readingActivity)) {
+        pill = { state: "results", text: t("plan.confirm"), actionLabel: t("detail.results.view"), onAction: () => { setDetailOpen(true); } };
       } else if (unseen.length > 0) {
         pill = {
           state: "results",
           text: t("detail.results.new").replace("{n}", String(unseen.length)),
           actionLabel: t("detail.results.view"),
-          onAction: () => { setActivityRequest(value => value + 1); setDetailOpen(true); },
+          onAction: () => { setDetailOpen(true); },
         };
       }
       return h(
@@ -2625,14 +2658,16 @@ function createComponents(store) {
                 { className: "dpb-pet-layer", "data-personal-bot-pet-layer": "" },
                 h("div", { className: "xx-tabs" },
                 personal.data?.cloud ? h("button", { type: "button", className: "xx-toggle", "aria-expanded": cloudOpen,
+                  "aria-label": t("cloud.title"), title: t("cloud.title"),
                   onClick: cloudOpen ? () => setCloudOpen(false) : personal.openCloud },
                   h("svg", { width: 16, height: 16, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.6, "aria-hidden": true },
-                    h("rect", { x: 3, y: 4, width: 18, height: 13, rx: 2 }), h("path", { d: "M12 17v4m-5 0h10" })), t("cloud.title")) : null,
+                    h("rect", { x: 3, y: 4, width: 18, height: 13, rx: 2 }), h("path", { d: "M12 17v4m-5 0h10" })), h("span", null, t("cloud.title"))) : null,
                 h("button", { type: "button", className: "xx-toggle", "aria-expanded": detailOpen,
+                  "aria-label": t("cloud.panel"), title: t("cloud.panel"),
                   onClick: () => setDetailOpen(open => !open) },
                   h("svg", { width: 16, height: 16, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.7, "aria-hidden": true },
                     h("rect", { x: 3, y: 4, width: 18, height: 16, rx: 3 }), h("path", { d: "M14 4v16" })),
-                  t("cloud.panel"))),
+                  h("span", null, t("cloud.panel")))),
                 h(BotPet, {
                   status: petStatus,
                   statusLabel: t(petStatusLabel),
@@ -2653,12 +2688,12 @@ function createComponents(store) {
           ),
           cloudOpen && personal.data?.cloud ? h(Viewer, {
             key: JSON.stringify(personal.data.cloud), t, state: personal, close: () => setCloudOpen(false),
-            approvals: () => { setActivityRequest(value => value + 1); setDetailOpen(true); },
+            approvals: () => { setDetailOpen(true); },
           }) : null,
           detailOpen
             ? h(BotCharacterPane, {
                 personal,
-                activityRequest, onActivity: setReadingActivity,
+                pageRequest, onActivity: setReadingActivity,
                 t,
                 host: character ? character.host : null,
                 counts,
