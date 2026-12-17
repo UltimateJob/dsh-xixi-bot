@@ -12,21 +12,21 @@
   <img alt="个人偏好、云电脑与连接器设置" width="32%" src="docs/settings.png">
 </p>
 
-截图来自隔离的 DSH Web 实例，使用示例记忆、活动记录和计划。实际显示内容取决于你的会话和已挂载的工具。
+截图来自隔离的 DSH Web 实例，展示示例记忆、计划和模拟的连接状态。实际显示内容取决于你的会话和已挂载的工具。
 
 ## 安装
 
-汐汐是 DeepSeek Harness 的社区插件。请先在 DSH 配好可用的模型。v0.2.0 已发布到 GitHub 和 [npm](https://www.npmjs.com/package/dsh-xixi-bot)。请选择一种方式安装。详见 [DSH 官方插件市场指南](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/user/guide/plugin-market.md)。
+汐汐是 DeepSeek Harness 的社区插件。请先在 DSH 配好可用的模型。可通过 GitHub 和 [npm](https://www.npmjs.com/package/dsh-xixi-bot) 安装。请选择一种方式安装。详见 [DSH 官方插件市场指南](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/user/guide/plugin-market.md)。
 
-### 从 GitHub 安装 v0.2.0
+### 从 GitHub 安装
 
-请确保 DSH CLI 能在 PATH 中找到 Git 和 pnpm。以下命令锁定本次发行的提交。桌面版请先启动一次应用，再将 `web` 换成 `desktop`。
+请确保 DSH CLI 能在 PATH 中找到 Git 和 pnpm。以下命令指定本次发行标签。桌面版请先启动一次应用，再将 `web` 换成 `desktop`。
 
 ```sh
-dsh plugin --profile web add "git+https://github.com/UltimateJob/dsh-xixi-bot.git#3585ae6533cbdf2bafd054fc3e447c7ac2b66368"
+dsh plugin --profile web add "git+https://github.com/UltimateJob/dsh-xixi-bot.git#v0.2.1"
 ```
 
-也可以在 [GitHub Releases](https://github.com/UltimateJob/dsh-xixi-bot/releases/tag/v0.2.0) 下载发行包和 SHA-256 校验文件。
+也可以在 [GitHub Releases](https://github.com/UltimateJob/dsh-xixi-bot/releases/tag/v0.2.1) 下载发行包和 SHA-256 校验文件。
 
 ### 通过 DSH 插件市场订阅
 
@@ -44,7 +44,7 @@ dsh plugin --profile web add "git+https://github.com/UltimateJob/dsh-xixi-bot.gi
 桌面版请先启动一次应用，再将 `web` 换成 `desktop`。
 
 ```sh
-dsh plugin --profile web add dsh-xixi-bot@0.2.0 --registry=https://registry.npmjs.org/
+dsh plugin --profile web add dsh-xixi-bot@0.2.1 --registry=https://registry.npmjs.org/
 ```
 
 启用插件后，打开左侧 **我的汐汐 → 开始对话**。点击汐汐头像打开详情栏。如果命令行安装后没有看到入口，请重启对应的 DSH 实例。
@@ -53,12 +53,14 @@ dsh plugin --profile web add dsh-xixi-bot@0.2.0 --registry=https://registry.npmj
 
 ## 第一次使用
 
+可以先问汐汐「现在有哪些工具能用？云电脑是谁在控制？我的计划和自动记忆开启了吗？」汐汐会查当前会话的能力清单，区分已挂载的工具、已配置的服务和实际在线状态。清单只提供状态和数量。旧版不能枚举的 MCP 工具或技能会标为未知。
+
 - **直接交给汐汐**。试试“建一个叫周报的工作区，写一份本周进度模板，检查生成的文件”。工作区建在 `$DSH_HOME/personal-bot/home` 下。复杂任务可以由原生子智能体并行处理，执行能力取决于 DSH 挂载的工具和权限。
 - **记住约定**。在「动态」查看近期记忆。汐汐会在一轮对话完成后自动整理摘要或保留简短摘录，并从你明确表达的偏好中提炼长期记忆。试试“记住，周报按完成、风险、待决定三项整理”。展开「长期记忆」可添加、编辑或删除条目。点「记忆选项」可清除近期记忆或暂停自动记忆。暂停后仍可读取已有记忆。
 - **派发任务**。试着说“看看哪些会话还在运行，把发布清单交给负责文档的会话”。目标忙时排队，收到回执后可打开源会话、复核或继续追问。
 - **跟踪进度**。在「动态」展开子智能体、后台进程、技能与 MCP、产出、查阅过的网站和来源文件。快捷操作会替换草稿文字，保留附件和引用，点发送后才执行。汐汐能自行安排子任务，也可以按你的要求独立完成。
-- **安排跟进**。在「计划」新增一次性、每天或每周的提醒。汐汐提出的计划先存成草稿，由你启用。执行依赖运行中的 DSH，重复计划按主机时区计算。
-- **管理权限**。在「设置」里选择连接器的使用范围，可接入 GitHub、GitLab、飞书、企业微信和邮箱。需要你批准的请求会出现在「动态」。桌面接管会阻止新的相关 DSH 调用，正在执行的操作可能继续完成。
+- **安排跟进**。点击「计划」里的[新建计划](docs/create-plan.png)，可选今天、明天或下周同日，以及单次、每天或每周。汐汐提出的计划先存成草稿，由你启用。执行依赖运行中的 DSH，重复计划按主机时区计算。
+- **管理权限**。在「设置」里点加号添加连接器，通过「…」配置、测试或移除，组尾开关控制共享范围。可接入 GitHub、GitLab、飞书、企业微信和邮箱。需要你批准的请求会出现在「动态」。桌面接管会阻止新的相关 DSH 调用，正在执行的操作可能继续完成。
 
 ## 云电脑
 
@@ -88,7 +90,8 @@ dsh plugin --profile web add dsh-xixi-bot@0.2.0 --registry=https://registry.npmj
 
 ### 查看、接管和撤销
 
-- 桌面默认处于查看状态。点「我来接管」或切换浏览器、文件管理器和终端即可接管。接管后可以点击、滚动或通过键盘按钮输入文字。点「交还汐汐」恢复助手操作。
+- 默认只查看。**点击桌面会立即接管并发送该次点击**，也可以先点「我来接管」。点击远端输入框后，可直接使用键盘、输入法和粘贴。点聊天区可移开键盘焦点，点「交还汐汐」才会恢复助手操作。切换应用也会接管。
+- 中文和长文本使用云端 `xclip` 临时粘贴，会替换远端剪贴板或终端的主选择区。只会在你主动粘贴时读取所粘贴的本机内容。旧环境缺少 `xclip` 时建议安装。单次粘贴最多 2,000 个字符。
 - 汐汐发起的远程命令、应用启动和手势需在「动态」确认。每次手势绑定一张观察画面，窗口变化后要重新观察。单次远程命令限时 28 秒，长任务请使用独立的作业管理器。操作中断后，请先核实结果再重试。
 - 专用显示编号为 `:87`，浏览器数据和起始页位于远端 `~/.local/state/dsh-xixi/`。起始页仅在提交非网址搜索词时将其发送给 Bing。关闭视图会停止画面轮询，远端进程可以继续运行。
 - 移除配置会保留远端文件、密钥和登录状态。彻底撤销时，请从后续连接账号的 `~/.ssh/authorized_keys` 移除对应公钥，关闭远端应用并检查保存的登录信息。

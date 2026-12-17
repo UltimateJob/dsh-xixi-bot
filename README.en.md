@@ -16,17 +16,17 @@ These screenshots show sample data in an isolated DSH Web instance. The availabl
 
 ## Installation
 
-Set up a working model in DSH first. Version 0.2.0 is available on GitHub and [npm](https://www.npmjs.com/package/dsh-xixi-bot). Choose one installation method. See the [DSH plugin market guide](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/user/guide/plugin-market.md).
+Set up a working model in DSH first. Packages are available on GitHub and [npm](https://www.npmjs.com/package/dsh-xixi-bot). Choose one installation method. See the [DSH plugin market guide](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/user/guide/plugin-market.md).
 
-### Install v0.2.0 from GitHub
+### Install from GitHub
 
-Make Git and pnpm available on the DSH CLI's PATH. The command pins the release commit. For Desktop, launch the application once and replace `web` with `desktop`.
+Make Git and pnpm available on the DSH CLI's PATH. The command selects the release tag. For Desktop, launch the application once and replace `web` with `desktop`.
 
 ```sh
-dsh plugin --profile web add "git+https://github.com/UltimateJob/dsh-xixi-bot.git#3585ae6533cbdf2bafd054fc3e447c7ac2b66368"
+dsh plugin --profile web add "git+https://github.com/UltimateJob/dsh-xixi-bot.git#v0.2.1"
 ```
 
-[GitHub Releases](https://github.com/UltimateJob/dsh-xixi-bot/releases/tag/v0.2.0) also provides the tarball and SHA-256 checksums.
+[GitHub Releases](https://github.com/UltimateJob/dsh-xixi-bot/releases/tag/v0.2.1) also provides the tarball and SHA-256 checksums.
 
 ### Subscribe through the DSH plugin market
 
@@ -44,7 +44,7 @@ dsh plugin --profile web add "git+https://github.com/UltimateJob/dsh-xixi-bot.gi
 For Desktop, launch the app once, then replace `web` with `desktop`.
 
 ```sh
-dsh plugin --profile web add dsh-xixi-bot@0.2.0 --registry=https://registry.npmjs.org/
+dsh plugin --profile web add dsh-xixi-bot@0.2.1 --registry=https://registry.npmjs.org/
 ```
 
 Once enabled, open **My Xixi → Start chat** in the sidebar. Click Xixi’s avatar to open the details panel. If the entry is missing after a command-line installation, restart the corresponding DSH instance.
@@ -52,6 +52,10 @@ Once enabled, open **My Xixi → Start chat** in the sidebar. Click Xixi’s ava
 When upgrading from `dsh-personal-bot`, back up your DSH configuration and data, then disable the old plugin before enabling this one. They share storage, a session identity and local endpoints. You may need to reset panel width and notification preferences.
 
 ## First steps
+
+Ask Xixi which tools it can see, who controls the cloud desktop and how many plans are enabled. The current session reports tool availability, configuration and control separately. MCP and skill counts are unknown on hosts that cannot enumerate them. Configuration alone does not establish a live connection.
+
+Open [New plan](docs/create-plan.png) to choose a date and recurrence. In Settings, use + to connect a service and the overflow menu to configure, test or remove it.
 
 - **Start a project.** Try “Create a Weekly Reports workspace, write a report template and check the file.” New projects live under `$DSH_HOME/personal-bot/home`. Xixi can use native subagents for independent parts of a task.
 - **Remember a preference.** Try “Remember, I prefer weekly reports with progress, risks and decisions.” After a completed turn, Xixi can keep a short summary or excerpt in **Activity → Recent memory** and extract long-term preferences you explicitly state. Expand **Long-term memory** to add, edit or remove entries. **Memory options** lets you clear recent memory or pause automatic updates. Pausing preserves existing entries.
@@ -86,7 +90,8 @@ For an already prepared desktop, verify the host key using OpenSSH on the DSH ho
 
 ### View, take control and disconnect
 
-- The desktop opens in viewing mode. Click **Take control** or switch to the browser, file manager or terminal. Click, scroll or use the keyboard button for text input. Click **Hand back** to resume assistant actions.
+- The desktop opens in viewing mode. **Clicking the screen takes control and sends that click**. You can also choose **Take control** first. Switching apps takes control. Click a remote field to type or paste directly. Click chat to move keyboard focus and **Hand back** to resume assistant actions.
+- Unicode and long input use a temporary `xclip` selection on the server. This replaces the remote clipboard or terminal primary selection. Local clipboard content is used only for explicit paste events. Install `xclip` on older hosts for reliable Unicode support. Paste up to 2,000 characters at once.
 - Xixi’s remote commands, app launches and gestures need approval in **Activity**. Each gesture uses a single observation and requires a fresh one if the window changes. Commands time out after 28 seconds. Use a separate job manager for longer tasks and check interrupted work before retrying.
 - The virtual display uses `:87`. Browser data and the start page live in `~/.local/state/dsh-xixi/` on the server. The start page sends non-URL search terms to Bing when submitted. Closing the view stops image polling. Remote processes may keep running.
 - Removing the connection leaves files, keys and browser sessions on the server. To revoke access, remove the matching public key from the remote desktop account’s `~/.ssh/authorized_keys`, close remote applications and review saved sign-ins.

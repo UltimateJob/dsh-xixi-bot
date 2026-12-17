@@ -1,6 +1,6 @@
 {
   "name": "dsh-xixi-bot",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "type": "module",
   "description": "A personal assistant for DeepSeek Harness with native subagents, memory, scheduled tasks and an SSH cloud desktop.",
   "icon": "icon.png",
