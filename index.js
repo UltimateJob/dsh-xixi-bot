@@ -131,7 +131,7 @@ export async function apply(ctx, config) {
             if (!request.headers.get('content-type')?.startsWith('application/json')) return new Response(null, { status: 415 })
             await service.ownerAction(await request.json())
           }
-          return Response.json(service.personalState(), { headers: { 'cache-control': 'no-store' } })
+          return Response.json(await service.panelState(), { headers: { 'cache-control': 'no-store' } })
         } catch {
           return Response.json({ ok: false }, { status: 400 })
         }

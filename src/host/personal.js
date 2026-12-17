@@ -10,6 +10,9 @@ const planSchema = z.object({
 })
 
 export const personalSchema = z.object({
+  memories: z.array(z.object({
+    id: z.string(), text: z.string().trim().min(1).max(600), updatedAt: z.number().int(),
+  })).max(50).optional(),
   preferences: z.string().max(2000),
   plans: z.array(planSchema).max(50),
   takeover: z.boolean(),
@@ -50,6 +53,19 @@ export class PersonalAgenda {
   edit(input, now = Date.now()) {
     return this.change(state => {
       switch (input.action) {
+        case 'remember':
+        case 'forget': {
+          const notes = state.memories ??= []
+          let updatedAt = now
+          if (input.id !== undefined || input.action === 'forget') {
+            const index = notes.findIndex(note => note.id === input.id)
+            if (index < 0 || notes[index].updatedAt !== input.updatedAt) throw new Error('Memory changed')
+            updatedAt = Math.max(updatedAt, notes[index].updatedAt + 1)
+            notes.splice(index, 1)
+          }
+          if (input.action === 'remember') notes.unshift({ id: input.id ?? randomUUID(), text: input.text, updatedAt })
+          return
+        }
         case 'preferences':
           state.preferences = input.text.trim()
           return

@@ -158,3 +158,23 @@ test('tool status reflects the actual registered Agent, not a preset assumption'
   } }
   assert.deepEqual(service.availableTools(), { web: true, files: false, shell: false, desktop: true })
 })
+
+test('owner memories survive reload, reject stale edits and are read-only to the registered agent', async () => {
+  const { service, personal } = fixture()
+  await service.ownerAction({ action: 'preferences', text: '中文' })
+  await service.ownerAction({ action: 'remember', text: '  发布前运行测试  ' })
+  const restored = fixture(personal).service
+  const [note] = restored.assistantPlan(agent, { operation: 'read' }).memories
+  assert.equal(note.text, '发布前运行测试')
+  assert.throws(() => restored.assistantPlan({ ...agent, id: 'stranger', session: { ...session, id: 'stranger' } }, { operation: 'read' }))
+  await restored.ownerAction({ action: 'remember', ...note, text: '更新' })
+  await assert.rejects(restored.ownerAction({ action: 'forget', ...note }))
+  await assert.rejects(restored.ownerAction({ action: 'remember', text: '  ' }))
+  await assert.rejects(restored.ownerAction({ action: 'remember', text: 'a'.repeat(601) }))
+  const state = await restored.panelState()
+  assert.equal(state.activity, null)
+  assert.equal(state.preferences, '中文')
+  assert.equal(state.memories[0].text, '更新')
+  await restored.ownerAction({ action: 'forget', ...state.memories[0] })
+  assert.deepEqual(restored.personalState().memories, [])
+})

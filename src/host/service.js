@@ -5,6 +5,7 @@
  * state machine, target/session reads, the tool Guard, and the optional
  * same-origin UI bridge. It is registered as `ctx.personalBot`.
  */
+import { ActivityFeed } from './activity.js'
 import { PersonalAgenda, Confirmations } from './personal.js'
 import { randomUUID } from 'node:crypto'
 import { mkdir, realpath } from 'node:fs/promises'
@@ -133,6 +134,7 @@ export class PersonalBotService {
     this.connectors = connectors ?? null
     /** The built-in desktop loop: timeline, revisions, decisions, timings. */
     this.desktop = createDesktopSession()
+    this.feed = new ActivityFeed()
     this.agenda = new PersonalAgenda(personal)
     this.confirmations = new Confirmations()
     if (this.agenda.read().takeover) this.desktop.interrupt('Owner has control')
@@ -178,6 +180,13 @@ export class PersonalBotService {
     }
   }
 
+  async panelState() {
+    // During host reload the activity log may be temporarily inaccessible.
+    // Owner decisions, memory and plans remain available independently.
+    const activity = await this.feed.read(this.ctx, this.registeredBot()?.sessionId).catch(() => null)
+    return { ...this.personalState(), activity }
+  }
+
   personalState() {
     const { paused, revision, counts, timeline } = this.desktop.report()
     return {
@@ -213,8 +222,8 @@ export class PersonalBotService {
   assistantPlan(agent, input) {
     this._assertRegisteredCaller(agent)
     if (input.operation === 'propose') return this.agenda.edit({ ...input, action: 'propose' })
-    const { preferences, plans } = this.agenda.read()
-    return { preferences, plans, now: new Date().toISOString(), zone: Intl.DateTimeFormat().resolvedOptions().timeZone }
+    const { preferences, plans, memories = [] } = this.agenda.read()
+    return { preferences, memories, plans, now: new Date().toISOString(), zone: Intl.DateTimeFormat().resolvedOptions().timeZone }
   }
 
   async deliverPlan(plan) {
