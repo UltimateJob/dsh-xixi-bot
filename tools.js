@@ -1,7 +1,7 @@
 /**
  * dsh-xixi-bot — preset tool half (`dsh-xixi-bot/tools`).
  *
- * Registers the six DSH Xixi Bot management tools. All authority checks,
+ * Registers the DSH Xixi Bot management tools. All authority checks,
  * target validation, limits, persistence, and task orchestration live in the
  * Host service (`ctx.personalBot`); this module only declares schemas and
  * forwards the calling Agent and arguments.
@@ -56,6 +56,12 @@ function defineTools(service) {
   const connectorId = { type: 'string', enum: CONNECTOR_IDS, description: 'The connector id.' }
 
   return [
+    tool({
+      name: 'personal_bot_capabilities',
+      description: 'Check your current capabilities before answering what you can do. Returns only scoped tool visibility, cloud configuration and owner control, memory and plan counts, connector status, MCP tools and visible skills. Null means unknown. No live connectivity test. Visibility does not grant permission. Use the latest result, not earlier claims.',
+      parameters: { type: 'object', properties: {}, additionalProperties: false },
+      execute: (_args, exec) => call('capabilities', [exec.toolStep], exec),
+    }),
     tool({
       name: 'personal_bot_create_workspace',
       description: 'Create or reopen a named DSH workspace inside your own working directory. Use the returned path with file and shell tools to carry out the project directly.',
@@ -196,7 +202,7 @@ function defineTools(service) {
         properties: {},
         additionalProperties: false,
       },
-      execute: async (_args, exec) => ({ connectors: await call('connectorsList', [], exec) }),
+      execute: async (_args, exec) => ({ connectors: await call('connectorGuide', [], exec) }),
     }),
     tool({
       name: connectorSaveName,
@@ -229,7 +235,7 @@ function defineTools(service) {
     }),
     tool({
       name: 'personal_bot_cloud',
-      description: 'Use the owner-configured SSH computer. Check status first. For setup, open the secure panel using only the requested address (host or host:port) and user. Never request a password in chat or copy it into tools. Use launch with app browser, files or terminal to switch applications. Run one shell command or observe the remote desktop. Observe returns an image and a frame_id good for one gesture only. Coordinates are 1280 × 800. Commands and gestures require confirmation in Activity. Verify outcomes by observing again. Never retry an uncertain command.',
+      description: 'Use the owner-configured SSH computer. Check status first. Configured does not mean online. Only a successful observe verifies current desktop access. Stop while the owner has control. For setup, open the secure panel using only the requested address (host or host:port) and user. Never request a password in chat or copy it into tools. Use launch with app browser, files or terminal to switch applications. Run one shell command or observe the remote desktop. Observe returns an image and a frame_id good for one gesture only. Coordinates are 1280 × 800. Commands and gestures require confirmation in Activity. Verify outcomes by observing again. Never retry an uncertain command.',
       parameters: {
         type: 'object', additionalProperties: false, required: ['type'],
         properties: {
@@ -325,7 +331,16 @@ function defineTools(service) {
 }
 
 export function apply(ctx) {
-  for (const definition of defineTools(ctx.personalBot)) {
+  const service = ctx.personalBot
+  for (const definition of defineTools(service)) {
     ctx.tools.register(definition)
   }
+  // Optional on older DSH builds. Runtime context follows the mounted preset,
+  // so existing sessions also refresh it after the plugin is reloaded.
+  ctx.inject?.(['systemPrompt'], inner => {
+    inner.systemPrompt.context?.({
+      name: 'personal-bot-capabilities', order: 850, interpolate: false,
+      text: context => service.capabilityContext(context),
+    })
+  })
 }

@@ -9,6 +9,7 @@ import { CloudSetup } from './pair.js'
 import { CloudComputer } from './cloud.js'
 import { createProject } from './workspace.js'
 import { ConversationMemory } from './memory.js'
+import { capabilityHint, connectorGuide, readCapabilities, visibleTools } from './capabilities.js'
 import { ActivityFeed } from './activity.js'
 import { PersonalAgenda, Confirmations } from './personal.js'
 import { randomUUID } from 'node:crypto'
@@ -178,21 +179,41 @@ export class PersonalBotService {
   }
 
   availableTools() {
-    const agent = this.ctx.agents?.get?.(this.registeredBot()?.sessionId)
-    if (!agent || !this.isRegisteredBot(agent)) return null
     try {
-      const registry = this.ctx.tools
-      // DSH 0.2 provides scoped lookup but cannot enumerate the registry.
-      const names = typeof registry.getAll === 'function' ? new Set(registry.getAll(agent).map(tool => tool.name)) : null
-      const has = name => names ? names.has(name) : Boolean(registry.get(name, agent))
+      const agent = this.ctx.agents?.get?.(this.registeredBot()?.sessionId)
+      if (!agent || !this.isRegisteredBot(agent)) return null
+      const { has, any, source } = visibleTools(this.ctx.tools, agent)
+      if (source === 'unknown') return null
       return {
-        files: has('read'), shell: has('bash') || has('pwsh'),
-        web: has('web_fetch'), desktop: has('cua') || has('cua_run_code'),
+        files: has('read'), shell: any('bash', 'pwsh'), web: has('web_fetch'),
+        desktop: any('cua', 'cua_run_code', 'computer_use'),
       }
     } catch {
       // The tool registry can be temporarily unavailable during a reload.
       return null
     }
+  }
+
+  capabilities(agent, step) {
+    this._assertRegisteredCaller(agent)
+    return readCapabilities(this, agent, step)
+  }
+
+  capabilityContext(context) {
+    // The preset may also be mounted on a child or an unrelated session.
+    // A missing/ambiguous identity must never get owner-specific context.
+    try {
+      const agent = context.agent ?? context.scope
+      if (!agent || (context.scope && context.scope !== agent)) return ''
+      if (context.session && context.session.id !== agent.session?.id) return ''
+      if (this._disposed || !this.isRegisteredBot(agent)) return ''
+      return capabilityHint(readCapabilities(this, agent, context.toolStep, true))
+    } catch { return '' }
+  }
+
+  connectorGuide(agent) {
+    this._assertRegisteredCaller(agent)
+    return connectorGuide(this.connectors)
   }
 
   async panelState() {
@@ -247,7 +268,7 @@ export class PersonalBotService {
       const result = await this.cloud.bot(agent, input, signal, this.ctx.get?.('attachments'))
       if (input.type !== 'status') return result
       const { draft, job } = this.cloudSetup.view()
-      return { ...result, setup: draft ? 'awaiting_owner' : job?.stage }
+      return { ...result, online: null, setup: draft ? 'awaiting_owner' : job?.stage }
     } catch {
       throw invalidArgument('Cloud operation unavailable, interrupted or declined. Check owner controls and observe again before acting. Do not replay commands.')
     }
