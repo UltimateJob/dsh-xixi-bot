@@ -104,6 +104,11 @@ function createPersonalControls(React) {
           }, true),
           saved ? h("span", { role: "status" }, t("plan.saved")) : null),
       ), section(
+        heading("desktop"),
+        note(t(data.takeover ? "plan.taken" : data.tools?.desktop === false ? "plan.noDesktop" : "plan.device")),
+        data.tools ? note(t("plan.available") + " " + Object.keys(data.tools).filter(key => data.tools[key]).map(key => t("cap." + key)).join(" · ")) : null,
+        action(data.takeover ? "release" : "take", () => request({ action: "takeover", value: !data.takeover })),
+      ), section(
         heading("sharing"), note(t(data.shared ? "plan.shared" : "plan.private")),
         action(data.shared ? "restrict" : "share", () => request({ action: "shared", value: !data.shared })),
       ));
@@ -164,12 +169,12 @@ function createPersonalControls(React) {
             action("deny", () => request({ action: "decide", id: item.id, allow: false })),
             action("allow", () => request({ action: "decide", id: item.id, allow: true }), true)),
         ))) : null,
-      section(h("div", { className: "dpb-char__section-head" },
-        heading("desktop"), action(data.takeover ? "release" : "take", () => request({ action: "takeover", value: !data.takeover }))),
-        note(t(data.takeover ? "plan.taken" : data.tools?.desktop === false ? "plan.noDesktop" : "plan.device")),
-        data.tools ? note(t("plan.available") + " " + Object.keys(data.tools).filter(key => data.tools[key]).map(key => t("cap." + key)).join(" · ")) : null,
+      data.takeover || data.tools?.desktop || latest ? section(
+        h("div", { className: "dpb-char__section-head" },
+          heading("desktop"), action(data.takeover ? "release" : "take", () => request({ action: "takeover", value: !data.takeover }))),
+        data.takeover ? note(t("plan.taken")) : null,
         latest ? note([latest.app, latest.window, new Date(latest.at).toLocaleTimeString()].filter(Boolean).join(" · ")) : null,
-      ));
+      ) : null);
   }
   return { Controls, usePersonal };
 }

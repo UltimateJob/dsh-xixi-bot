@@ -6,7 +6,7 @@ window.__ModuleLoader__.load({
     var exports = module.exports;
     Object.defineProperty(exports, Symbol.toStringTag, { value: "Module" });
     const __react = require("react");
-    globalThis.__DPB_BUILT_AT__ = 1797491006878;
+    globalThis.__DPB_BUILT_AT__ = 1797491904407;
     const __modules = Object.create(null);
     __modules["./constants.cjs"] = function (module, exports, require) {
 "use strict";
@@ -778,6 +778,38 @@ module.exports = {
 // Both baseline locales are complete; the Client locale service merges each
 // dictionary into the namespace registered in index.cjs.
 const zh = Object.freeze({
+  "feed.memory": "个人记忆",
+  "feed.add": "添加记忆",
+  "feed.save": "保存记忆",
+  "feed.hint": "记下希望汐汐长期记住的事…",
+  "feed.example": "例如，每周五汇总本周的发布进度。",
+  "feed.privacy": "保存在本机，汐汐可读取。请勿填入凭据。",
+  "feed.updated": "更新于",
+  "feed.edit": "查看或编辑记忆",
+  "feed.older": "查看更早的记忆",
+  "feed.conflict": "未保存。请保留草稿，刷新后重试。",
+  "feed.agents": "子智能体",
+  "feed.jobs": "后台进程",
+  "feed.skills": "技能与 MCP",
+  "feed.outputs": "产出",
+  "feed.web": "网页查阅",
+  "feed.sources": "来源文件",
+  "feed.child": "子智能体",
+  "feed.copyJob": "复制进程 ID",
+  "feed.running": "运行中",
+  "feed.idle": "空闲",
+  "feed.stopping": "停止中",
+  "feed.completed": "已结束",
+  "feed.killed": "已停止",
+  "feed.failed": "失败",
+  "feed.unknown": "状态未知",
+  "feed.start.agents": "交给子智能体处理",
+  "feed.start.jobs": "在后台运行命令",
+  "feed.prompt.agents": "请启动一个子智能体，帮我处理以下任务：",
+  "feed.prompt.jobs": "请在后台运行以下命令，并跟进完成情况：",
+  "feed.more": "再看 {n} 项",
+  "feed.less": "收起",
+  "feed.unavailable": "暂时无法读取活动记录",
   "field.window": "窗口",
   "field.type": "操作",
   "field.key": "按键",
@@ -876,9 +908,9 @@ const zh = Object.freeze({
   "detail.active.days": "{n} 天前",
   "detail.active.unknown": "暂无记录",
   "detail.quick.title": "快捷操作",
-  "detail.quick.sessions": "查看会话",
-  "detail.quick.workspaces": "查看工作区",
-  "detail.quick.tasks": "查看任务",
+  "detail.quick.sessions": "会话",
+  "detail.quick.workspaces": "工作区",
+  "detail.quick.tasks": "任务",
   "detail.quick.prompt.sessions": "看看现在有哪些会话在跑。",
   "detail.quick.prompt.workspaces": "列出我的工作区。",
   "detail.quick.prompt.tasks": "列出我的任务和状态。",
@@ -890,9 +922,9 @@ const zh = Object.freeze({
   "detail.runtime.thisDevice": "此电脑",
   "detail.runtime.connected": "Bot 运行在这里",
   "detail.runtime.directory": "工作目录",
-  "detail.results.title": "最近结果",
+  "detail.results.title": "任务回执",
   "detail.results.subtitle": "Bot 收到的任务结果",
-  "detail.results.empty": "这里会保留任务回执。可以先让我看看哪些会话需要跟进。",
+  "detail.results.empty": "任务完成后，回执会出现在这里。",
   "detail.results.loading": "正在读取…",
   "detail.results.error": "读取失败，请重试。",
   "detail.results.refresh": "刷新",
@@ -910,7 +942,7 @@ const zh = Object.freeze({
   "detail.results.copy": "复制",
   "detail.results.copied": "已复制",
   "detail.results.steps": "任务过程",
-  "detail.tasks.title": "进行中的任务",
+  "detail.tasks.title": "进行中的派发任务",
   "detail.tasks.summary.total": "已派发 {n}",
   "detail.tasks.summary.active": "进行中 {n}",
   "detail.tasks.summary.completed": "完成 {n}",
@@ -952,7 +984,7 @@ const zh = Object.freeze({
   "detail.duration.seconds": "{n} 秒",
   "detail.duration.minutes": "{m} 分 {s} 秒",
   "detail.duration.hours": "{h} 小时 {m} 分",
-  "detail.empty.cta": "让汐汐派一个任务",
+  "detail.empty.cta": "派发任务",
   "detail.empty.prompt": "我想派一个任务：",
 
   "hero.tagline": "呼啊……我是汐汐。查会话、派任务、等结果，都交给我吧。摸鱼是爱好，误事是不会的。",
@@ -1008,6 +1040,38 @@ const zh = Object.freeze({
 });
 
 const en = Object.freeze({
+  "feed.memory": "Personal memory",
+  "feed.add": "Add memory",
+  "feed.save": "Save memory",
+  "feed.hint": "What should Xixi remember?",
+  "feed.example": "For example, review release progress every Friday.",
+  "feed.privacy": "Stored locally and readable by Xixi. Avoid secrets.",
+  "feed.updated": "Updated",
+  "feed.edit": "View or edit memory",
+  "feed.older": "Earlier memories",
+  "feed.conflict": "Not saved. Keep a copy and reload before retrying.",
+  "feed.agents": "Subagents",
+  "feed.jobs": "Background jobs",
+  "feed.skills": "Skills & MCP",
+  "feed.outputs": "Outputs",
+  "feed.web": "Sites visited",
+  "feed.sources": "Source files",
+  "feed.child": "Subagent",
+  "feed.copyJob": "Copy job ID",
+  "feed.running": "Running",
+  "feed.idle": "Idle",
+  "feed.stopping": "Stopping",
+  "feed.completed": "Finished",
+  "feed.killed": "Stopped",
+  "feed.failed": "Failed",
+  "feed.unknown": "Status unknown",
+  "feed.start.agents": "Delegate to a subagent",
+  "feed.start.jobs": "Start a background job",
+  "feed.prompt.agents": "Start a subagent for the following task: ",
+  "feed.prompt.jobs": "Run this command in the background and follow up: ",
+  "feed.more": "Show {n} more",
+  "feed.less": "Show less",
+  "feed.unavailable": "Recent activity is unavailable",
   "field.window": "Window",
   "field.type": "Action",
   "field.key": "Key",
@@ -1106,9 +1170,9 @@ const en = Object.freeze({
   "detail.active.days": "{n} d ago",
   "detail.active.unknown": "no record yet",
   "detail.quick.title": "Quick actions",
-  "detail.quick.sessions": "Review sessions",
-  "detail.quick.workspaces": "Review workspaces",
-  "detail.quick.tasks": "Review tasks",
+  "detail.quick.sessions": "Sessions",
+  "detail.quick.workspaces": "Workspaces",
+  "detail.quick.tasks": "Tasks",
   "detail.quick.prompt.sessions": "Which sessions are running right now?",
   "detail.quick.prompt.workspaces": "List my workspaces.",
   "detail.quick.prompt.tasks": "List my tasks and their status.",
@@ -2133,6 +2197,11 @@ function createPersonalControls(React) {
           }, true),
           saved ? h("span", { role: "status" }, t("plan.saved")) : null),
       ), section(
+        heading("desktop"),
+        note(t(data.takeover ? "plan.taken" : data.tools?.desktop === false ? "plan.noDesktop" : "plan.device")),
+        data.tools ? note(t("plan.available") + " " + Object.keys(data.tools).filter(key => data.tools[key]).map(key => t("cap." + key)).join(" · ")) : null,
+        action(data.takeover ? "release" : "take", () => request({ action: "takeover", value: !data.takeover })),
+      ), section(
         heading("sharing"), note(t(data.shared ? "plan.shared" : "plan.private")),
         action(data.shared ? "restrict" : "share", () => request({ action: "shared", value: !data.shared })),
       ));
@@ -2193,17 +2262,168 @@ function createPersonalControls(React) {
             action("deny", () => request({ action: "decide", id: item.id, allow: false })),
             action("allow", () => request({ action: "decide", id: item.id, allow: true }), true)),
         ))) : null,
-      section(h("div", { className: "dpb-char__section-head" },
-        heading("desktop"), action(data.takeover ? "release" : "take", () => request({ action: "takeover", value: !data.takeover }))),
-        note(t(data.takeover ? "plan.taken" : data.tools?.desktop === false ? "plan.noDesktop" : "plan.device")),
-        data.tools ? note(t("plan.available") + " " + Object.keys(data.tools).filter(key => data.tools[key]).map(key => t("cap." + key)).join(" · ")) : null,
+      data.takeover || data.tools?.desktop || latest ? section(
+        h("div", { className: "dpb-char__section-head" },
+          heading("desktop"), action(data.takeover ? "release" : "take", () => request({ action: "takeover", value: !data.takeover }))),
+        data.takeover ? note(t("plan.taken")) : null,
         latest ? note([latest.app, latest.window, new Date(latest.at).toLocaleTimeString()].filter(Boolean).join(" · ")) : null,
-      ));
+      ) : null);
   }
   return { Controls, usePersonal };
 }
 
 module.exports = { createPersonalControls, confirmationFields };
+    };
+    __modules["./activity.cjs"] = function (module, exports, require) {
+"use strict";
+
+const paths = {
+  memory: "M3 21 17 7M6 18v-6l8-8a4.25 4.25 0 0 1 6 6l-8 8H6Zm5-5h5",
+  add: "M5 12h14M12 5v14",
+  arrow: "m6 9 6 6 6-6",
+  jobs: "M3 5h18v14H3zM7 9l3 3-3 3m6 0h4",
+  agents: "M5 7h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2Zm7 0V3H9m0 9v3m6-3v3",
+  skills: "M10 3h4v6h6v6h-6v6h-4v-6H4V9h6z",
+  outputs: "M5 3h9l5 5v13H5zM14 3v5h5M9 12h6m-6 4h4",
+  sources: "M3 5h7l2 3h9v12H3z",
+  web: "M22 12A10 10 0 1 1 2 12a10 10 0 0 1 20 0ZM2 12h20M12 2c-6 6-6 14 0 20 6-6 6-14 0-20Z",
+  picture: "M3 4h18v16H3zM3 17l5-5 4 4 3-3 6 6M15 9h1",
+  completed: "M22 12A10 10 0 1 1 2 12a10 10 0 0 1 20 0Zm-14 0 3 3 5-6",
+  idle: "M21 14A9.5 9.5 0 0 1 10 3a9.5 9.5 0 1 0 11 11Z",
+  running: "M12 2a10 10 0 1 1-10 10",
+  failed: "M22 12A10 10 0 1 1 2 12a10 10 0 0 1 20 0ZM12 7v6m0 3v.5",
+  killed: "M22 12A10 10 0 1 1 2 12a10 10 0 0 1 20 0ZM9 9h6v6H9z",
+  unknown: "M22 12A10 10 0 1 1 2 12a10 10 0 0 1 20 0ZM12 7v5l3 2",
+};
+
+function stamp(time) {
+  if (!Number.isFinite(time)) return "";
+  const date = new Date(time);
+  const two = n => String(n).padStart(2, "0");
+  return date.getFullYear() + "-" + two(date.getMonth() + 1) + "-" + two(date.getDate()) + " " + two(date.getHours()) + ":" + two(date.getMinutes());
+}
+
+function createActivity(React) {
+  const { createElement: h, useState } = React;
+
+  function glyph(key, size = 16) {
+    return h("svg", { width: size, height: size, viewBox: "0 0 24 24", fill: "none",
+      stroke: "currentColor", strokeWidth: 1.8, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true },
+      h("path", { d: paths[key] || paths.unknown }));
+  }
+
+  function group(t, kind, count, open, toggle, body, extra) {
+    return h("section", { className: "wl-group", "data-activity": kind },
+      h("div", { className: "wl-head" },
+        h("h3", null, h("button", { type: "button", "aria-expanded": open, onClick: toggle },
+          kind === "memory" ? glyph(kind, 17) : null, t("feed." + kind),
+          count ? h("small", null, count) : null, glyph("arrow", 13))),
+        extra),
+      open ? body : null);
+  }
+
+  function Memory({ t, state }) {
+    const [open, setOpen] = useState(true);
+    const [all, setAll] = useState(false);
+    const [draft, setDraft] = useState(null);
+    const [removing, setRemoving] = useState(false);
+    const [failed, setFailed] = useState(false);
+    if (!state.data) return null;
+    const items = state.data.memories || [];
+    function edit(note) {
+      setDraft(note);
+      setOpen(true);
+      setFailed(false);
+      setRemoving(false);
+    }
+    async function submit(action) {
+      if (await state.request({ ...draft, action })) edit(null);
+      else setFailed(true);
+    }
+    const add = () => edit({ text: "" });
+    const control = (label, onClick, disabled, className = "wl-link") =>
+      h("button", { type: "button", className, onClick, disabled: state.busy || disabled }, t(label));
+    const body = draft ? h("div", { className: "dpb-personal wl-editor" },
+      h("textarea", { autoFocus: true, rows: 4, value: draft.text, maxLength: 600, disabled: state.busy,
+        "aria-label": t("feed.memory"), placeholder: t("feed.example"),
+        onChange: e => { setDraft({ ...draft, text: e.target.value }); setRemoving(false); },
+        onKeyDown: e => {
+          if (e.nativeEvent?.isComposing) return;
+          if (e.key === "Escape") edit(null);
+          if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && draft.text.trim()) { e.preventDefault(); submit("remember"); }
+        } }),
+      h("small", { role: failed ? "alert" : undefined }, t(failed ? "feed.conflict" : "feed.privacy")),
+      h("div", { className: "wl-head" },
+        draft.id ? control(removing ? "plan.confirmRemove" : "plan.remove", () => removing ? submit("forget") : setRemoving(true), false, "wl-link wl-danger") : null,
+        h("span", { style: { flex: 1 } }),
+        control("connectors.form.cancel", () => edit(null)),
+        control("feed.save", () => submit("remember"), !draft.text.trim(), "dpb-personal__primary"))) :
+      h(React.Fragment, null,
+        items.length ? (all ? items : items.slice(0, 1)).map(note =>
+          h("button", { type: "button", key: note.id, className: "wl-note", onClick: () => edit(note), title: t("feed.edit") },
+            h("small", null, t("feed.updated") + " " + stamp(note.updatedAt)),
+            h("span", null, note.text))) :
+          h("button", { type: "button", className: "wl-hint", onClick: add }, t("feed.hint")),
+        items.length > 1 ? control(all ? "feed.less" : "feed.older", () => setAll(!all)) : null);
+    return group(t, "memory", items.length, open, () => setOpen(!open), body,
+      draft || items.length >= 50 ? null : h("button", { type: "button", className: "wl-add", onClick: add,
+        title: t("feed.add"), "aria-label": t("feed.add") }, glyph("add")));
+  }
+
+  function Row({ item, kind, t, onCopy, canCopy, onOpen }) {
+    const [copied, setCopied] = useState(false);
+    const agent = kind === "agents";
+    const file = kind === "outputs" || kind === "sources";
+    const picture = file && /\.(png|jpe?g|webp|gif|svg|avif)$/i.test(item.label);
+    const name = agent ? item.name || t("feed.child") : null;
+    const label = file ? item.label.split(/[\\/]/).pop() : kind === "web" ? item.label.split("//")[1] : item.label;
+    const color = agent ? [...name].reduce((sum, ch) => sum + ch.charCodeAt(0), 0) % 5 : null;
+    const status = item.status && t("feed." + item.status);
+    const text = kind === "jobs" ? item.id : item.label || name;
+    return h("details", { className: "wl-row", onToggle: () => setCopied(false) },
+      h("summary", { title: [name, item.label, status].filter(Boolean).join(" · ") },
+        h("span", { className: "wl-icon", "data-tone": color, "data-picture": picture || undefined },
+          agent ? null : glyph(picture ? "picture" : kind, 15)),
+        h("span", { className: "wl-label" }, name ? h("strong", null, name) : null,
+          name && label ? " · " : null, label),
+        status ? h("span", { className: "wl-status", "data-status": item.status, role: "img", "aria-label": status, title: status },
+          glyph(item.status === "stopping" ? "killed" : item.status, 14)) : null),
+      h("div", { className: "wl-info" },
+        h("span", null, [item.tool, item.label, kind === "jobs" && item.id].filter(Boolean).join(" · ")),
+        h("small", null, [status, stamp(item.at)].filter(Boolean).join(" · ")),
+        h("div", { className: "wl-head" },
+          agent && !item.external && onOpen ? h("button", { type: "button", className: "wl-link", onClick: () => onOpen(item.id) }, t("panel.open")) : null,
+          canCopy && text ? h("button", { type: "button", className: "wl-link", "aria-live": "polite",
+            onClick: async () => setCopied(await onCopy(text)) },
+            t(copied ? "detail.results.copied" : kind === "jobs" ? "feed.copyJob" : "detail.results.copy")) : null)));
+  }
+
+  function Group({ kind, items, onQuickAction, ...props }) {
+    const { t } = props;
+    const [open, setOpen] = useState(true);
+    const [all, setAll] = useState(false);
+    if (!items?.length && !["agents", "jobs"].includes(kind)) return null;
+    const body = items?.length ? h(React.Fragment, null,
+      (all ? items : items.slice(0, 4)).map(item => h(Row, { ...props, key: item.id || item.label, kind, item })),
+      items.length > 4 ? h("button", { type: "button", className: "wl-link", onClick: () => setAll(!all) },
+        all ? t("feed.less") : t("feed.more").replace("{n}", String(items.length - 4))) : null) :
+      h("button", { type: "button", className: "wl-row wl-blank", onClick: () => onQuickAction(t("feed.prompt." + kind)) },
+        h("span", { className: "wl-icon" }, glyph(kind, 15)), t("feed.start." + kind), glyph("add", 14));
+    return group(t, kind, items?.length, open, () => setOpen(!open), body);
+  }
+
+  function Activity({ state, t, ...props }) {
+    if (!state.data) return null;
+    const data = state.data.activity;
+    if (!data) return h("p", { className: "dpb-char__note" }, t("feed.unavailable"));
+    return ["agents", "jobs", "skills", "outputs", "web", "sources"].map(kind =>
+      h(Group, { key: kind, kind, t, items: data[kind], ...props }));
+  }
+
+  return { Memory, Activity };
+}
+
+module.exports = { createActivity };
     };
     __modules["./ui.cjs"] = function (module, exports, require) {
 "use strict";
@@ -2239,6 +2459,7 @@ const {
   PANEL_ID,
 } = require("./constants.cjs");
 
+const { Memory, Activity } = require("./activity.cjs").createActivity(React);
 const { Controls, usePersonal } = require("./personal.cjs").createPersonalControls(React);
 const h = React.createElement;
 const { useEffect, useId, useRef, useState } = React;
@@ -2545,19 +2766,20 @@ const PANEL_CSS = `
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: var(--dpb-space-5);
+  gap: 0;
   flex: 0 0 var(--dpb-char-width, 320px);
   width: var(--dpb-char-width, 320px);
   min-width: 0;
   height: 100%;
-  padding: var(--dpb-space-5);
-  overflow: auto;
+  padding: 0;
+  overflow: hidden;
   border-inline-start: 1px solid var(--dsw-alias-border-l1);
   background: var(--dsw-alias-bg-layer-1);
   color: var(--dsw-alias-label-primary);
 }
 .dpb-char > * { flex-shrink: 0; }
 .dpb-char__pages {
+  padding-inline: 18px;
   display: flex;
   gap: 20px;
   border-bottom: 1px solid var(--dsw-alias-border-l1);
@@ -2573,26 +2795,31 @@ const PANEL_CSS = `
   cursor: pointer;
 }
 .dpb-char__pages button[aria-pressed=true] {
-  border-color: var(--dsw-alias-brand-primary);
+  border-color: var(--dsw-alias-state-business-primary);
   font-weight: 600;
   color: var(--dsw-alias-label-primary);
 }
 .dpb-char button:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 2px; }
-.dpb-char__page { display: flex; flex-direction: column; gap: 22px; min-width: 0; }
+.dpb-char__page { display: flex; flex: 1 1 auto; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; padding: 14px 18px 28px; flex-direction: column; gap: 18px; min-width: 0; min-height: 0; scrollbar-width: thin; }
+.dpb-char__page > * { flex-shrink: 0; }
 .dpb-char__page[hidden] { display: none; }
-.dpb-char__page > section + section { padding-top: 16px; border-top: 1px solid var(--dsw-alias-border-l1); }
+.dpb-char__page > .dpb-char__section + .dpb-char__section { padding-top: 14px; border-top: 1px solid var(--dsw-alias-border-l1); }
 .dpb-char__page .dpb-char__result-actions { flex-wrap: wrap; }
 .dpb-char__page .dpb-char__result + .dpb-char__result { border-top: 1px solid var(--dsw-alias-border-l1); }
 .dpb-char__page .dpb-char__action {
   white-space: normal;
   overflow-wrap: anywhere;
-  min-height: 64px;
-  background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 6%, transparent);
+  flex-direction: row;
+  min-height: 34px;
+  border-radius: 7px;
+  padding: 6px 2px;
+  font-size: 12px;
 }
-.dpb-char__page .dpb-char__action svg { color: var(--dsw-alias-state-business-primary); width: 19px; height: 19px; }
+.dpb-char__page .dpb-char__action svg { color: var(--dsw-alias-state-business-primary); width: 15px; height: 15px; }
 .dpb-char__page .dpb-char__action:hover { background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 13%, transparent); }
-.dpb-char__page .dpb-char__empty { padding: 12px 0; line-height: 1.65; }
-.dpb-char__page .dpb-char__section-title { font-size: 14px; color: var(--dsw-alias-label-primary); }
+.dpb-char__page .dpb-char__empty { padding: 0; line-height: 1.65; }
+.dpb-char__empty p { margin: 0 0 4px; }
+.dpb-char__page .dpb-char__section-title { font-size: 13px; font-weight: 550; }
 .dpb-char__page .dpb-char__result-text { line-height: 1.6; }
 .dpb-char__page .dpb-char__row { flex-wrap: wrap; }
 .dpb-char__page .dpb-char__row-text { min-width: 90px; }
@@ -2617,6 +2844,54 @@ const PANEL_CSS = `
 .dpb-personal__fields dd { white-space: pre-wrap; margin: 0; overflow-wrap: anywhere; }
 .dpb-personal__item strong { white-space: pre-wrap; }
 .dpb-personal > button { align-self: start; }
+.wl-group { font-size: 13px; line-height: 1.55; min-width: 0; }
+.wl-group :where(button) { font: inherit; cursor: pointer; }
+.wl-group :where(button:not(.dpb-personal__primary)) { appearance: none; padding: 0; border: 0; background: none; text-align: start; color: inherit; }
+.wl-group svg { flex: none; }
+.wl-head, .wl-head h3 button, .wl-row, .wl-row summary, .wl-icon, .wl-add, .wl-status { display: flex; align-items: center; gap: 8px; }
+.wl-head h3 { flex: 1; margin: 0; font: inherit; color: var(--dsw-alias-label-secondary); font-weight: 550; }
+.wl-head h3 button { width: 100%; min-height: 26px; gap: 6px; }
+.wl-head h3 button svg:last-child { opacity: .62; }
+.wl-head h3 button[aria-expanded=false] svg:last-child { transform: rotate(-90deg); }
+.wl-group small { font-size: 12px; color: var(--dsw-alias-label-secondary); font-weight: 400; font-variant-numeric: tabular-nums; }
+.wl-group .wl-add { justify-content: center; width: 26px; height: 26px; border-radius: 6px; color: var(--dsw-alias-label-secondary); }
+.wl-group[data-activity=memory] h3 svg:first-child { color: var(--dsw-alias-state-business-primary); }
+.wl-group .wl-note, .wl-group .wl-hint { display: grid; gap: 4px; padding-block: 4px; width: 100%; }
+.wl-group .wl-note span { white-space: pre-wrap; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; overflow: hidden; line-height: 1.65; }
+.wl-group .wl-hint { color: var(--dsw-alias-label-secondary); }
+.wl-group .wl-link { color: var(--dsw-alias-state-business-primary); font-size: 12px; line-height: 24px; }
+.wl-group .wl-danger, .wl-status[data-status=failed], .wl-editor [role=alert] { color: var(--dsw-alias-state-error-primary); }
+.wl-editor { display: grid; gap: 7px; padding-top: 6px; }
+.wl-editor .dpb-personal__primary { padding: 5px 12px; border-radius: 7px; }
+details.wl-row { display: block; }
+.wl-row summary, .wl-group button.wl-blank { list-style: none; cursor: pointer; min-height: 35px; padding: 3px 6px; border-radius: 7px; margin-inline: -6px; gap: 10px; }
+.wl-group button.wl-blank { width: calc(100% + 12px); color: var(--dsw-alias-label-secondary); }
+.wl-blank > svg { margin-inline-start: auto; }
+.wl-row summary::-webkit-details-marker { display: none; }
+.wl-row summary:focus-visible { outline: 2px solid var(--dsw-alias-state-business-primary); }
+.wl-row summary:hover, .wl-group .wl-add:hover, .wl-group button.wl-blank:hover { background: var(--dsw-alias-bg-layer-2); }
+.wl-group .wl-note:hover small, .wl-group .wl-hint:hover, .wl-group h3 button:hover { color: var(--dsw-alias-state-business-primary); }
+.wl-label { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wl-label strong { font-weight: 550; }
+.wl-group[data-activity=jobs] .wl-label { font: 12px ui-monospace, monospace; }
+.wl-icon { justify-content: center; flex: 0 0 24px; height: 24px; border-radius: 6px; color: var(--dsw-alias-label-secondary); background: color-mix(in srgb, currentColor 10%, transparent); }
+.wl-icon[data-picture=true], .wl-status[data-status=completed] { color: var(--dsw-alias-state-success-primary); }
+.wl-icon[data-tone] {
+  border-radius: 50%; flex-basis: 20px; height: 20px; margin-inline: 2px;
+  background: linear-gradient(165deg, var(--dsw-alias-state-business-primary), color-mix(in srgb, var(--dsw-alias-state-success-primary) 48%, var(--dsw-alias-bg-layer-1)));
+  box-shadow: inset 0 0 0 1px var(--dsw-alias-border-l1);
+}
+.wl-icon[data-tone="1"] { filter: hue-rotate(125deg); }
+.wl-icon[data-tone="2"] { filter: hue-rotate(54deg); }
+.wl-icon[data-tone="3"] { filter: hue-rotate(-70deg); }
+.wl-icon[data-tone="4"] { filter: hue-rotate(20deg); }
+.wl-status { color: var(--dsw-alias-label-secondary); }
+.wl-status[data-status=running] { color: var(--dsw-alias-state-business-primary); }
+.wl-info { display: grid; gap: 2px; padding: 3px 0 6px 34px; overflow-wrap: anywhere; }
+@media (pointer: coarse) {
+  .wl-row summary, .wl-group button.wl-blank, .wl-head h3 button, .wl-group .wl-add { min-height: 42px; }
+}
+
 /* The drag handle on the pane's inner edge, and the divider it draws. */
 .dpb-char__resizer {
   position: absolute;
@@ -2656,7 +2931,7 @@ const PANEL_CSS = `
   appearance: none;
   -webkit-appearance: none;
   position: absolute;
-  top: 12px;
+  top: 21px;
   inset-inline-end: 12px;
   z-index: 1;
   display: inline-flex;
@@ -2687,7 +2962,7 @@ const PANEL_CSS = `
   appearance: none;
   -webkit-appearance: none;
   position: absolute;
-  top: 12px;
+  top: 21px;
   inset-inline-end: 44px;
   z-index: 1;
   display: inline-flex;
@@ -2716,13 +2991,13 @@ const PANEL_CSS = `
 .dpb-char__identity {
   display: flex;
   align-items: center;
-  gap: var(--dpb-space-4);
-  padding-inline-end: 48px;
+  gap: 11px;
+  padding: 15px 74px 10px 18px;
 }
 .dpb-char__avatar {
   flex: 0 0 auto;
-  width: 64px;
-  height: 64px;
+  width: 42px;
+  height: 42px;
   border-radius: 50%;
   overflow: hidden;
   background: var(--dsw-alias-bg-layer-2);
@@ -2736,15 +3011,16 @@ const PANEL_CSS = `
 }
 .dpb-char__name {
   margin: 0;
-  font-size: 18px;
+  font-size: 16px;
   font-weight: 600;
   line-height: 1.3;
 }
+.dpb-char__role { padding-inline-start: 8px; font-weight: 450; }
 .dpb-char__role,
 .dpb-char__active {
   margin: 0;
   color: var(--dsw-alias-label-secondary);
-  font-size: 13px;
+  font-size: 12px;
   line-height: 1.4;
 }
 .dpb-char__section {
@@ -2790,7 +3066,7 @@ const PANEL_CSS = `
 .dpb-char__note--error {
   color: var(--dsw-alias-state-error-primary);
 }
-/* Quick actions read like the Dot's action buttons: quiet filled tiles. */
+/* Shortcuts prefill the composer without sending a message. */
 .dpb-char__actions {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -4199,8 +4475,7 @@ function BotCharacterPane(props) {
       h(
         "div",
         { className: "dpb-char__identity-text" },
-        h("p", { className: "dpb-char__name" }, t("character.name")),
-        h("p", { className: "dpb-char__role" }, t("character.role"), " · ", t("name")),
+        h("p", { className: "dpb-char__name" }, t("character.name"), h("span", { className: "dpb-char__role" }, t("name"))),
         h(
           "p",
           { className: "dpb-char__active", "data-personal-bot-detail-active": "" },
@@ -4217,27 +4492,7 @@ function BotCharacterPane(props) {
     ),
     h("div", { className: "dpb-char__page", hidden: page !== "activity" },
     controls("activity"),
-    h(
-      "section",
-      { className: "dpb-char__section" },
-      h("h3", { className: "dpb-char__section-title" }, t("detail.quick.title")),
-      h(
-        "div",
-        { className: "dpb-char__actions" },
-        QUICK_ACTIONS.map((action) => h(
-          "button",
-          {
-            key: action.id,
-            type: "button",
-            className: "dpb-char__action",
-            "data-personal-bot-quick": action.id,
-            onClick: () => onQuickAction(t(action.prompt)),
-          },
-          charIcon(action.id),
-          h("span", null, t(action.label)),
-        )),
-      ),
-    ),
+    h(Memory, { t, state: personal }),
     active.length > 0
       ? h(
           "section",
@@ -4253,6 +4508,7 @@ function BotCharacterPane(props) {
             : null,
         )
       : null,
+    h(Activity, { t, state: personal, onCopy, canCopy, onOpen: props.onOpen, onQuickAction }),
     h(
       "section",
       { className: "dpb-char__section" },
@@ -4288,6 +4544,27 @@ function BotCharacterPane(props) {
         ? h("p", { className: "dpb-char__note", "data-personal-bot-results-more": "" }, t("detail.results.more").replace("{n}", String(hiddenResults)))
         : null,
       resultsBody,
+    ),
+    h(
+      "section",
+      { className: "dpb-char__section" },
+      h("h3", { className: "dpb-char__section-title" }, t("detail.quick.title")),
+      h(
+        "div",
+        { className: "dpb-char__actions" },
+        QUICK_ACTIONS.map((action) => h(
+          "button",
+          {
+            key: action.id,
+            type: "button",
+            className: "dpb-char__action",
+            "data-personal-bot-quick": action.id,
+            onClick: () => onQuickAction(t(action.prompt)),
+          },
+          charIcon(action.id),
+          h("span", null, t(action.label)),
+        )),
+      ),
     ),
     ),
     h("div", { className: "dpb-char__page", hidden: page !== "plans" }, controls("plans")),

@@ -31,6 +31,7 @@ const {
   PANEL_ID,
 } = require("./constants.cjs");
 
+const { Memory, Activity } = require("./activity.cjs").createActivity(React);
 const { Controls, usePersonal } = require("./personal.cjs").createPersonalControls(React);
 const h = React.createElement;
 const { useEffect, useId, useRef, useState } = React;
@@ -337,19 +338,20 @@ const PANEL_CSS = `
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: var(--dpb-space-5);
+  gap: 0;
   flex: 0 0 var(--dpb-char-width, 320px);
   width: var(--dpb-char-width, 320px);
   min-width: 0;
   height: 100%;
-  padding: var(--dpb-space-5);
-  overflow: auto;
+  padding: 0;
+  overflow: hidden;
   border-inline-start: 1px solid var(--dsw-alias-border-l1);
   background: var(--dsw-alias-bg-layer-1);
   color: var(--dsw-alias-label-primary);
 }
 .dpb-char > * { flex-shrink: 0; }
 .dpb-char__pages {
+  padding-inline: 18px;
   display: flex;
   gap: 20px;
   border-bottom: 1px solid var(--dsw-alias-border-l1);
@@ -365,26 +367,31 @@ const PANEL_CSS = `
   cursor: pointer;
 }
 .dpb-char__pages button[aria-pressed=true] {
-  border-color: var(--dsw-alias-brand-primary);
+  border-color: var(--dsw-alias-state-business-primary);
   font-weight: 600;
   color: var(--dsw-alias-label-primary);
 }
 .dpb-char button:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 2px; }
-.dpb-char__page { display: flex; flex-direction: column; gap: 22px; min-width: 0; }
+.dpb-char__page { display: flex; flex: 1 1 auto; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; padding: 14px 18px 28px; flex-direction: column; gap: 18px; min-width: 0; min-height: 0; scrollbar-width: thin; }
+.dpb-char__page > * { flex-shrink: 0; }
 .dpb-char__page[hidden] { display: none; }
-.dpb-char__page > section + section { padding-top: 16px; border-top: 1px solid var(--dsw-alias-border-l1); }
+.dpb-char__page > .dpb-char__section + .dpb-char__section { padding-top: 14px; border-top: 1px solid var(--dsw-alias-border-l1); }
 .dpb-char__page .dpb-char__result-actions { flex-wrap: wrap; }
 .dpb-char__page .dpb-char__result + .dpb-char__result { border-top: 1px solid var(--dsw-alias-border-l1); }
 .dpb-char__page .dpb-char__action {
   white-space: normal;
   overflow-wrap: anywhere;
-  min-height: 64px;
-  background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 6%, transparent);
+  flex-direction: row;
+  min-height: 34px;
+  border-radius: 7px;
+  padding: 6px 2px;
+  font-size: 12px;
 }
-.dpb-char__page .dpb-char__action svg { color: var(--dsw-alias-state-business-primary); width: 19px; height: 19px; }
+.dpb-char__page .dpb-char__action svg { color: var(--dsw-alias-state-business-primary); width: 15px; height: 15px; }
 .dpb-char__page .dpb-char__action:hover { background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 13%, transparent); }
-.dpb-char__page .dpb-char__empty { padding: 12px 0; line-height: 1.65; }
-.dpb-char__page .dpb-char__section-title { font-size: 14px; color: var(--dsw-alias-label-primary); }
+.dpb-char__page .dpb-char__empty { padding: 0; line-height: 1.65; }
+.dpb-char__empty p { margin: 0 0 4px; }
+.dpb-char__page .dpb-char__section-title { font-size: 13px; font-weight: 550; }
 .dpb-char__page .dpb-char__result-text { line-height: 1.6; }
 .dpb-char__page .dpb-char__row { flex-wrap: wrap; }
 .dpb-char__page .dpb-char__row-text { min-width: 90px; }
@@ -409,6 +416,54 @@ const PANEL_CSS = `
 .dpb-personal__fields dd { white-space: pre-wrap; margin: 0; overflow-wrap: anywhere; }
 .dpb-personal__item strong { white-space: pre-wrap; }
 .dpb-personal > button { align-self: start; }
+.wl-group { font-size: 13px; line-height: 1.55; min-width: 0; }
+.wl-group :where(button) { font: inherit; cursor: pointer; }
+.wl-group :where(button:not(.dpb-personal__primary)) { appearance: none; padding: 0; border: 0; background: none; text-align: start; color: inherit; }
+.wl-group svg { flex: none; }
+.wl-head, .wl-head h3 button, .wl-row, .wl-row summary, .wl-icon, .wl-add, .wl-status { display: flex; align-items: center; gap: 8px; }
+.wl-head h3 { flex: 1; margin: 0; font: inherit; color: var(--dsw-alias-label-secondary); font-weight: 550; }
+.wl-head h3 button { width: 100%; min-height: 26px; gap: 6px; }
+.wl-head h3 button svg:last-child { opacity: .62; }
+.wl-head h3 button[aria-expanded=false] svg:last-child { transform: rotate(-90deg); }
+.wl-group small { font-size: 12px; color: var(--dsw-alias-label-secondary); font-weight: 400; font-variant-numeric: tabular-nums; }
+.wl-group .wl-add { justify-content: center; width: 26px; height: 26px; border-radius: 6px; color: var(--dsw-alias-label-secondary); }
+.wl-group[data-activity=memory] h3 svg:first-child { color: var(--dsw-alias-state-business-primary); }
+.wl-group .wl-note, .wl-group .wl-hint { display: grid; gap: 4px; padding-block: 4px; width: 100%; }
+.wl-group .wl-note span { white-space: pre-wrap; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; overflow: hidden; line-height: 1.65; }
+.wl-group .wl-hint { color: var(--dsw-alias-label-secondary); }
+.wl-group .wl-link { color: var(--dsw-alias-state-business-primary); font-size: 12px; line-height: 24px; }
+.wl-group .wl-danger, .wl-status[data-status=failed], .wl-editor [role=alert] { color: var(--dsw-alias-state-error-primary); }
+.wl-editor { display: grid; gap: 7px; padding-top: 6px; }
+.wl-editor .dpb-personal__primary { padding: 5px 12px; border-radius: 7px; }
+details.wl-row { display: block; }
+.wl-row summary, .wl-group button.wl-blank { list-style: none; cursor: pointer; min-height: 35px; padding: 3px 6px; border-radius: 7px; margin-inline: -6px; gap: 10px; }
+.wl-group button.wl-blank { width: calc(100% + 12px); color: var(--dsw-alias-label-secondary); }
+.wl-blank > svg { margin-inline-start: auto; }
+.wl-row summary::-webkit-details-marker { display: none; }
+.wl-row summary:focus-visible { outline: 2px solid var(--dsw-alias-state-business-primary); }
+.wl-row summary:hover, .wl-group .wl-add:hover, .wl-group button.wl-blank:hover { background: var(--dsw-alias-bg-layer-2); }
+.wl-group .wl-note:hover small, .wl-group .wl-hint:hover, .wl-group h3 button:hover { color: var(--dsw-alias-state-business-primary); }
+.wl-label { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wl-label strong { font-weight: 550; }
+.wl-group[data-activity=jobs] .wl-label { font: 12px ui-monospace, monospace; }
+.wl-icon { justify-content: center; flex: 0 0 24px; height: 24px; border-radius: 6px; color: var(--dsw-alias-label-secondary); background: color-mix(in srgb, currentColor 10%, transparent); }
+.wl-icon[data-picture=true], .wl-status[data-status=completed] { color: var(--dsw-alias-state-success-primary); }
+.wl-icon[data-tone] {
+  border-radius: 50%; flex-basis: 20px; height: 20px; margin-inline: 2px;
+  background: linear-gradient(165deg, var(--dsw-alias-state-business-primary), color-mix(in srgb, var(--dsw-alias-state-success-primary) 48%, var(--dsw-alias-bg-layer-1)));
+  box-shadow: inset 0 0 0 1px var(--dsw-alias-border-l1);
+}
+.wl-icon[data-tone="1"] { filter: hue-rotate(125deg); }
+.wl-icon[data-tone="2"] { filter: hue-rotate(54deg); }
+.wl-icon[data-tone="3"] { filter: hue-rotate(-70deg); }
+.wl-icon[data-tone="4"] { filter: hue-rotate(20deg); }
+.wl-status { color: var(--dsw-alias-label-secondary); }
+.wl-status[data-status=running] { color: var(--dsw-alias-state-business-primary); }
+.wl-info { display: grid; gap: 2px; padding: 3px 0 6px 34px; overflow-wrap: anywhere; }
+@media (pointer: coarse) {
+  .wl-row summary, .wl-group button.wl-blank, .wl-head h3 button, .wl-group .wl-add { min-height: 42px; }
+}
+
 /* The drag handle on the pane's inner edge, and the divider it draws. */
 .dpb-char__resizer {
   position: absolute;
@@ -448,7 +503,7 @@ const PANEL_CSS = `
   appearance: none;
   -webkit-appearance: none;
   position: absolute;
-  top: 12px;
+  top: 21px;
   inset-inline-end: 12px;
   z-index: 1;
   display: inline-flex;
@@ -479,7 +534,7 @@ const PANEL_CSS = `
   appearance: none;
   -webkit-appearance: none;
   position: absolute;
-  top: 12px;
+  top: 21px;
   inset-inline-end: 44px;
   z-index: 1;
   display: inline-flex;
@@ -508,13 +563,13 @@ const PANEL_CSS = `
 .dpb-char__identity {
   display: flex;
   align-items: center;
-  gap: var(--dpb-space-4);
-  padding-inline-end: 48px;
+  gap: 11px;
+  padding: 15px 74px 10px 18px;
 }
 .dpb-char__avatar {
   flex: 0 0 auto;
-  width: 64px;
-  height: 64px;
+  width: 42px;
+  height: 42px;
   border-radius: 50%;
   overflow: hidden;
   background: var(--dsw-alias-bg-layer-2);
@@ -528,15 +583,16 @@ const PANEL_CSS = `
 }
 .dpb-char__name {
   margin: 0;
-  font-size: 18px;
+  font-size: 16px;
   font-weight: 600;
   line-height: 1.3;
 }
+.dpb-char__role { padding-inline-start: 8px; font-weight: 450; }
 .dpb-char__role,
 .dpb-char__active {
   margin: 0;
   color: var(--dsw-alias-label-secondary);
-  font-size: 13px;
+  font-size: 12px;
   line-height: 1.4;
 }
 .dpb-char__section {
@@ -582,7 +638,7 @@ const PANEL_CSS = `
 .dpb-char__note--error {
   color: var(--dsw-alias-state-error-primary);
 }
-/* Quick actions read like the Dot's action buttons: quiet filled tiles. */
+/* Shortcuts prefill the composer without sending a message. */
 .dpb-char__actions {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -1991,8 +2047,7 @@ function BotCharacterPane(props) {
       h(
         "div",
         { className: "dpb-char__identity-text" },
-        h("p", { className: "dpb-char__name" }, t("character.name")),
-        h("p", { className: "dpb-char__role" }, t("character.role"), " · ", t("name")),
+        h("p", { className: "dpb-char__name" }, t("character.name"), h("span", { className: "dpb-char__role" }, t("name"))),
         h(
           "p",
           { className: "dpb-char__active", "data-personal-bot-detail-active": "" },
@@ -2009,27 +2064,7 @@ function BotCharacterPane(props) {
     ),
     h("div", { className: "dpb-char__page", hidden: page !== "activity" },
     controls("activity"),
-    h(
-      "section",
-      { className: "dpb-char__section" },
-      h("h3", { className: "dpb-char__section-title" }, t("detail.quick.title")),
-      h(
-        "div",
-        { className: "dpb-char__actions" },
-        QUICK_ACTIONS.map((action) => h(
-          "button",
-          {
-            key: action.id,
-            type: "button",
-            className: "dpb-char__action",
-            "data-personal-bot-quick": action.id,
-            onClick: () => onQuickAction(t(action.prompt)),
-          },
-          charIcon(action.id),
-          h("span", null, t(action.label)),
-        )),
-      ),
-    ),
+    h(Memory, { t, state: personal }),
     active.length > 0
       ? h(
           "section",
@@ -2045,6 +2080,7 @@ function BotCharacterPane(props) {
             : null,
         )
       : null,
+    h(Activity, { t, state: personal, onCopy, canCopy, onOpen: props.onOpen, onQuickAction }),
     h(
       "section",
       { className: "dpb-char__section" },
@@ -2080,6 +2116,27 @@ function BotCharacterPane(props) {
         ? h("p", { className: "dpb-char__note", "data-personal-bot-results-more": "" }, t("detail.results.more").replace("{n}", String(hiddenResults)))
         : null,
       resultsBody,
+    ),
+    h(
+      "section",
+      { className: "dpb-char__section" },
+      h("h3", { className: "dpb-char__section-title" }, t("detail.quick.title")),
+      h(
+        "div",
+        { className: "dpb-char__actions" },
+        QUICK_ACTIONS.map((action) => h(
+          "button",
+          {
+            key: action.id,
+            type: "button",
+            className: "dpb-char__action",
+            "data-personal-bot-quick": action.id,
+            onClick: () => onQuickAction(t(action.prompt)),
+          },
+          charIcon(action.id),
+          h("span", null, t(action.label)),
+        )),
+      ),
     ),
     ),
     h("div", { className: "dpb-char__page", hidden: page !== "plans" }, controls("plans")),

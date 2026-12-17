@@ -1938,3 +1938,46 @@ test("approval details preserve multiline content and unexpected fields as plain
   assert.deepEqual(confirmationFields({ body: JSON.stringify({ to: "a", text: "<button>\nline", extra: 7 }) }),
     [["to", "a"], ["text", "<button>\nline"], ["extra", "7"]]);
 });
+
+test("memory changes preserve revision and require a second click for deletion", async () => {
+  const { Memory } = requireCjs("../src/client/activity.cjs").createActivity(fakeReact);
+  const note = { id: "a", updatedAt: 123, text: "original" };
+  const writes = [];
+  const state = { data: { memories: [note] }, request: async change => { writes.push(change); return true; } };
+  const renderer = renderPaneComponent(Memory, { state, t: paneT });
+  const edit = () => findNode(renderer.tree, node => node.props.title === "feed.edit").props.onClick();
+  const click = text => findNode(renderer.tree, node => node.type === "button" && collectText(node) === text).props.onClick();
+  edit();
+  renderer.flush();
+  findNode(renderer.tree, node => node.type === "textarea").props.onChange({ target: { value: "updated" } });
+  renderer.flush();
+  await click("feed.save");
+  renderer.flush();
+  assert.deepEqual(writes, [{ ...note, text: "updated", action: "remember" }]);
+  edit();
+  renderer.flush();
+  click("plan.remove");
+  renderer.flush();
+  assert.equal(writes.length, 1);
+  await click("plan.confirmRemove");
+  assert.deepEqual(writes[1], { ...note, action: "forget" });
+});
+
+test("activity groups disclose more than four outputs and preserve full file paths", () => {
+  const { Activity } = requireCjs("../src/client/activity.cjs").createActivity(fakeReact);
+  const outputs = Array.from({ length: 6 }, (_, i) => ({ label: "out/" + i + ".md", tool: "write" }));
+  const elements = Activity({ state: { data: { activity: { outputs } } }, t: paneT });
+  const slot = elements.find(node => node.props.kind === "outputs");
+  const group = renderPaneComponent(slot.type, slot.props);
+  const rows = () => collectNodes(group.tree, node => node.type?.name === "Row");
+  assert.equal(rows().length, 4);
+  findNode(group.tree, node => node.props.className === "wl-link").props.onClick();
+  group.flush();
+  assert.equal(rows().length, 6);
+  const row = rows().at(-1);
+  const detail = renderPaneComponent(row.type, row.props);
+  assert.match(collectText(detail.tree), /out\/5.md/);
+  findNode(group.tree, node => node.props["aria-expanded"] === true).props.onClick();
+  group.flush();
+  assert.equal(rows().length, 0);
+});

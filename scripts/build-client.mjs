@@ -36,6 +36,7 @@ const MODULE_FILES = [
   "pet.cjs",
   "chat-surface.cjs",
   "personal.cjs",
+  "activity.cjs",
   "ui.cjs",
   "index.cjs",
 ];
