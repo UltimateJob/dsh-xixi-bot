@@ -889,6 +889,59 @@ test('ensureBot provisions one fixed Bot, is idempotent, and respects archived/p
   }
 })
 
+test('DSH 0.2 retries only the known origin rejection and preserves ordinary sessions and guard identity', async t => {
+  const previousHome = process.env.DSH_HOME
+  const home = await mkdtemp(join(tmpdir(), 'personal-bot-legacy-test-'))
+  process.env.DSH_HOME = home
+  t.after(async () => {
+    if (previousHome === undefined) delete process.env.DSH_HOME
+    else process.env.DSH_HOME = previousHome
+    await rm(home, { recursive: true, force: true })
+  })
+  const { service, state, ctx, addSession } = createHarness({ withBot: false })
+  addSession({ id: 'personal-bot-default', agentPreset: 'standard', live: true })
+  const create = ctx.agents.create
+  let rejected = 0
+  ctx.agents.create = async request => {
+    if (request.meta.origin === 'side') {
+      rejected += 1
+      throw new Error('session header origin must be "subagent"')
+    }
+    assert.equal(Object.hasOwn(request.meta, 'origin'), false)
+    return create(request)
+  }
+  const created = await service.ensureBot()
+  assert.equal(created.state, 'ready')
+  assert.equal(rejected, 1)
+  const id = created.bot.sessionId
+  assert.match(id, /^personal-bot-legacy-/)
+  assert.equal(state.sessions.get(id).header.agentPreset, 'personal-bot')
+  const agent = state.agents.get(id)
+  assert.equal(service.isRegisteredBot(agent), true)
+  assert.equal(service.isRegisteredBot(state.agents.get('personal-bot-default')), false)
+  ctx.tools = { get: (name, caller) => caller === agent && ['read', 'pwsh', 'web_fetch'].includes(name) ? { name } : undefined }
+  assert.deepEqual(service.availableTools(), { files: true, shell: true, web: true, desktop: false })
+  assert.equal((await service.ensureBot()).bot.sessionId, id)
+  await service.hideRegisteredBot()
+  assert.deepEqual(state.archiveCalls, [])
+  assert.deepEqual(state.forkCalls, [])
+  assert.equal(state.agentCreateCalls.length, 1)
+  assert.equal(state.sessions.get('personal-bot-default').header.agentPreset, 'standard')
+
+  const failed = createHarness({ withBot: false, agentCreateError: new Error('disk unavailable') })
+  assert.equal((await failed.service.ensureBot()).ok, false)
+  assert.equal(failed.state.agentCreateCalls.length, 1)
+})
+
+test('a registered session switched to a regular preset is not archived or forked', async () => {
+  const { state, service } = createHarness()
+  state.logs.set('bot-session', botHistory())
+  state.agents.get('bot-session').session.recordedPreset = 'standard'
+  await service.hideRegisteredBot()
+  assert.deepEqual(state.archiveCalls, [])
+  assert.deepEqual(state.forkCalls, [])
+})
+
 test('ensureBot recreates only the missing Session and keeps one Bot record', async () => {
   const previousHome = process.env.DSH_HOME
   const home = await mkdtemp(join(tmpdir(), 'personal-bot-test-'))

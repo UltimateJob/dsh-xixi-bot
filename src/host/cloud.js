@@ -40,9 +40,8 @@ export function sshArgs(target) {
     '-p', String(port), '--', user + '@' + host, 'python3', '-']
 }
 
-// Input is data over stdin, never interpolated into a shell command. Only
-// signed-in owner actions can change the target. No password or key material
-// is collected by the plugin.
+// Input is data over stdin, never interpolated into a shell command.
+// Normal desktop sessions use the saved identity, never the setup password.
 export async function sshRequest(target, input, signal) {
   const args = sshArgs(target)
   if (input.type !== 'probe' && process.platform !== 'win32') {

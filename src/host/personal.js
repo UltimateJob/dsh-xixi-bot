@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { memoryFields } from './memory.js'
 import { cloudSchema } from './cloud.js'
 import { z } from 'zod'
 
@@ -12,9 +13,7 @@ const planSchema = z.object({
 
 export const personalSchema = z.object({
   cloud: cloudSchema.nullable().optional(),
-  memories: z.array(z.object({
-    id: z.string(), text: z.string().trim().min(1).max(600), updatedAt: z.number().int(),
-  })).max(50).optional(),
+  ...memoryFields,
   preferences: z.string().max(2000),
   plans: z.array(planSchema).max(50),
   takeover: z.boolean(),
@@ -59,6 +58,10 @@ export class PersonalAgenda {
           if (input.target === null) state.cloud = null
           else state.cloud = cloudSchema.parse(input.target)
           return
+        case 'clearRecent':
+          if (!state.recentMemory || state.recentMemory.updatedAt !== input.updatedAt) throw new Error('Memory changed')
+          delete state.recentMemory
+          return
         case 'remember':
         case 'forget': {
           const notes = state.memories ??= []
@@ -75,6 +78,7 @@ export class PersonalAgenda {
         case 'preferences':
           state.preferences = input.text.trim()
           return
+        case 'autoMemory':
         case 'takeover':
         case 'shared':
           if (typeof input.value !== 'boolean') throw new Error('Invalid switch')

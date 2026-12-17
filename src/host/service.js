@@ -5,8 +5,10 @@
  * state machine, target/session reads, the tool Guard, and the optional
  * same-origin UI bridge. It is registered as `ctx.personalBot`.
  */
+import { CloudSetup } from './pair.js'
 import { CloudComputer } from './cloud.js'
 import { createProject } from './workspace.js'
+import { ConversationMemory } from './memory.js'
 import { ActivityFeed } from './activity.js'
 import { PersonalAgenda, Confirmations } from './personal.js'
 import { randomUUID } from 'node:crypto'
@@ -120,6 +122,10 @@ function publicBot(profile) {
   }
 }
 
+// DSH 0.2 has no side sessions. A durable, separate ID namespace keeps
+// its registered top-level Bot out of the archive-and-fork migration.
+const LEGACY_BOT_PREFIX = 'personal-bot-legacy-'
+
 export class PersonalBotService {
   /**
    * @param {object} options
@@ -139,8 +145,10 @@ export class PersonalBotService {
     this.desktop = createDesktopSession()
     this.feed = new ActivityFeed()
     this.agenda = new PersonalAgenda(personal)
+    this.memory = new ConversationMemory(this.agenda)
     this.confirmations = new Confirmations()
     this.cloud = new CloudComputer(this.agenda, this.confirmations)
+    this.cloudSetup = new CloudSetup(this.agenda, () => this.cloud.interrupt())
     if (this.agenda.read().takeover) this.desktop.interrupt('Owner has control')
     this.logger = logger ?? null
     /** @type {Promise<any>|null} */
@@ -173,10 +181,13 @@ export class PersonalBotService {
     const agent = this.ctx.agents?.get?.(this.registeredBot()?.sessionId)
     if (!agent || !this.isRegisteredBot(agent)) return null
     try {
-      const names = new Set(this.ctx.tools.getAll(agent).map(tool => tool.name))
+      const registry = this.ctx.tools
+      // DSH 0.2 provides scoped lookup but cannot enumerate the registry.
+      const names = typeof registry.getAll === 'function' ? new Set(registry.getAll(agent).map(tool => tool.name)) : null
+      const has = name => names ? names.has(name) : Boolean(registry.get(name, agent))
       return {
-        files: names.has('read'), shell: names.has('bash') || names.has('pwsh'),
-        web: names.has('web_fetch'), desktop: names.has('cua') || names.has('cua_run_code'),
+        files: has('read'), shell: has('bash') || has('pwsh'),
+        web: has('web_fetch'), desktop: has('cua') || has('cua_run_code'),
       }
     } catch {
       // The tool registry can be temporarily unavailable during a reload.
@@ -198,6 +209,7 @@ export class PersonalBotService {
       ...this.agenda.read(), zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       tools: this.availableTools(),
       desktop: { paused, revision, counts, latencyMs, timeline: timeline.slice(-5) },
+      cloudSetup: this.cloudSetup.view(),
       cloudActivity: { counts: remote.counts, latencyMs: remote.latencyMs, timeline: remote.timeline.slice(-6) },
       requests: this.confirmations.list(),
     }
@@ -216,6 +228,8 @@ export class PersonalBotService {
       this._scheduleNotification(input.id)
       return
     }
+    if (['autoMemory', 'clearRecent', 'forget', 'remember'].includes(input.action)) this.memory.reset()
+    if (input.action === 'cloud') this.cloudSetup.cancel()
     await this.agenda.edit(input)
     if (input.action === 'cloud' || input.action === 'takeover') this.cloud.interrupt()
     if (input.action === 'takeover') {
@@ -229,7 +243,11 @@ export class PersonalBotService {
   async cloudStep(agent, input, signal) {
     this._assertRegisteredCaller(agent)
     try {
-      return await this.cloud.bot(agent, input, signal, this.ctx.get?.('attachments'))
+      if (input.type === 'setup') return this.cloudSetup.suggest(input)
+      const result = await this.cloud.bot(agent, input, signal, this.ctx.get?.('attachments'))
+      if (input.type !== 'status') return result
+      const { draft, job } = this.cloudSetup.view()
+      return { ...result, setup: draft ? 'awaiting_owner' : job?.stage }
     } catch {
       throw invalidArgument('Cloud operation unavailable, interrupted or declined. Check owner controls and observe again before acting. Do not replay commands.')
     }
@@ -241,11 +259,16 @@ export class PersonalBotService {
     return createProject(this.ctx.workspaceRegistry, title)
   }
 
+  summarizeMemory(agent, input) {
+    this._assertRegisteredCaller(agent)
+    return this.memory.summarize(agent.id, input)
+  }
+
   assistantPlan(agent, input) {
     this._assertRegisteredCaller(agent)
     if (input.operation === 'propose') return this.agenda.edit({ ...input, action: 'propose' })
-    const { preferences, plans, memories = [] } = this.agenda.read()
-    return { preferences, memories, plans, now: new Date().toISOString(), zone: Intl.DateTimeFormat().resolvedOptions().timeZone }
+    const { preferences, plans, memories = [], recentMemory, autoMemory = true } = this.agenda.read()
+    return { preferences, memories, recentMemory, autoMemory, plans, now: new Date().toISOString(), zone: Intl.DateTimeFormat().resolvedOptions().timeZone }
   }
 
   async deliverPlan(plan) {
@@ -453,6 +476,7 @@ export class PersonalBotService {
 
   dispose() {
     this._disposed = true
+    this.cloudSetup.cancel()
     this.cloud.interrupt()
     clearInterval(this._maintenance)
     clearInterval(this._clock)
@@ -1048,14 +1072,14 @@ export class PersonalBotService {
         'The personal-bot agent preset is not available in this profile.',
       )
     }
-    const meta = { cwd: await this._canonicalDirectory(cwd), origin: BOT_SESSION_ORIGIN, agentPreset: BOT_PRESET_ID }
+    const meta = { cwd: await this._canonicalDirectory(cwd), agentPreset: BOT_PRESET_ID }
     const setup = async (agentCtx) => {
       await presets.mount(agentCtx, BOT_PRESET_ID)
     }
-    const create = (sessionId) => this.ctx.agents.create({
+    const create = (sessionId, sessionMeta) => this.ctx.agents.create({
       sessionId,
       agentOptions: this._defaultAgentOptions(),
-      meta,
+      meta: sessionMeta,
       setup,
     })
 
@@ -1066,9 +1090,17 @@ export class PersonalBotService {
     }
     for (let attempt = 0; attempt < 2; attempt += 1) {
       try {
-        const handle = await create(sessionId)
+        const handle = await create(sessionId, { ...meta, origin: BOT_SESSION_ORIGIN })
         return { sessionId: String(handle.agent.id) }
       } catch (error) {
+        // Older DSH rejects the header before mounting the preset. Keep the
+        // Bot a top-level caller. Subagents must never gain its privileges.
+        if (error?.message === 'session header origin must be "subagent"' && !await this._sessionExists(sessionId)) {
+          const legacyId = LEGACY_BOT_PREFIX + randomUUID()
+          const handle = await create(legacyId, meta)
+          if (String(handle.agent.id) !== legacyId) throw new Error('Unexpected legacy Bot session identity')
+          return { sessionId: legacyId }
+        }
         // A deterministic named identity that collides with an unrelated
         // session falls back to a minted identity.
         if (attempt === 0 && sessionId === BOT_SESSION_ID && await this._sessionExists(sessionId)) {
@@ -1172,7 +1204,8 @@ export class PersonalBotService {
     const records = await this._listSessionRecords()
     const record = records.find(candidate => String(candidate.header.id) === profile.sessionId)
     if (!record) return
-    if (record.header.origin === 'subagent') return
+    if (record.header.origin === 'subagent' || profile.sessionId.startsWith(LEGACY_BOT_PREFIX)) return
+    if (this._presetForRecord(record) !== BOT_PRESET_ID) return
     const migration = this._pendingMigration(profile)
     if (record.header.origin === BOT_SESSION_ORIGIN) {
       // A hidden Session is registered: finish a switch that stopped before
@@ -1975,6 +2008,9 @@ export class PersonalBotService {
         if (waiters !== undefined) {
           for (const waiter of [...waiters]) waiter.finish(true)
         }
+      }
+      if (targetId === this.registeredBot()?.sessionId) {
+        this.memory.observe(targetId, event)?.catch(() => this._log('warn', 'Could not save recent memory'))
       }
       if (!this._hasObservableTask(targetId)) return
       const payload = { type: event.type, seq: event.seq, time: event.time, data: event.data }

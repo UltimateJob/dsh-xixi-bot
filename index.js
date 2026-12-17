@@ -19,7 +19,7 @@
  * `personal-bot` agent preset.
  */
 import { PersonalBotService } from './src/host/service.js'
-import { pairComputer } from './src/host/pair.js'
+import { setupAllowed } from './src/host/pair.js'
 import { personalBotDomainSpec } from './src/host/store.js'
 
 export const name = 'personal-bot-host'
@@ -147,13 +147,13 @@ export async function apply(ctx, config) {
         const headers = { 'cache-control': 'no-store' }
         try {
           const input = await request.json()
-          if (input.type === 'pair') {
-            if (request.headers.get('x-xixi-pair') !== 'owner') return new Response(null, { status: 403 })
-            return Response.json(await pairComputer(input.target, request.signal), { headers })
+          if (['pair', 'trust', 'cancel'].includes(input.type)) {
+            if (!setupAllowed(request.headers)) return new Response(null, { status: 403 })
+            return Response.json(service.cloudSetup.owner(input), { headers })
           }
           return Response.json(await service.cloud.owner(input, request.signal), { headers })
         } catch (error) {
-          const code = ['AUTH', 'HOST_KEY', 'OFFLINE', 'DESKTOP', 'TAKEOVER', 'NOT_CONFIGURED'].includes(error.message) ? error.message : 'INVALID'
+          const code = ['AUTH', 'HOST_KEY', 'OFFLINE', 'DESKTOP', 'TAKEOVER', 'NOT_CONFIGURED', 'BUSY'].includes(error.message) ? error.message : 'INVALID'
           return Response.json({ ok: false, code }, { headers })
         }
       },
