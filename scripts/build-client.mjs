@@ -138,11 +138,19 @@ chunks.push("});");
 chunks.push("");
 
 const output = chunks.join("\n");
-writeFileSync(OUTPUT_PATH, output);
+const checkOnly = process.argv.includes("--check");
+if (checkOnly) {
+  const normalize = source => source.replace(/^(    globalThis\.__DPB_BUILT_AT__ = )\d+;$/m, "$1<timestamp>;");
+  if (!existsSync(OUTPUT_PATH) || normalize(readFileSync(OUTPUT_PATH, "utf8")) !== normalize(output)) {
+    fail("client.js is stale. Run npm run build:client and commit the rebuilt file.");
+  }
+} else {
+  writeFileSync(OUTPUT_PATH, output);
+}
 
 const check = spawnSync(process.execPath, ["--check", OUTPUT_PATH], { encoding: "utf8" });
 if (check.status !== 0) {
   fail(`node --check failed for client.js:\n${check.stderr || check.stdout}`);
 }
 
-console.log(`[build-client] wrote client.js (${Buffer.byteLength(output)} bytes, ${ALL_MODULE_FILES.length} modules)`);
+console.log(`[build-client] ${checkOnly ? "verified" : "wrote"} client.js (${Buffer.byteLength(output)} bytes, ${ALL_MODULE_FILES.length} modules)`);

@@ -4,3 +4,11 @@ coverage/
 *.tgz
 .DS_Store
 *.log
+
+.env
+.env.*
+!.env.example
+.dsh/
+*.pem
+*.key
+web.url
