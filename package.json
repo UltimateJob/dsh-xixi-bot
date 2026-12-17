@@ -1,7 +1,6 @@
 {
   "name": "dsh-xixi-bot",
-  "version": "0.1.0",
-  "private": true,
+  "version": "0.2.0",
   "type": "module",
   "description": "A personal assistant for DeepSeek Harness with native subagents, memory, scheduled tasks and an SSH cloud desktop.",
   "icon": "icon.png",
@@ -20,7 +19,8 @@
     "connector-tools.js",
     "client.js",
     "src",
-    "scripts",
+    "scripts/build-client.mjs",
+    "scripts/provision-ubuntu.sh",
     "cordis.patch.yml",
     "locale/*.json",
     "icon.png",
@@ -28,7 +28,7 @@
     "THIRD_PARTY_NOTICES.md",
     "README.md",
     "README.en.md",
-    "docs",
+    "docs/*.png",
     "LICENSE",
     "NOTICE"
   ],
@@ -38,7 +38,7 @@
   },
   "engines": {
     "node": ">=22.19.0",
-    "dsh": ">=0.3.0-rc.2 <0.4.0"
+    "dsh": ">=0.2.0-rc.1 <1.0.0-0"
   },
   "dependencies": {
     "zod": "^4.6.6"
@@ -66,5 +66,16 @@
     "type": "git",
     "url": "git+https://github.com/UltimateJob/dsh-xixi-bot.git"
   },
-  "homepage": "https://github.com/UltimateJob/dsh-xixi-bot"
+  "homepage": "https://github.com/UltimateJob/dsh-xixi-bot",
+  "keywords": [
+    "dsh",
+    "deepseek-harness",
+    "dsh-plugin",
+    "personal-assistant",
+    "agent"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  }
 }

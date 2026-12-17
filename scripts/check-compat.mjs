@@ -1,0 +1,85 @@
+#!/usr/bin/env node
+// Run against installed DSH CLI launchers. Uses a fresh Web profile for
+// each version. No account, external model, or existing DSH profile is used.
+import assert from 'node:assert/strict'
+import { spawn, execFile } from 'node:child_process'
+import { once } from 'node:events'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { setTimeout as wait } from 'node:timers/promises'
+import { fileURLToPath } from 'node:url'
+import { promisify, stripVTControlCharacters } from 'node:util'
+import { loginAndFetchHtml, parseBootGraph } from './dev-verify-web.mjs'
+
+const root = fileURLToPath(new URL('../', import.meta.url))
+const execute = promisify(execFile)
+
+async function smoke(cli) {
+  const home = await mkdtemp(join(tmpdir(), 'xixi-compat-'))
+  const options = { cwd: home, env: { PATH: process.env.PATH, HOME: home, DSH_HOME: home } }
+  let web
+  try {
+    const version = (await execute(cli, ['--version'], options)).stdout.trim()
+    console.log('Testing DSH', version)
+    const source = process.env.XIXI_TEST_PACKAGE || 'link:' + root
+    await execute(cli, ['plugin', '--profile', 'web', 'add', source], { ...options, timeout: 120000 })
+    web = spawn(cli, ['web', '--no-open', '--port', '0'], options)
+    let output = ''
+    for (const stream of [web.stdout, web.stderr]) stream.on('data', chunk => { output += chunk })
+    let launch
+    for (let tick = 0; tick < 300 && !launch && web.exitCode === null; tick++) {
+      await wait(100)
+      launch = stripVTControlCharacters(output).match(/http:\/\/(?:127\.0\.0\.1|localhost):\d+\/\?token=\S+/)?.[0]
+    }
+    assert.ok(launch, 'DSH Web did not publish a local launch URL')
+    const { html, cookieHeader } = await loginAndFetchHtml(launch)
+    const entry = parseBootGraph(html).entries.find(item => item.id === 'dsh-xixi-bot')
+    assert.ok(entry, 'Xixi missing from client graph')
+    const { origin } = new URL(launch)
+    async function request(path, change) {
+      const url = new URL(path, origin)
+      assert.equal(url.origin, origin)
+      const response = await fetch(url, {
+        method: change ? 'POST' : 'GET', redirect: 'error', signal: AbortSignal.timeout(15000),
+        headers: { cookie: cookieHeader, origin, 'content-type': 'application/json' },
+        body: change ? JSON.stringify(change) : undefined,
+      })
+      assert.equal(response.status, 200, path)
+      return response
+    }
+    assert.ok((await (await request(entry.url)).text()).includes('我的汐汐'), 'Unexpected client bundle')
+    const api = async (path, change) => (await request('/api/personal-bot/' + path, change)).json()
+    assert.equal((await api('bot')).state, 'none')
+    assert.ok((await api('status')).ok)
+    assert.ok(Array.isArray((await api('connectors')).connectors))
+    const bot = await api('bot/ensure', {})
+    assert.equal(bot.state, 'ready', bot.code)
+    assert.equal(bot.created, true)
+    assert.equal((await api('bot/ensure', {})).bot.sessionId, bot.bot.sessionId)
+    assert.equal((await api('bot')).state, 'ready')
+    await api('personal', { action: 'preferences', text: 'compatibility test' })
+    const panel = await api('personal')
+    assert.equal(panel.preferences, 'compatibility test')
+    assert.deepEqual(panel.cloudSetup, { draft: null, job: null })
+    const memory = await api('personal', { action: 'remember', text: 'A temporary preference' })
+    assert.equal(memory.memories[0].text, 'A temporary preference')
+    await api('personal', { action: 'forget', id: memory.memories[0].id, updatedAt: memory.memories[0].updatedAt })
+    assert.equal((await api('personal')).memories.length, 0)
+    assert.ok(panel.tools?.files && panel.tools?.shell, 'Bot tools unavailable')
+    console.log('Passed Web bundle, session creation, identity, status, connectors, preferences, memory and tool checks')
+  } finally {
+    if (web?.pid && web.exitCode === null && !web.signalCode) {
+      const stopped = once(web, 'close')
+      const timeout = setTimeout(() => web.kill('SIGKILL'), 5000)
+      web.kill('SIGTERM')
+      await stopped
+      clearTimeout(timeout)
+    }
+    await rm(home, { recursive: true, force: true })
+  }
+}
+
+const launchers = process.argv.slice(2)
+if (!launchers.length && !process.env.NODE_TEST_CONTEXT) console.log('Usage: node scripts/check-compat.mjs /path/to/dsh [/other/dsh ...]')
+for (const path of launchers) await smoke(resolve(path))

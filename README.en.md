@@ -1,12 +1,107 @@
 # DSH Xixi Bot
 
+[![Tests](https://github.com/UltimateJob/dsh-xixi-bot/actions/workflows/test.yml/badge.svg)](https://github.com/UltimateJob/dsh-xixi-bot/actions/workflows/test.yml)
+[![Code license](https://img.shields.io/badge/code-Apache--2.0-blue)](LICENSE)
 [简体中文](README.md) · [Releases](https://github.com/UltimateJob/dsh-xixi-bot/releases)
 
-A personal assistant for DeepSeek Harness. Xixi can create registered project directories, work directly with native tools, coordinate subagents and follow up on existing sessions. Keep notes, review activity, confirm requests and schedule one-off or recurring reminders in the sidebar.
+Xixi is a personal assistant for DeepSeek Harness (DSH). She can create workspaces, write files, run commands, coordinate subagents and follow up on existing sessions. Connect your own server to watch her work in a cloud desktop alongside the conversation.
+
+<p align="center">
+  <img alt="Memory, subagents and background processes" width="32%" src="docs/activity.png">
+  <img alt="Scheduled follow-ups" width="32%" src="docs/plans.png">
+  <img alt="Personal preferences, cloud computer and connectors" width="32%" src="docs/settings.png">
+</p>
+
+These screenshots show sample data in an isolated DSH Web instance. The available actions depend on your tools and permissions.
 
 ## Installation
 
-Use Node.js 22.19 or newer, pnpm and the DSH CLI. Tested on macOS with DSH Web 0.3.0-rc.3 and a mock model.
+Set up a working model in DSH first. Choose the Git index or a version published to npm. See the [DSH plugin market guide](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/user/guide/plugin-market.md).
+
+### Subscribe through the DSH plugin market
+
+1. Open **Plugins → Discover → Add index source**. If you already use a market, choose **Manage index sources** from the index menu.
+2. Paste the Git address below. Keep the default index path `index.json` and leave the Git ref empty to follow the default branch.
+
+   ```text
+   git+https://github.com/UltimateJob/dsh-xixi-bot.git
+   ```
+
+3. Select **DSH Xixi Bot**, review the version and source, then install and enable the plugin. Each release points to a specific Git commit. Refresh **Discover** to check for updates.
+
+### Install from the public npm registry
+
+Check the published version on [npm](https://www.npmjs.com/package/dsh-xixi-bot) and run this command on the DSH host. For Desktop, launch the app once, then replace `web` with `desktop`.
+
+```sh
+dsh plugin --profile web add dsh-xixi-bot@0.2.0 --registry=https://registry.npmjs.org/
+```
+
+Once enabled, open **My Xixi → Start chat** in the sidebar. Click Xixi’s avatar to open the details panel. If the entry is missing after a command-line installation, restart the corresponding DSH instance.
+
+When upgrading from `dsh-personal-bot`, back up your DSH configuration and data, then disable the old plugin before enabling this one. They share storage, a session identity and local endpoints. You may need to reset panel width and notification preferences.
+
+## First steps
+
+- **Start a project.** Try “Create a Weekly Reports workspace, write a report template and check the file.” New projects live under `$DSH_HOME/personal-bot/home`. Xixi can use native subagents for independent parts of a task.
+- **Remember a preference.** Try “Remember, I prefer weekly reports with progress, risks and decisions.” After a completed turn, Xixi can keep a short summary or excerpt in **Activity → Recent memory** and extract long-term preferences you explicitly state. Expand **Long-term memory** to add, edit or remove entries. **Memory options** lets you clear recent memory or pause automatic updates. Pausing preserves existing entries.
+- **Follow other sessions.** Ask Xixi to send a task to a specific session. If it is busy, the task waits in a queue. Review results in the original session or ask Xixi to follow up.
+- **Track progress.** In **Activity**, inspect subagents, background jobs, skills, MCP tools, outputs, visited sites and source files. Quick actions fill in a draft for you to review.
+- **Schedule a reminder.** Set one-off, daily or weekly follow-ups under **Plans**. Plans proposed by Xixi stay in draft until you enable them. DSH must be running. Recurring plans use the host’s time zone.
+- **Manage access.** Configure GitHub, GitLab, Feishu, WeCom and email connectors in **Settings**. Review requests that need your approval in **Activity**.
+
+## Optional cloud computer
+
+You can use Xixi locally without a server. With a cloud computer, the split view shows a private 1280 × 800 desktop over SSH. No VNC, RDP or browser debugging port needs to be exposed.
+
+### Automatic setup
+
+Use a dedicated Ubuntu 24.04 x86-64 server with SSH password login and access to the Ubuntu and Google Chrome package repositories. The macOS or Linux host running DSH needs OpenSSH. For a server that only accepts public keys, see **Use an existing key** below.
+
+1. Click Xixi’s avatar and open **Settings → Cloud computer → Connect**. Enter the SSH address, such as `cloud.example.com` or `cloud.example.com:2222`, and your username. The default port is 22. You can also ask “Prepare a cloud computer connection to cloud.example.com:2222 as ubuntu” to have Xixi fill in both fields.
+2. **Enter your password once in the local or HTTPS DSH setup panel.** Select **Connect & install**. Keep passwords and private keys out of chat. When a new host prompts for trust, compare the SHA256 host key fingerprint with an independent source, such as the provider’s console or your administrator. Confirm only an exact match. Investigate any change to a previously trusted key.
+3. The [installer](scripts/provision-ubuntu.sh) sets up Xvfb, Openbox, a file manager and fonts. It reuses a working native Chrome or Chromium installation. If needed, it installs Chrome on x86-64 using Google’s signed APT repository. DSH checks key-based login and retrieves a desktop image before saving the connection.
+4. Open **Cloud computer** above the chat. Ask Xixi to describe the current browser window or take control yourself. Xixi needs a vision-capable model to inspect the screen. You can always view it manually.
+
+| Initial login | Subsequent connections |
+| --- | --- |
+| `root` | Used only for setup. The installer creates an unprivileged `dsh-xixi` account and adds the public key there. It stops if it cannot verify an existing account with that name. |
+| Regular account with `sudo` | Continues using that account. Setup needs `sudo` to accept the login password or run without a prompt. Choose permissions carefully. Passwordless `sudo` can grant remote actions administrative access. |
+
+The password is used only for the initial SSH login and any required `sudo` authentication. The plugin does not store it as a connection credential. Protect the DSH host and the passphrase-free key it creates or reuses at `~/.ssh/dsh-xixi-bot_ed25519`. Setup leaves the SSH service configuration and firewall unchanged.
+
+### Use an existing key
+
+For an already prepared desktop, verify the host key using OpenSSH on the DSH host and check that you can sign in without a prompt. In the cloud computer panel, choose **Connect → Use an existing key**. Enter the SSH address, non-root username and key filename under `~/.ssh/` on the DSH host. Prepare Python 3, native Chrome or Chromium and the desktop dependencies listed in the [installer](scripts/provision-ubuntu.sh) yourself.
+
+### View, take control and disconnect
+
+- The desktop opens in viewing mode. Click **Take control** or switch to the browser, file manager or terminal. Click, scroll or use the keyboard button for text input. Click **Hand back** to resume assistant actions.
+- Xixi’s remote commands, app launches and gestures need approval in **Activity**. Each gesture uses a single observation and requires a fresh one if the window changes. Commands time out after 28 seconds. Use a separate job manager for longer tasks and check interrupted work before retrying.
+- The virtual display uses `:87`. Browser data and the start page live in `~/.local/state/dsh-xixi/` on the server. The start page sends non-URL search terms to Bing when submitted. Closing the view stops image polling. Remote processes may keep running.
+- Removing the connection leaves files, keys and browser sessions on the server. To revoke access, remove the matching public key from the remote desktop account’s `~/.ssh/authorized_keys`, close remote applications and review saved sign-ins.
+
+## Privacy and limits
+
+- Screenshots, command output and memories may enter model context and session history. Remote privileges depend on the SSH account. Takeover blocks new managed actions. It cannot isolate other host tools or stop work already dispatched.
+- Use a trusted, single-owner DSH environment. Ordinary sessions are in scope by default. Restrict access with `allowedWorkspaceIds` and `allowedTargetSessionIds` in the `personal-bot-host` configuration in `cordis.patch.yml`.
+- The plugin stores connector credentials, memory, preferences, plans and tasks in DSH storage without additional encryption. Protect the DSH configuration directory and access links. Use least-privilege tokens and enter credentials in the settings panel.
+- Activity reads up to 1,500 recent events and shows up to 30 entries per group. It displays sites and short command summaries. File records come from successful file tool calls and can miss writes performed in a shell.
+
+## Compatibility and coverage
+
+| DSH versions | Verified behavior |
+| --- | --- |
+| 0.2.0-rc.1, 0.2.0-rc.2, 0.2.2-rc.5 | Web startup, session creation and reuse, preferences, memory and tool detection. Older hosts may show Xixi in the regular session list. |
+| 0.3.0-rc.1, 0.3.0-rc.3 | The same checks, plus wide and narrow layouts, draft replacement, preference extraction and the [cloud form](docs/cloud.png) on rc.3 with a mock model. |
+
+The package accepts DSH 0.x starting with 0.2.0-rc.1. CI checks pinned hosts and npm's `latest`. Future API changes may still require updates. Use the CLI when Discover is unavailable.
+
+Connector tests use local fixtures. A loopback SSH test covers fingerprint approval, password authentication and key reuse. Ubuntu package operations are simulated. Coverage varies with the model, third-party accounts and server environment. Clearing or pausing memory leaves the original conversation history intact.
+
+## Development
+
+Use Node.js 22.19 or newer, pnpm and the DSH CLI. The repository includes a built `client.js`. To work from source, link the local checkout to a development profile.
 
 ```sh
 git clone https://github.com/UltimateJob/dsh-xixi-bot.git
@@ -15,22 +110,21 @@ pnpm install --frozen-lockfile
 dsh plugin --profile web add "link:$PWD"
 ```
 
-Replace `web` with `desktop` for the desktop profile. Restart DSH and open **DSH Xixi Bot**. Do not enable the legacy personal bot in the same profile. Both use the same storage domain, session identity and local endpoints.
+Rebuild and verify the client after editing `src/client`.
 
-## Optional SSH computer
+```sh
+pnpm run build:client
+node scripts/build-client.mjs --check
+pnpm test
+node scripts/check-compat.mjs "$(command -v dsh)"
+```
 
-Use a dedicated, unprivileged Linux account with Python 3. Install Chrome or Chromium and the desktop dependencies listed in the [setup guide](README.md#云电脑). On a new Ubuntu server, an administrator can review and run `scripts/setup-cloud.sh` with one Ed25519 **public** key to install those dependencies and create the dsh-xixi account. Install the browser separately.
+Commit the generated bundle with its sources and follow [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/). Keep real sessions, keys and login links out of commits, issues and screenshots.
 
-Verify the server fingerprint using OpenSSH on the DSH host first. Open **Workspace → Settings → Cloud computer**. Automatic pairing generates or reuses the local key at `~/.ssh/dsh-xixi-bot_ed25519`, adds its public key to the remote account if needed, then checks key-only access. macOS prompts locally for the initial password. You can also use an existing key. Keep the unencrypted local key private. Removing a connection does not revoke the key or erase browser data.
+For an isolated local UI test with a mock model, run `node scripts/dev-web.mjs --port 0`. Use `--dsh-bin` to specify the CLI. Finish with `node scripts/dev-web.mjs cleanup`.
 
-The split view shows an SSH-backed virtual display using Xvfb, Openbox and a separate browser profile in `~/.local/state/dsh-xixi`. No public desktop port is required. Switching apps takes control. Return control to Xixi to resume assistant actions. Each command and gesture requires owner confirmation. Images require a vision-capable model for agent observation. Commands time out after 28 seconds. Check interrupted work before retrying.
+## Licensing and credits
 
-## Privacy and limits
+Code and original documentation use [Apache-2.0](LICENSE). See [NOTICE](NOTICE). This is an independent community project.
 
-Use a trusted, single-owner DSH environment. Ordinary sessions are in scope by default. Restrict access with `allowedWorkspaceIds` and `allowedTargetSessionIds`. The plugin stores credentials in DSH private storage without additional encryption. Tool outputs, notes and screenshots may enter model context and session history. Keep credentials out of chat. Takeover covers managed actions and cannot sandbox other tools or stop work already dispatched. Scheduled follow-ups require DSH to be running.
-
-## Development and licensing
-
-Run `pnpm run build:client` after editing the Web client, then `pnpm test`. Commit the generated bundle with the source changes.
-
-Code and original documentation use [Apache-2.0](LICENSE). Artwork by [YunYueSama](https://github.com/YunYueSama/codex-deepseek-pet) is separately licensed. The portrait was cropped and resized, and selected animation rows were re-encoded. Retain [the artwork license](assets/xixi/LICENSE-YunYueSama.txt), attribution and [notices](THIRD_PARTY_NOTICES.md).
+Character artwork, animation and derived icons by [YunYueSama](https://github.com/YunYueSama/codex-deepseek-pet) are separately licensed. The portrait was cropped and resized, and selected animation frames were re-encoded as WebP. Retain attribution, the [full artwork license](assets/xixi/LICENSE-YunYueSama.txt) and [third-party notices](THIRD_PARTY_NOTICES.md) when distributing those assets.
