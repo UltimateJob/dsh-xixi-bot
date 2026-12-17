@@ -58,15 +58,23 @@ Ask Xixi which tools it can see, who controls the cloud desktop and how many pla
 Open [New plan](docs/create-plan.png) to choose a date and recurrence. In Settings, use + to connect a service and the overflow menu to configure, test or remove it.
 
 - **Start a project.** Try “Create a Weekly Reports workspace, write a report template and check the file.” New projects live under `$DSH_HOME/personal-bot/home`. Xixi can use native subagents for independent parts of a task.
-- **Remember a preference.** Try “Remember, I prefer weekly reports with progress, risks and decisions.” After a completed turn, Xixi can keep a short summary or excerpt in **Activity → Recent memory** and extract long-term preferences you explicitly state. Expand **Long-term memory** to add, edit or remove entries. **Memory options** lets you clear recent memory or pause automatic updates. Pausing preserves existing entries.
+- **Remember a preference.** Try “I prefer weekly reports to start with risks, followed by progress and decisions.” Xixi summarizes recent progress and extracts stable preferences and project facts you explicitly share. Expand **Activity → Long-term memory** to review, edit, add or remove entries.
 - **Follow other sessions.** Ask Xixi to send a task to a specific session. If it is busy, the task waits in a queue. Review results in the original session or ask Xixi to follow up.
 - **Track progress.** **Activity** shows pending approvals and active tasks first. Select an empty subagent, background job or task result row to draft an instruction. Expand populated groups to inspect progress, outputs, skills, MCP tools, visited sites and source files. Quick actions replace the draft text and keep attachments and references. You decide when to send it.
 - **Schedule a reminder.** Set one-off, daily or weekly follow-ups under **Plans**. Plans proposed by Xixi stay in draft until you enable them. DSH must be running. Recurring plans use the host’s time zone.
 - **Manage access.** Configure GitHub, GitLab, Feishu, WeCom and email connectors in **Settings**. Review requests that need your approval in **Activity**.
 
+## Automatic memory
+
+Automatic memory is on by default. Each eligible conversation turn triggers one extra call to the same model, which may incur additional charges. The request includes your text for that turn, Xixi’s final public reply and up to six screened, model-generated notes for comparison. It omits tools, reasoning, images and raw tool results. The public reply can still contain information from tools.
+
+Long-term notes need supporting text from your message. Xixi can skip greetings, one-off requests, sensitive turns or failed summaries. Existing notes remain available. Legacy automatic excerpts are excluded from recall. You can review and resave legacy long-term entries. Automatic updates leave manual entries untouched. Use **Activity → Memory options** to pause updates or clear recent memory. Clearing memory leaves chat history intact.
+
 ## Optional cloud computer
 
 You can use Xixi locally without a server. With a cloud computer, the split view shows a private 1280 × 800 desktop over SSH. No VNC, RDP or browser debugging port needs to be exposed.
+
+Ask “Do you have a computer?” to check configuration and control. Ask “Can you connect?” to check SSH and desktop readiness without a screenshot. Viewing or operating the desktop requires images. While you have control, Xixi can only check status. Choose **Hand back** to resume. Restart DSH after upgrading so existing Xixi conversations can refresh their tools on the next turn.
 
 ### Automatic setup
 
@@ -108,7 +116,7 @@ For an already prepared desktop, verify the host key using OpenSSH on the DSH ho
 | DSH versions | Verified behavior |
 | --- | --- |
 | 0.2.0-rc.1, 0.2.0-rc.2, 0.2.2-rc.5 | Web startup, session creation and reuse, preferences, memory and tool detection. Older hosts may show Xixi in the regular session list. |
-| 0.3.0-rc.1, 0.3.0-rc.3 | The same checks, plus wide and narrow layouts, draft replacement, preference extraction and the [cloud form](docs/cloud.png) on rc.3 with a mock model. |
+| 0.3.0-rc.1, 0.3.0-rc.3 | The same checks, plus [live model tests](https://github.com/UltimateJob/dsh-xixi-bot/blob/main/docs/validation.md) for session upgrades, memory and cloud control on rc.3. Layouts, draft replacement and the [cloud form](docs/cloud.png) use a mock model. |
 
 The package accepts DSH 0.x starting with 0.2.0-rc.1. CI checks pinned hosts and npm's `latest`. Future API changes may still require updates. Use the CLI when Discover is unavailable.
 

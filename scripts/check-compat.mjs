@@ -67,6 +67,9 @@ async function smoke(cli) {
     await api('personal', { action: 'forget', id: memory.memories[0].id, updatedAt: memory.memories[0].updatedAt })
     assert.equal((await api('personal')).memories.length, 0)
     assert.ok(panel.tools?.files && panel.tools?.shell, 'Bot tools unavailable')
+    assert.equal(panel.runtime?.cloud, true, 'Cloud tool missing in this session')
+    assert.equal(panel.runtime?.capabilities, true, 'Capability discovery missing in this session')
+    assert.equal(panel.memoryStatus?.phase, 'idle', 'Unexpected automatic memory state')
     console.log('Passed Web bundle, session creation, identity, status, connectors, preferences, memory and tool checks')
   } finally {
     if (web?.pid && web.exitCode === null && !web.signalCode) {
