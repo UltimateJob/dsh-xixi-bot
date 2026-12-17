@@ -99,7 +99,7 @@ export class CloudComputer {
     if (!['observe', 'start'].includes(action.type) && !takeover) throw new Error('TAKEOVER')
     if (action.type === 'observe') return this.run(cloud, action, signal)
     this.frame = null
-    return this.run(cloud, action, AbortSignal.any([this.stop.signal, ...(signal ? [signal] : [])]))
+    return this.run(cloud, { ...action, ownerFrame: true }, AbortSignal.any([this.stop.signal, ...(signal ? [signal] : [])]))
   }
 
   async bot(agent, input, signal, attachments) {

@@ -19,6 +19,8 @@ function confirmationFields(item) {
 function createPersonalControls(React) {
   const { createElement: h, useState, useEffect, useRef } = React;
 
+  const Plans = require("./plans.cjs").createPlans(React);
+
   function usePersonal(enabled) {
     const [data, setData] = useState(null);
     const [error, setError] = useState(false);
@@ -76,11 +78,6 @@ function createPersonalControls(React) {
   function Controls({ t, state, page }) {
     const { data, busy, error, request } = state;
     const [draft, setDraft] = useState(null);
-    const [text, setText] = useState("");
-    const [time, setTime] = useState("");
-    const [repeat, setRepeat] = useState("once");
-    const [removing, setRemoving] = useState(null);
-    const [badTime, setBadTime] = useState(false);
     const [saved, setSaved] = useState(false);
     const action = (key, run, primary = false) => h("button", {
       type: "button", className: primary ? "dpb-personal__primary" : "dpb-char__row-button",
@@ -111,47 +108,7 @@ function createPersonalControls(React) {
           }, true)) : null,
       ));
     }
-    if (page === "plans") {
-      const add = async () => {
-        const date = new Date(time);
-        if (!text.trim() || !(date.getTime() > Date.now()) || date.getTime() > Date.now() + 366 * 86400000) {
-          setBadTime(true);
-          return;
-        }
-        setBadTime(false);
-        if (await request({ action: "create", text, at: date.toISOString(), repeat })) {
-          setText(""); setTime(""); setRepeat("once");
-        }
-      };
-      return h(React.Fragment, null, alert, section(
-        heading("new"),
-        h("textarea", { rows: 3, maxLength: 1000, value: text, "aria-label": t("plan.new"),
-          placeholder: t("plan.placeholder"), onChange: e => setText(e.target.value) }),
-        h("input", { type: "datetime-local", value: time, "aria-label": t("plan.date"), onChange: e => setTime(e.target.value) }),
-        h("div", { className: "dpb-char__section-head" },
-          h("select", { value: repeat, "aria-label": t("plan.frequency"), onChange: e => setRepeat(e.target.value) },
-            ["once", "daily", "weekly"].map(key => h("option", { key, value: key }, t("plan." + key)))),
-          action("add", add, true)),
-        badTime ? h("p", { role: "alert" }, t("plan.invalid")) : null,
-        note(t("plan.local").replace("{zone}", data.zone)),
-      ), section(heading("list"),
-        data.plans.length === 0 ? note(t("plan.empty")) : null,
-        data.plans.slice().sort((a, b) => Number(b.enabled) - Number(a.enabled) || a.due - b.due).map(plan => h("div", { key: plan.id, className: "dpb-personal__item" },
-          h("strong", null, plan.text),
-          !plan.enabled && plan.last !== "draft" && !(plan.lastAt && plan.repeat === "once") ? note(t("plan.paused")) : null,
-          note(new Date(plan.due).toLocaleString() + " · " + t("plan." + plan.repeat)),
-          plan.last === "waiting" ? null : note(t("plan." + plan.last) + (plan.lastAt ? " · " + new Date(plan.lastAt).toLocaleString() : "")),
-          h("div", { className: "dpb-char__section-head" },
-            plan.lastAt && plan.repeat === "once" ? null :
-              action(plan.enabled ? "pause" : "enable", () => request({ action: "enable", id: plan.id, value: !plan.enabled })),
-            action(removing === plan.id ? "confirmRemove" : "remove", () => {
-              if (removing !== plan.id) return setRemoving(plan.id);
-              setRemoving(null);
-              return request({ action: "remove", id: plan.id });
-            })),
-        )),
-      ));
-    }
+    if (page === "plans") return h(React.Fragment, null, alert, h(Plans, { t, state }));
     // A mounted desktop tool alone does not mean Xixi is using it.
     const events = data.desktop?.timeline || [];
     const latest = events.slice().reverse().find(row => row.kind === "observe");

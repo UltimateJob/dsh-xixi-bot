@@ -47,6 +47,67 @@ def window():
         return '', ''
 
 
+def type_text(text):
+    # OpenSSH and remote process listings must not contain the text itself.
+    # Chrome can drop characters when xdotool repeatedly remaps Unicode keys.
+    if text.isascii() and len(text) <= 64 and not any(c in text for c in '\r\n\t'):
+        sp.run(['xdotool', 'type', '--clearmodifiers', '--delay', '4', '--file', '-'],
+               input=text.encode(), check=True, timeout=6, stdout=sp.DEVNULL, stderr=sp.DEVNULL)
+        return
+    if not shutil.which('xclip'):
+        # Legacy images lack xclip. Use separate X11 keymap updates.
+        if len(text) > 160:
+            raise ValueError('Install xclip for long text')
+        for char in text:
+            sp.run(['xdotool', 'type', '--clearmodifiers', '--delay', '25', '--file', '-'],
+                   input=char.encode(), check=True, timeout=2, stdout=sp.DEVNULL, stderr=sp.DEVNULL)
+        return
+    wid = window()[0]
+    terminal = any(int(x, 16) == int(wid) for x in app_windows('terminal'))
+    selection = 'primary' if terminal else 'clipboard'
+    # Keep the selection private to this X display. Stop serving text once
+    # pasted, even if the application is closed or never requests it.
+    paste = sp.Popen(['xclip', '-in', '-quiet', '-selection', selection, '-target', 'UTF8_STRING'],
+                     stdin=sp.PIPE, stdout=sp.DEVNULL, stderr=sp.DEVNULL)
+    try:
+        paste.stdin.write(text.encode())
+        paste.stdin.close()
+        time.sleep(0.08)
+        if paste.poll() is not None or window()[0] != wid:
+            raise ValueError('Focus changed')
+        run('xdotool', 'key', '--clearmodifiers', 'shift+Insert' if terminal else 'ctrl+v')
+        time.sleep(0.18)
+    finally:
+        if paste.poll() is None:
+            paste.terminate()
+        paste.wait(timeout=2)
+
+
+def capture(after_input=False):
+    # The owner's input has already been dispatched. A focus transition
+    # during the new capture must never prompt a repeat of the input.
+    if after_input:
+        time.sleep(0.075)
+    try:
+        from PIL import ImageGrab
+        for _ in range(2):
+            before = window()
+            image = ImageGrab.grab(xdisplay=display)
+            after = window()
+            if image.size == (1280, 800) and (after == before or (after_input and before[0] == after[0])):
+                break
+            time.sleep(0.08)
+        else:
+            raise ValueError('Desktop changed')
+        buffer = io.BytesIO()
+        image.convert('RGB').save(buffer, format='JPEG', quality=82)
+        respond(dispatched=after_input, windowId=after[0], window=after[1], image=base64.b64encode(buffer.getvalue()).decode())
+    except Exception:
+        if after_input:
+            respond(dispatched=True)
+        raise
+
+
 def app_windows(app):
     classes = dict(browser=('google-chrome', 'chromium', 'firefox'), files=('pcmanfm',), terminal=('xterm',))
     for line in run('wmctrl', '-lx').splitlines():
@@ -135,14 +196,7 @@ try:
     if kind == 'start' and not next(app_windows('browser'), None):
         open_app('browser')
     if kind in ('observe', 'start'):
-        from PIL import ImageGrab
-        before = window()
-        image = ImageGrab.grab(xdisplay=display)
-        if image.size != (1280, 800) or window() != before:
-            raise ValueError('Desktop changed')
-        buffer = io.BytesIO()
-        image.convert('RGB').save(buffer, format='JPEG', quality=82)
-        respond(windowId=before[0], window=before[1], image=base64.b64encode(buffer.getvalue()).decode())
+        capture()
     if 'windowId' in request and (not request['windowId'] or window() != (request['windowId'], request['window'])):
         respond(dispatched=False)
     if kind in ('click', 'double_click'):
@@ -151,12 +205,14 @@ try:
     elif kind == 'key':
         run('xdotool', 'key', '--clearmodifiers', request['key'])
     elif kind == 'type':
-        run('xdotool', 'type', '--clearmodifiers', '--delay', '3', '--', request['text'])
+        type_text(request['text'])
     elif kind == 'scroll':
         delta = request['delta']
         run('xdotool', 'click', '--repeat', str(abs(delta)), '4' if delta < 0 else '5')
     else:
         raise ValueError('Unsupported input')
+    if request.get('ownerFrame'):
+        capture(after_input=True)
     respond(dispatched=True)
 except Exception:
     print(json.dumps(dict(ok=False)))

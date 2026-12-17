@@ -1,5 +1,7 @@
 "use strict";
 
+const { shortcut, pointer, inputQueue } = require("./cloud-input.cjs");
+
 async function request(input, signal) {
   const response = await window.fetch("/api/personal-bot/cloud", {
     method: "POST", headers: { "content-type": "application/json", ...(["pair", "trust", "cancel"].includes(input.type) ? { "x-xixi-pair": "owner" } : {}) },
@@ -21,9 +23,7 @@ function createCloud(React) {
     h("path", { d: "M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Zm7 14v3m-4 0h8M7 9l2 2-2 2m5 0h4" }));
 
   function Viewer({ t, state, close, approvals }) {
-    const lock = useRef(false);
     const viewing = useRef(null);
-    const controller = useRef(null);
     const [frame, setFrame] = useState(null);
     const [error, setError] = useState("");
     const [text, setText] = useState("");
@@ -48,92 +48,167 @@ function createCloud(React) {
         h("svg", { width: 17, height: 17, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.7,
           strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true }, h("path", { d: controls[name] })), label ? h("span", null, title) : null);
     }
+    const current = useRef(state);
+    current.current = state;
+    const [focused, setFocused] = useState(false);
+    const sink = useRef(null);
+    const canvas = useRef(null);
+    const composing = useRef(false);
+    const writes = useRef(null);
+    const display = image => { setFrame(image); setError(""); };
     const failure = e => {
-      setError(["AUTH", "DESKTOP", "HOST_KEY", "TAKEOVER", "INVALID"].includes(e.message) ? e.message : "OFFLINE");
+      setError(["AUTH", "DESKTOP", "HOST_KEY", "TAKEOVER", "INVALID", "LIMIT"].includes(e.message) ? e.message : "OFFLINE");
+      sink.current?.blur();
       setLive(false);
     };
-    async function send(input) {
-      if (lock.current) return;
-      if (input.type === "observe") {
-        if (viewing.current) return;
-        const read = new AbortController();
-        viewing.current = read;
-        try {
-          const image = await request(input, read.signal);
-          if (!read.signal.aborted) { setFrame(image); setError(""); }
-        } catch (e) {
-          if (!read.signal.aborted) failure(e);
-        } finally { viewing.current = null; }
-        return;
-      }
-      viewing.current?.abort();
-      lock.current = true;
-      setBusy(true);
-      const abort = new AbortController();
-      controller.current = abort;
+    if (!writes.current) writes.current = inputQueue({
+      claim: () => current.current.request({ action: "takeover", value: true }),
+      dispatch: async (input, signal) => {
+        const result = await request(input, signal);
+        if (result.dispatched === false) throw new Error("DESKTOP");
+        // Older hosts acknowledge input without returning a screenshot.
+        return result.image ? result : request({ type: "observe" }, signal);
+      },
+      frame: display, busy: setBusy, fail: failure,
+    });
+    async function read(type = "observe") {
+      if (viewing.current || writes.current.active()) return;
+      const controller = new AbortController();
+      viewing.current = controller;
       try {
-        const result = await request(input, abort.signal);
-        if (input.type === "type") setText("");
-        const image = result.image ? result : await request({ type: "observe" }, abort.signal);
-        if (!abort.signal.aborted) { setFrame(image); setError(""); }
+        const image = await request({ type }, controller.signal);
+        if (!controller.signal.aborted) display(image);
       } catch (e) {
-        if (!abort.signal.aborted) failure(e);
-      } finally {
-        if (controller.current === abort) { setBusy(false); lock.current = false; }
-      }
+        if (!controller.signal.aborted) failure(e);
+      } finally { if (viewing.current === controller) viewing.current = null; }
     }
     useEffect(() => {
-      void send({ type: "start" });
-      return () => { controller.current?.abort(); viewing.current?.abort(); lock.current = false; };
+      void read("start");
+      return () => {
+        writes.current.clear();
+        viewing.current?.abort();
+        viewing.current = null;
+      };
     }, []);
     useEffect(() => {
       if (!live || error || !frame) return;
       const timer = setInterval(() => {
-        if (!document.hidden) void send({ type: "observe" });
-      }, takeover ? 950 : 1900);
+        if (!document.hidden) void read();
+      }, takeover ? 850 : 1900);
       return () => clearInterval(timer);
     }, [live, error, Boolean(frame), takeover]);
-    const blocked = busy || !takeover || !frame || Boolean(error);
+    const blocked = !frame || Boolean(error);
     const active = /Chrome|Chromium/i.test(frame?.window) ? "browser" : /@.*:|XTerm/i.test(frame?.window) ? "terminal" : null;
-    const control = () => state.request({ action: "takeover", value: !takeover });
-    async function launch(app) {
-      if (!takeover && !await control()) return;
-      await send({ type: "launch", app });
+    function send(input) {
+      if (blocked || !input) return false;
+      viewing.current?.abort();
+      return writes.current.push(input, Boolean(current.current.data?.takeover));
+    }
+    function resetInput() {
+      writes.current.clear();
+      setBusy(false); setKeyboard(false); setText("");
+      sink.current?.blur();
+      composing.current = false;
+      if (sink.current) sink.current.value = "";
+    }
+    useEffect(() => { if (!takeover) resetInput(); }, [takeover]);
+    useEffect(() => {
+      const target = canvas.current;
+      if (!target || blocked || !takeover) return;
+      const wheel = event => {
+        if (!event.deltaY || event.ctrlKey) return;
+        event.preventDefault();
+        send({ type: "scroll", delta: event.deltaY > 0 ? 3 : -3 });
+      };
+      target.addEventListener("wheel", wheel, { passive: false });
+      return () => target.removeEventListener("wheel", wheel);
+    }, [takeover, blocked]);
+    function control() {
+      if (takeover) {
+        resetInput();
+        void state.request({ action: "takeover", value: false });
+      } else if (frame) {
+        sink.current?.focus({ preventScroll: true });
+        send({ type: "focus" });
+      }
     }
     function click(e) {
-      if (!e.detail || blocked) return;
-      const r = e.currentTarget.getBoundingClientRect();
-      void send({ type: "click", x: Math.floor((e.clientX - r.left) * 1280 / r.width), y: Math.floor((e.clientY - r.top) * 800 / r.height) });
+      if (blocked) return;
+      const action = e.detail ? pointer(e, e.currentTarget.getBoundingClientRect()) : { type: "focus" };
+      // Focus synchronously while the click is still a user gesture, so
+      // IME input can follow immediately, even on a high-latency SSH link.
+      sink.current?.focus({ preventScroll: true });
+      send(action);
     }
-    const submit = () => { if (text && !blocked) void send({ type: "type", text }); };
+    function commitText(value) {
+      if (value) send({ type: "type", text: value });
+    }
+    function handleKey(e) {
+      e.stopPropagation();
+      if (e.key === "Tab" && e.shiftKey && !e.ctrlKey) return; // leave the remote surface
+      const key = shortcut(e);
+      if (!key) return;
+      e.preventDefault();
+      send({ type: "key", key });
+    }
+    const submit = () => { if (text && send({ type: "type", text })) setText(""); };
     return h("aside", { className: "xx-screen dpb-personal" + (wide ? " xx-wide" : ""), "aria-label": t("cloud.title"),
       onKeyDown: e => { if (wide && e.key === "Escape") setWide(false); } },
       h("div", { className: "xx-bar" }, icon(), h("strong", null, t("cloud.title")),
         h("span", { className: "xx-window" }, frame?.window),
-        action("refresh", () => send({ type: frame ? "observe" : "start" }), busy),
+        action("refresh", () => read(frame ? "observe" : "start"), busy),
         action(wide ? "narrow" : "wide", () => setWide(!wide)), action("close", close)),
       h("div", { className: "xx-stage" },
         error ? h("p", { role: "alert" }, t("cloud." + error)) : null,
-        frame ? h("div", { className: "xx-monitor" },
-          h("button", { type: "button", className: "xx-canvas", disabled: blocked, onClick: click,
-            onWheel: e => { if (!blocked && e.deltaY) void send({ type: "scroll", delta: e.deltaY > 0 ? 3 : -3 }); } },
+        frame ? h("div", { className: "xx-monitor", "data-focused": focused && takeover },
+          h("button", { type: "button", className: "xx-canvas", ref: canvas, disabled: blocked, onClick: click,
+            "aria-label": t(takeover ? "cloud.interact" : "cloud.switch") },
             h("img", { src: "data:image/jpeg;base64," + frame.image, alt: t("cloud.title"), draggable: false })),
+          h("textarea", { ref: sink, className: "xx-remote-input", tabIndex: -1, "aria-label": t("cloud.type"),
+            autoComplete: "off", spellCheck: false, autoCorrect: "off", autoCapitalize: "off",
+            onFocus: () => setFocused(true), onBlur: e => {
+              composing.current = false; e.currentTarget.value = ""; setFocused(false);
+            },
+            onKeyDown: handleKey,
+            onPaste: e => {
+              e.stopPropagation(); e.preventDefault(); commitText(e.clipboardData.getData("text/plain"));
+            },
+            onCompositionStart: () => { composing.current = true; },
+            onCompositionEnd: e => {
+              composing.current = false;
+              const field = e.currentTarget;
+              // Some browsers deliver one last input event after compositionend.
+              // Let that event consume the field first, otherwise flush it here.
+              queueMicrotask(() => {
+                if (field === sink.current && !composing.current && field.value) {
+                  commitText(field.value); field.value = "";
+                }
+              });
+            },
+            onInput: e => {
+              if (composing.current || e.nativeEvent?.isComposing) return;
+              commitText(e.currentTarget.value);
+              e.currentTarget.value = "";
+            } }),
           h("nav", { className: "xx-dock", "aria-label": t("cloud.device") },
-            ...["browser", "files", "terminal"].map(app => action(app, () => launch(app), busy || state.busy, app === active, true)),
-            action("keyboard", () => setKeyboard(!keyboard), !takeover, keyboard && takeover))) :
+            ...["browser", "files", "terminal"].map(app => action(app, () => send({ type: "launch", app }), blocked || busy || state.busy, app === active, true)),
+            action("keyboard", () => {
+              if (!takeover) send({ type: "focus" });
+              setKeyboard(!keyboard);
+            }, blocked || state.busy, keyboard))) :
           !error ? h("p", { role: "status" }, t("cloud.wait")) : null,
         takeover && keyboard ? h("div", { className: "xx-keys" },
           h("input", { value: text, placeholder: t("cloud.type"), "aria-label": t("cloud.type"), maxLength: 2000,
-            disabled: !frame || busy, onChange: e => setText(e.target.value),
+            autoFocus: true, disabled: blocked, onChange: e => setText(e.target.value),
             onKeyDown: e => { if (e.key === "Enter" && !e.nativeEvent?.isComposing) submit(); } }),
           button(t("cloud.send"), submit, blocked || !text),
           ...["ctrl+l", "Return", "Tab", "Escape", "BackSpace"].map(key => button(key, () => send({ type: "key", key }), blocked))) : null,
         h("div", { className: "xx-control" },
           h("span", { className: "xx-indicator", "data-live": Boolean(frame && !error && live) }),
           h("span", null, t(takeover ? "cloud.owner" : "cloud.watching")),
-          button(t(takeover ? "plan.release" : "plan.take"), control, state.busy || busy, true)),
+          button(t(takeover ? "plan.release" : "plan.take"), control, state.busy || (!takeover && (busy || blocked)), true)),
         h("div", { className: "xx-foot" },
-          h("span", null, t(takeover ? "cloud.interact" : "cloud.switch")),
+          h("span", null, t(takeover ? focused ? "cloud.focus" : "cloud.interact" : "cloud.switch")),
           button(t(live ? "cloud.pause" : "cloud.live"), () => setLive(!live), Boolean(error)))),
       state.data.requests?.length ? h("button", { type: "button", className: "dpb-personal__primary", onClick: approvals }, t("plan.confirm")) : null);
   }
@@ -146,6 +221,7 @@ function createCloud(React) {
     const [error, setError] = useState("");
     const [info, setInfo] = useState("");
     const [remove, setRemove] = useState(false);
+    const [manage, setManage] = useState(false);
     const password = useRef(null);
     const [filled, setFilled] = useState(false);
     const { draft, job } = state.data?.cloudSetup || {};
@@ -154,6 +230,7 @@ function createCloud(React) {
     const secure = typeof window !== "undefined" && window.isSecureContext;
     const blank = (host, user, key) => ({ host, user, key: key || "dsh-xixi-bot_ed25519" });
     const edit = (source) => {
+      setManage(false);
       setAuto(!source && !!state.data.cloudSetup);
       setForm(blank(source ? source.host + ":" + source.port : "", source?.user || "", source?.key));
       setError(""); setInfo(""); setFilled(false); setRemove(false);
@@ -212,7 +289,8 @@ function createCloud(React) {
     return h("section", { className: "xx-cloud dpb-personal", "data-cloud-computer": "" },
       h("div", { className: "wl-head" }, icon(),
         h("strong", null, t("cloud.title")),
-        !form && editable ? button(t(target ? "cloud.edit" : "cloud.add"), () => edit(target), busy) : null),
+        !form && editable && !target ? button(t("cloud.add"), () => edit(null), busy) : null,
+        target && !form && (!active || compact) ? button(t("cloud.open"), state.openCloud, busy) : null),
       active && !compact ? h("div", { className: "xx-form" },
         h("span", { dir: "ltr" }, job.user + "@" + job.address),
         h("p", { role: "status" }, t("setup." + job.stage)),
@@ -239,11 +317,14 @@ function createCloud(React) {
             busy || !form.host.trim() || !form.user.trim() || (auto ? !filled || !secure : !form.key), true))) :
         target ? h(React.Fragment, null,
           h("div", { className: "wl-head xx-host" }, h("span", null, target.user + "@" + target.host + ":" + target.port),
-            button(t("cloud.open"), state.openCloud, busy)),
-          !compact ? h("div", { className: "wl-head" }, button(t("cloud.test"), probe, busy),
+            !compact ? h("button", { className: "wl-link xx-more", type: "button", "aria-expanded": manage,
+              title: t("cloud.manage"), "aria-label": t("cloud.manage"), disabled: busy,
+              onClick: () => { setManage(!manage); setRemove(false); } }, "•••") : null),
+          manage && !compact ? h("div", { className: "xx-manage" },
+            button(t("cloud.test"), probe, busy), button(t("cloud.edit"), () => edit(target), busy),
             button(t(remove ? "plan.confirmRemove" : "plan.remove"), async () => {
               if (!remove) return setRemove(true);
-              await state.request({ action: "cloud", target: null }); setRemove(false); setInfo(""); setError("");
+              await state.request({ action: "cloud", target: null }); setManage(false); setRemove(false); setInfo(""); setError("");
             }, busy)) : null,
           metrics?.latencyMs?.samples ? h("p", null, "P50 " + metrics.latencyMs.p50 + " ms · P95 " + metrics.latencyMs.p95 + " ms") : null,
           metrics?.counts.observed > 0 && metrics.timeline.length ? h("details", { className: "xx-log" },

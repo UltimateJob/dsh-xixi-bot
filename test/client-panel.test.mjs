@@ -1732,11 +1732,28 @@ test("the connector section configures, tests, and removes the platform's own co
   // A connector that is not configured offers no test or remove.
   assert.equal(collectNodes(rows[0], (node) => node.type === "button").length, 1);
 
-  // The form sends trimmed values and leaves a blank secret out.
-  findNode(renderer.tree, (node) => hasProp(node, "data-personal-bot-connector-configure") && node.props["data-personal-bot-connector-configure"] === "github").props.onClick();
+  assert.equal(collectNodes(rows[1], node => node.type === "button").length, 1);
+  assert.equal(findNode(rows[1], node => node.props?.["data-tone"] === "error").props.title, "connectors.tag.failed");
+  assert.equal(findNode(renderer.tree, node => node.props?.role === "menu"), null);
+  const trigger = () => findButton(renderer, "data-personal-bot-connector-more");
+  assert.equal(trigger().props["aria-haspopup"], "menu");
+  assert.equal(trigger().props["aria-expanded"], false);
+  function openMenu() {
+    trigger().props.onClick({ currentTarget: {} });
+    renderer.flush();
+    assert.equal(trigger().props["aria-expanded"], true);
+    const menu = findNode(renderer.tree, node => node.props?.role === "menu");
+    assert.equal(menu.props.id, trigger().props["aria-controls"]);
+    assert.equal(collectNodes(menu, node => node.props?.role === "menuitem").length, 3);
+  }
+
+  // The form opens inside the matching list item and sends trimmed values.
+  findButton(renderer, "data-personal-bot-connector-configure").props.onClick({ currentTarget: {} });
   renderer.flush();
   const form = findNode(renderer.tree, (node) => hasProp(node, "data-personal-bot-connector-form"));
   assert.equal(form.props["data-personal-bot-connector-form"], "github");
+  const github = findNode(renderer.tree, node => node.props?.["data-connector-id"] === "github");
+  assert.ok(findNode(github, node => hasProp(node, "data-personal-bot-connector-form")));
   assert.equal(collectText(findNode(form, (node) => hasProp(node, "data-personal-bot-connector-guide"))), "connectors.form.guide Open GitHub settings");
   assert.equal(fieldValue(form, "token"), "");
   const token = findNode(form, (node) => hasProp(node, "data-personal-bot-field") && node.props["data-personal-bot-field"] === "token");
@@ -1750,6 +1767,7 @@ test("the connector section configures, tests, and removes the platform's own co
   assert.equal(findNode(renderer.tree, (node) => hasProp(node, "data-personal-bot-connector-form")), null);
 
   // A stored connector shows its values, tests, and removes after a confirmation.
+  openMenu();
   findNode(renderer.tree, (node) => hasProp(node, "data-personal-bot-connector-configure") && node.props["data-personal-bot-connector-configure"] === "email").props.onClick();
   renderer.flush();
   const emailForm = findNode(renderer.tree, (node) => hasProp(node, "data-personal-bot-connector-form"));
@@ -1758,12 +1776,24 @@ test("the connector section configures, tests, and removes the platform's own co
   const cancel = findNode(emailForm, (node) => node.type === "button" && collectText(node) === "connectors.form.cancel");
   cancel.props.onClick();
   renderer.flush();
+  openMenu();
   findNode(renderer.tree, (node) => hasProp(node, "data-personal-bot-connector-test")).props.onClick();
+  renderer.flush();
   assert.deepEqual(calls.at(-1), ["test", "email"]);
+  assert.equal(trigger().props["aria-expanded"], false);
+  openMenu();
   const remove = () => findNode(renderer.tree, (node) => hasProp(node, "data-personal-bot-connector-remove"));
   remove().props.onClick();
   renderer.flush();
   assert.equal(collectText(remove()), "connectors.removeConfirm");
+  assert.equal(calls.filter((call) => call[0] === "remove").length, 0);
+  const cancelRemove = findNode(renderer.tree, node => node.type === "button" && collectText(node) === "connectors.form.cancel");
+  cancelRemove.props.onClick();
+  renderer.flush();
+  assert.equal(remove(), null);
+  openMenu();
+  remove().props.onClick();
+  renderer.flush();
   assert.equal(calls.filter((call) => call[0] === "remove").length, 0);
   remove().props.onClick();
   assert.deepEqual(calls.at(-1), ["remove", "email"]);
@@ -1836,6 +1866,44 @@ test("the pane can be resized by drag and keyboard, and remembers its width", ()
   } finally {
     if (hadWindow) globalThis.window = previousWindow;
     else delete globalThis.window;
+  }
+});
+
+test("connector identities are concise, localized and keyboard actions return focus", () => {
+  const { zh, en } = requireCjs("../src/client/locales.cjs");
+  const connectors = [
+    { id: "github", name: "GitHub", configured: true, status: "ok", message: "GitHub: octavia" },
+    { id: "gitlab", name: "GitLab", configured: true, status: "ok", message: "GitLab: ada" },
+    { id: "email", name: "Email", configured: true, status: "ok", values: { imapUser: "test@example.org" } },
+    { id: "feishu", name: "Feishu", configured: true, status: "ok", message: "Feishu: app credentials accepted", description: "Chats" },
+    { id: "wecom", name: "WeCom", configured: false, description: "Contacts" },
+  ];
+  const face = { open: () => ({ getSnapshot: () => ({ phase: "ready", connectors }), subscribe: () => () => {} }) };
+  for (const locale of [zh, en]) {
+    const renderer = renderPaneComponent(PanelModule.BotConnectorsSection, { t: key => locale[key], connectors: face });
+    const text = collectText(renderer.tree);
+    assert.match(text, /@octavia/);
+    assert.match(text, /@ada/);
+    assert.match(text, /test@example.org/);
+    assert.doesNotMatch(text, /credentials accepted/);
+    assert.equal(collectNodes(renderer.tree, n => hasProp(n, "data-connector-mark")).length, 5);
+    const trigger = () => findButton(renderer, "data-personal-bot-connector-more");
+    assert.equal(trigger().props.title, locale["connectors.more"].replace("{name}", "GitHub"));
+    assert.equal(findButton(renderer, "data-personal-bot-connector-configure").props["aria-label"], locale["connectors.add"].replace("{name}", "WeCom"));
+    let restored = false;
+    trigger().props.onKeyDown({ key: "ArrowDown", preventDefault() {}, currentTarget: { focus() { restored = true; } } });
+    renderer.flush();
+    const menu = findNode(renderer.tree, n => n.props?.role === "menu");
+    let selected = -1;
+    const controls = [0, 1, 2].map(index => ({ focus() { selected = index; } }));
+    menu.props.onKeyDown({ key: "ArrowUp", target: controls[0], currentTarget: { querySelectorAll: () => controls }, preventDefault() {} });
+    assert.equal(selected, 2);
+    const row = findNode(renderer.tree, n => n.props?.["data-connector-id"] === "github");
+    row.props.onKeyDown({ key: "Escape", preventDefault() {}, stopPropagation() {} });
+    renderer.flush();
+    assert.equal(restored, true);
+    assert.equal(trigger().props["aria-expanded"], false);
+    renderer.unmount();
   }
 });
 

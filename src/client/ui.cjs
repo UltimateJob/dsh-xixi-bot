@@ -403,14 +403,6 @@ const PANEL_CSS = `
 .dpb-char__page .dpb-char__result-text { line-height: 1.6; }
 .dpb-char__page .dpb-char__row { flex-wrap: wrap; }
 .dpb-char__page .dpb-char__row-text { flex: 1 1 80px; min-width: 70px; }
-[data-personal-bot-connectors] .dpb-char__row {
-  display: grid; grid-template-columns: 16px minmax(0, 1fr) auto auto;
-  gap: 6px 9px; padding: 8px 3px;
-}
-[data-personal-bot-connectors] .dpb-char__row-text { min-width: 0; }
-[data-personal-bot-connectors] .dpb-char__tag { padding: 0; }
-.wl-connector-actions { display: flex; gap: 12px; justify-content: end; flex-wrap: wrap; }
-.wl-connector-actions:has(button + button) { grid-column: 2 / -1; }
 .dpb-char__page .dpb-char__section-head { flex-wrap: wrap; }
 .dpb-personal { font-size: 13px; overflow-wrap: anywhere; line-height: 1.5; }
 .dpb-personal textarea, .dpb-personal input, .dpb-personal select {
@@ -1614,8 +1606,6 @@ function BotResultCard(props) {
   );
 }
 
-const CONNECTOR_ICONS = Object.freeze({ github: "code", gitlab: "code", feishu: "sessions", wecom: "users", email: "mail" });
-
 const PANE_WIDTH_KEY = "dsh-xixi-bot:pane-width:v1";
 const PANE_WIDTH_DEFAULT = 320;
 const PANE_WIDTH_MIN = 260;
@@ -1635,29 +1625,71 @@ function storedPaneWidth() {
   }
 }
 
-function connectorTag(t, connector) {
+function connectorTag(connector) {
   if (!connector.configured) return ["connectors.tag.missing", "off"];
   if (connector.status === "ok") return ["connectors.tag.connected", "on"];
   if (connector.status === "error") return ["connectors.tag.failed", "error"];
   return ["connectors.tag.untested", "warn"];
 }
 
-/** One connector, as a flat row with its actions. */
-function connectorRow(props, children) {
-  const { key, icon, title, meta, tag, tone } = props;
-  return h(
-    "li",
-    { key, className: "dpb-char__row" },
-    h("span", { className: "dpb-char__row-icon" }, charIcon(icon)),
-    h(
-      "span",
-      { className: "dpb-char__row-text" },
-      h("span", { className: "dpb-char__row-title", title }, title),
-      meta ? h("span", { className: "dpb-char__row-meta", title: meta }, meta) : null,
-    ),
-    h("span", { className: tone === "off" ? "dpb-sr-only" : "dpb-char__tag", "data-tone": tone }, tag),
-    h("span", { className: "wl-connector-actions" }, children),
-  );
+// Small local glyphs keep the settings page independent of third-party CDNs.
+function connectorMark(id) {
+  const icon = (...children) => h("svg", { width: 24, height: 24, viewBox: "0 0 24 24",
+    "aria-hidden": true, focusable: false, fill: "currentColor", "data-connector-mark": id }, ...children);
+  const path = (d, fill) => h("path", { d, fill });
+  switch (id) {
+    case "github":
+      return icon(h("circle", { cx: 12, cy: 12, r: 11 }),
+        path("M8.6 23v-2.9c-3.3.8-3.5-1.1-4.4-2.2-.9-1.1-1.4-1.2-.7-1.4 1-.2 1.8.6 2.4 1.4.7.9 1.6 1.1 2.8.5.1-.8.4-1.3.9-1.6C5.8 16.2 5 14.3 5 11.5c0-1.3.5-2.3 1.3-3.1-.3-1-.4-2 .1-3.4 1.5 0 2.6.9 3.5 1.4a13 13 0 0 1 4.2 0C15 5.9 16.1 5 17.6 5c.5 1.4.4 2.4.1 3.4.8.8 1.3 1.8 1.3 3.1 0 2.8-.8 4.7-4.6 5.3.7.5 1 1.4 1 2.4V23Z", "var(--xx-paper)"));
+    case "gitlab":
+      return icon(path("M1 13.5 4.3 3Q4.7 1.9 5.2 3L8 9h8l2.8-6q.5-1.1.9 0L23 13.5z"),
+        path("M1 13.5 8 9l4 13zM23 13.5 16 9l-4 13z", "var(--xx-flame)"),
+        path("M8 9h8l-4 13z", "currentColor"));
+    case "feishu":
+      return icon(path("M1.5 7C7 13.5 13 13.3 19 9c-1.9 4.4-4.7 7.2-7.7 8.9C6 17 2.4 12 1.5 7Z", "var(--xx-aqua)"),
+        path("M4 20c9.1-2.2 11.7-12.8 15.5-15 1.2-.7 2.2-.7 3.5-.7-2.4 1.1-2.1 3.3-2.9 6.8C18.9 16.7 14 21.8 4 20Z"));
+    case "wecom":
+      return icon(path("M2 10.7C2 5.8 6.3 2 12 2s10 3.8 10 8.7-4.5 8.8-10 8.8c-1 0-2.2-.2-3-.3L4.4 22l.8-4.9A8.2 8.2 0 0 1 2 10.7Z"),
+        path("M6.2 8.8 11 11 19.6 6l-7.8 8.6c-.6.7-1.1.6-1.6 0Z", "white"),
+        h("circle", { cx: 18, cy: 15, r: 3.2, fill: "var(--xx-flame)" }));
+    case "email":
+      return icon(h("rect", { x: 1, y: 3.5, width: 22, height: 17, rx: 4 }),
+        h("path", { d: "m4.3 7.4 6.5 5a2 2 0 0 0 2.4 0l6.5-5", stroke: "white", strokeWidth: 1.6, strokeLinecap: "round", fill: "none" }));
+    default:
+      return charIcon("link");
+  }
+}
+
+function connectorSummary(connector) {
+  const { id, status, message, values } = connector;
+  if (status === "error" && message) return message;
+  if (status === "ok") {
+    if ((id === "github" || id === "gitlab") && message) {
+      const account = message.match(/^(?:GitHub|GitLab):\s*@?([^\s]+)$/i);
+      if (account) return "@" + account[1];
+    }
+    if (id === "email" && values?.imapUser) return values.imapUser;
+  }
+  return connector.description;
+}
+
+function connectorSymbol(action) {
+  const paths = {
+    add: "M8 3v10M3 8h10",
+    close: "m4 4 8 8m0-8-8 8",
+    configure: "m3 10 7-7 3 3-7 7H3zM9 4l3 3",
+    test: ICON_PATHS.sync,
+    remove: "M2 4h12M6 4V2h4v2M4 4l.7 10h6.6L12 4M7 7v4M9 7v4",
+    on: "M2.9 8.1 6.4 11.5 13 4.8",
+    warn: "M8 4.5V8l2.2 1.6",
+    error: "M8 4v4.6M8 11.7v.1",
+    more: "M3 8h.1M8 8h.1M13 8h.1",
+  };
+  return h("svg", { width: 16, height: 16, viewBox: "0 0 16 16", fill: "none",
+    stroke: "currentColor", strokeWidth: action === "more" ? 2.4 : 1.45, strokeLinecap: "round",
+    strokeLinejoin: "round", "aria-hidden": true, focusable: false },
+    ["on", "warn", "error"].includes(action) ? h("circle", { cx: 8, cy: 8, r: 7.5, fill: "currentColor", stroke: "none" }) : null,
+    h("path", { d: paths[action], stroke: ["on", "warn", "error"].includes(action) ? "var(--xx-paper)" : "currentColor" }));
 }
 
 /** The configuration form of one connector; the section owns the values. */
@@ -1666,7 +1698,6 @@ function connectorForm(t, form, change) {
   return h(
     "div",
     { className: "dpb-char__form", "data-personal-bot-connector-form": connector.id },
-    h("strong", null, connector.name),
     h("p", { className: "dpb-char__note" }, t("connectors.note")),
     connector.fields.map((field) => (field.boolean
       ? h(
@@ -1674,6 +1705,7 @@ function connectorForm(t, form, change) {
           { key: field.key, className: "dpb-char__check" },
           h("input", {
             type: "checkbox",
+            disabled: form.busy,
             "data-personal-bot-field": field.key,
             checked: form.values[field.key] === true,
             onChange: (event) => change({ ...form, values: { ...form.values, [field.key]: event.target.checked } }),
@@ -1688,11 +1720,13 @@ function connectorForm(t, form, change) {
             { className: "dpb-char__field-label" },
             field.label,
             field.required ? " *" : "",
-            field.secret ? ` · ${t("connectors.form.secretHint")}` : "",
+            field.secret && connector.configured ? ` · ${t("connectors.form.secretHint")}` : "",
           ),
           h("input", {
             className: "dpb-char__input",
             type: field.secret ? "password" : "text",
+            autoComplete: field.secret ? "new-password" : "off",
+            disabled: form.busy,
             placeholder: field.placeholder,
             "data-personal-bot-field": field.key,
             value: typeof form.values[field.key] === "string" ? form.values[field.key] : "",
@@ -1713,7 +1747,7 @@ function connectorForm(t, form, change) {
     h(
       "div",
       { className: "dpb-char__form-actions" },
-      h("button", { type: "button", className: "dpb-char__row-button", onClick: () => change(null) }, t("connectors.form.cancel")),
+      h("button", { type: "button", className: "dpb-char__row-button", disabled: form.busy, onClick: () => change(null) }, t("connectors.form.cancel")),
       h(
         "button",
         {
@@ -1736,8 +1770,33 @@ function BotConnectorsSection(props) {
   faceRef.current = connectors;
   const controllerRef = useRef(null);
   const [snapshot, setSnapshot] = useState(null);
+  const regionId = useId();
+  const trigger = useRef(null);
+  const region = useRef(null);
+  const [open, setOpen] = useState(null);
   const [form, setForm] = useState(null);
-  const [confirmRemove, setConfirmRemove] = useState(null);
+
+  function close(restoreFocus = true) {
+    setForm(null);
+    setOpen(null);
+    if (restoreFocus) trigger.current?.focus?.();
+  }
+  useEffect(() => {
+    const panel = region.current;
+    if (!open || !panel) return;
+    if (open.mode !== "menu") {
+      panel.querySelector("input,button")?.focus();
+      return;
+    }
+    const items = panel.querySelectorAll('[role="menuitem"]');
+    items[open.last ? items.length - 1 : 0]?.focus();
+    const outside = event => {
+      if (!panel.contains(event.target) && !trigger.current?.contains(event.target)) close(false);
+    };
+    const doc = panel.ownerDocument;
+    doc.addEventListener("pointerdown", outside);
+    return () => doc.removeEventListener("pointerdown", outside);
+  }, [open]);
   useEffect(() => {
     const face = faceRef.current;
     if (!face || typeof face.open !== "function") return undefined;
@@ -1764,107 +1823,118 @@ function BotConnectorsSection(props) {
   } else if (state.phase === "error") {
     body = failure("connectors.error.load");
   } else {
-    const rows = state.connectors.map((connector) => {
-      const [tagKey, tone] = connectorTag(t, connector);
-      const buttons = [
-        h(
-          "button",
-          {
-            key: "configure",
-            type: "button",
-            className: "dpb-char__row-button",
-            "data-personal-bot-connector-configure": connector.id,
-            "aria-label": t("connectors.configure") + " " + connector.name,
-            disabled: Boolean(state.busy),
-            onClick: () => {
-              setConfirmRemove(null);
-              setForm({ connector, values: { ...connector.values }, error: null });
-            },
-          },
-          t("connectors.configure"),
-        ),
-      ];
-      if (connector.configured) {
-        buttons.push(h(
-          "button",
-          {
-            key: "test",
-            type: "button",
-            className: "dpb-char__row-button",
-            "data-personal-bot-connector-test": connector.id,
-            disabled: Boolean(state.busy),
-            onClick: () => { void controller.test(connector.id); },
-          },
-          t("connectors.test"),
-        ));
-        buttons.push(h(
-          "button",
-          {
-            key: "remove",
-            type: "button",
-            className: "dpb-char__row-button",
-            "data-personal-bot-connector-remove": connector.id,
-            disabled: Boolean(state.busy),
-            onClick: () => {
-              if (confirmRemove !== connector.id) {
-                setConfirmRemove(connector.id);
-                return;
-              }
-              setConfirmRemove(null);
-              void controller.remove(connector.id);
-            },
-          },
-          confirmRemove === connector.id ? t("connectors.removeConfirm") : t("connectors.remove"),
-        ));
+    const busy = Boolean(state.busy);
+    function configure(connector) {
+      setForm({ connector, values: { ...connector.values }, error: null });
+      setOpen({ id: connector.id, mode: "configure" });
+    }
+    async function edit(next) {
+      if (!next) return close();
+      if (!next.submit) return setForm(next);
+      const config = {};
+      for (const field of next.connector.fields) {
+        const value = next.values[field.key];
+        if (field.boolean) config[field.key] = value === true;
+        else if (typeof value === "string" && value.trim()) config[field.key] = value.trim();
       }
-      return connectorRow({
-        key: connector.id,
-        icon: CONNECTOR_ICONS[connector.id] || "link",
-        title: connector.name,
-        meta: connector.message || connector.description,
-        tag: t(tagKey),
-        tone,
-      }, buttons);
+      setForm({ ...next, submit: false, error: null });
+      const result = await controller.save(next.connector.id, config);
+      if (result.ok && result.connector?.status !== "error") return close();
+      const error = result.ok ? result.connector.message || t("connectors.tag.failed")
+        : result.message || t("connectors.error.change");
+      setForm(current => current && current.connector.id === next.connector.id ? { ...current, error } : current);
+    }
+    function menuKeys(event) {
+      if (event.key === "Tab") return close();
+      const items = Array.from(event.currentTarget.querySelectorAll('[role="menuitem"]'));
+      const i = items.indexOf(event.target);
+      const index = { ArrowDown: (i + 1) % items.length, ArrowUp: (i + items.length - 1) % items.length,
+        Home: 0, End: items.length - 1 }[event.key];
+      if (typeof index !== "number") return;
+      event.preventDefault();
+      items[index]?.focus();
+    }
+    const rows = state.connectors.map(connector => {
+      const { id, name, configured } = connector;
+      const [tagKey, tone] = connectorTag(connector);
+      const mode = open?.id === id ? open.mode : null;
+      const pending = state.busy === id;
+      const summary = connectorSummary(connector);
+      const editing = mode && mode !== "menu";
+      const label = t(editing ? "connectors.close" : configured ? "connectors.more" : "connectors.add").replace("{name}", name);
+      function toggle(event) {
+        if (mode) return close();
+        trigger.current = event.currentTarget;
+        if (!configured) return configure(connector);
+        const container = event.currentTarget.closest?.(".dpb-char__page");
+        const room = container && container.getBoundingClientRect().bottom - event.currentTarget.getBoundingClientRect().bottom;
+        setForm(null);
+        setOpen({ id, mode: "menu", above: container && room < 140, last: event.key === "ArrowUp" });
+      }
+      const menuAction = (key, onClick) => h("button", {
+        type: "button", role: "menuitem", tabIndex: -1, onClick,
+        ["data-personal-bot-connector-" + key]: id,
+      }, connectorSymbol(key), t("connectors." + key));
+      return h("li", { key: id, className: "xx-connector", "data-connector-id": id,
+        onKeyDown: event => {
+          if (mode && !busy && event.key === "Escape") {
+            event.preventDefault();
+            event.stopPropagation();
+            close();
+          }
+        } },
+        h("div", { className: "dpb-char__row" },
+          h("span", { className: "xx-connector-mark" }, connectorMark(id)),
+          h("div", { className: "dpb-char__row-text" },
+            h("div", { className: "xx-connector-name" },
+              h("span", { className: "dpb-char__row-title", title: name }, name),
+              h("span", { className: "xx-connector-status", "data-tone": tone, title: t(tagKey), role: "status" },
+                h("span", { className: "dpb-sr-only" }, t(tagKey)),
+                tone !== "off" ? connectorSymbol(tone) : null)),
+            summary ? h("span", { className: "dpb-char__row-meta", title: summary }, summary) : null),
+          h("button", {
+            type: "button", className: "xx-connector-trigger",
+            [configured ? "data-personal-bot-connector-more" : "data-personal-bot-connector-configure"]: id,
+            "aria-label": pending ? t("connectors.loading") : label, title: label,
+            "aria-haspopup": configured && !editing ? "menu" : undefined, "aria-expanded": !!mode,
+            "aria-controls": mode ? regionId : undefined, "aria-busy": pending, disabled: busy,
+            onClick: toggle, onKeyDown: event => {
+              if (configured && !mode && ["ArrowDown", "ArrowUp"].includes(event.key)) {
+                event.preventDefault();
+                toggle(event);
+              }
+            },
+          }, pending ? h("span", { className: "dpb-spinner", "aria-hidden": true })
+            : connectorSymbol(editing ? "close" : configured ? "more" : "add")),
+          mode === "menu" ? h("div", {
+            ref: region, id: regionId, className: "xx-connector-menu", role: "menu", "aria-label": name,
+            "data-above": !!open.above, onKeyDown: menuKeys,
+            onBlur: event => {
+              if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget) && event.relatedTarget !== trigger.current) close(false);
+            },
+          },
+            menuAction("configure", () => configure(connector)),
+            menuAction("test", () => { close(); void controller.test(id); }),
+            menuAction("remove", () => setOpen({ id, mode: "remove" })),
+          ) : null),
+        mode === "configure" && form ? h("div", { ref: region, id: regionId, role: "group", "aria-label": name },
+          connectorForm(t, { ...form, busy }, edit)) : null,
+        mode === "remove" ? h("div", { ref: region, id: regionId, className: "xx-connector-confirm", role: "group", "aria-label": name },
+          h("p", null, t("connectors.removeQuestion").replace("{name}", name)),
+          h("button", { type: "button", className: "dpb-char__row-button", onClick: () => close() }, t("connectors.form.cancel")),
+          h("button", { type: "button", className: "dpb-char__row-button", "data-personal-bot-connector-remove": id,
+            onClick: () => { close(); void controller.remove(id); } }, t("connectors.removeConfirm"))) : null);
     });
     body = [
       state.error && !form ? failure("connectors.error.change") : null,
       h("ul", { key: "list", className: "dpb-char__list", "data-personal-bot-connectors": "list" }, rows),
-      form
-        ? connectorForm(t, { ...form, busy: Boolean(state.busy) }, (next) => {
-            if (!next) {
-              setForm(null);
-              return;
-            }
-            if (next.submit) {
-              const config = {};
-              for (const field of next.connector.fields) {
-                const value = next.values[field.key];
-                if (field.boolean) config[field.key] = value === true;
-                else if (typeof value === "string" && value.trim()) config[field.key] = value.trim();
-              }
-              setForm({ ...next, submit: false, error: null });
-              void Promise.resolve(controller.save(next.connector.id, config)).then((result) => {
-                if (result.ok && result.connector?.status === "error") {
-                  setForm(current => current?.connector.id === next.connector.id ? { ...current, error: result.connector.message || t("connectors.tag.failed") } : current);
-                  return;
-                }
-                if (result.ok) {
-                  setForm(current => current?.connector.id === next.connector.id ? null : current);
-                  return;
-                }
-                setForm((current) => (current && current.connector.id === next.connector.id ? { ...current, error: result.message } : current));
-              });
-              return;
-            }
-            setForm(next);
-          })
-        : null,
     ];
   }
   return h(
     "section",
     { className: "dpb-char__section", "data-personal-bot-connectors-section": "" },
     h("h3", { className: "dpb-char__section-title" }, t("connectors.title")),
+    body,
     personal?.data && (personal.data.shared || state?.connectors?.some(item => item.configured))
       ? h("div", { className: "dpb-char__switch-row" },
           h("span", { className: "dpb-char__switch-text" },
@@ -1877,7 +1947,6 @@ function BotConnectorsSection(props) {
             onClick: () => personal.request({ action: "shared", value: !personal.data.shared }),
           }))
       : null,
-    body,
   );
 }
 

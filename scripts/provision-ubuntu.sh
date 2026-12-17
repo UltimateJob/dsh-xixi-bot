@@ -217,7 +217,7 @@ main() {
     need_browser=yes
   fi
   echo XIXI_STAGE:packages
-  install_packages xvfb xauth xdotool xterm openbox wmctrl pcmanfm dbus-x11 dbus-daemon \
+  install_packages xvfb xauth xdotool xclip xterm openbox wmctrl pcmanfm dbus-x11 dbus-daemon \
     x11-xserver-utils python3-pil fonts-dejavu-core fonts-noto-cjk
   echo XIXI_STAGE:browser
   if [ "$need_browser" = yes ]; then

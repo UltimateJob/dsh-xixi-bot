@@ -6,7 +6,7 @@ window.__ModuleLoader__.load({
     var exports = module.exports;
     Object.defineProperty(exports, Symbol.toStringTag, { value: "Module" });
     const __react = require("react");
-    globalThis.__DPB_BUILT_AT__ = 1797497284572;
+    globalThis.__DPB_BUILT_AT__ = 1797500470269;
     const __modules = Object.create(null);
     __modules["./constants.cjs"] = function (module, exports, require) {
 "use strict";
@@ -779,6 +779,7 @@ module.exports = {
 // dictionary into the namespace registered in index.cjs.
 const zh = Object.freeze({
   ...require("./memory-locales.cjs").zh,
+  ...require("./plans-locales.cjs").zh,
   ...require("./setup-locales.cjs").zh,
   "cloud.browser": "浏览器",
   "cloud.files": "文件",
@@ -788,11 +789,14 @@ const zh = Object.freeze({
   "cloud.keyboard": "键盘输入",
   "cloud.owner": "你正在操作",
   "cloud.watching": "正在查看",
-  "cloud.interact": "点击画面操作，键盘按钮可输入文字。",
-  "cloud.switch": "切换应用时将自动接管。",
+  "cloud.LIMIT": "输入过长或过快。请核对画面后分段输入。",
+  "cloud.focus": "键盘已连接 · 点击聊天区退出",
+  "cloud.interact": "点击画面后可直接打字或粘贴。",
+  "cloud.switch": "点击画面即可接管并操作。",
   "cloud.title": "云电脑",
   "cloud.close": "关闭桌面",
   "cloud.add": "连接",
+  "cloud.manage": "管理连接",
   "cloud.edit": "更换",
   "cloud.host": "服务器地址",
   "cloud.port": "端口",
@@ -889,7 +893,7 @@ const zh = Object.freeze({
   "plan.save": "保存偏好",
   "plan.saved": "已保存",
   "plan.shared": "对外写入仍需你确认。",
-  "plan.share": "允许其他会话使用连接器",
+  "plan.share": "与其他会话共享",
   "plan.new": "交给汐汐跟进",
   "plan.placeholder": "例如，每周整理未完成的任务，告诉我哪里需要做决定。",
   "plan.date": "首次执行时间",
@@ -1005,6 +1009,10 @@ const zh = Object.freeze({
   "connectors.tag.connected": "已连接",
   "connectors.tag.failed": "连接失败",
   "connectors.tag.untested": "未验证",
+  "connectors.add": "添加 {name}",
+  "connectors.more": "{name} 的更多操作",
+  "connectors.close": "关闭 {name} 设置",
+  "connectors.removeQuestion": "移除 {name} 并清除已保存的凭据？",
   "connectors.configure": "配置",
   "connectors.test": "测试",
   "connectors.remove": "移除",
@@ -1083,6 +1091,7 @@ const zh = Object.freeze({
 
 const en = Object.freeze({
   ...require("./memory-locales.cjs").en,
+  ...require("./plans-locales.cjs").en,
   ...require("./setup-locales.cjs").en,
   "cloud.browser": "Browser",
   "cloud.files": "Files",
@@ -1092,11 +1101,14 @@ const en = Object.freeze({
   "cloud.keyboard": "Keyboard",
   "cloud.owner": "You have control",
   "cloud.watching": "Viewing",
-  "cloud.interact": "Click in the desktop. Use the keyboard button for text.",
-  "cloud.switch": "Switching apps takes control.",
+  "cloud.LIMIT": "Too much input. Check the screen before continuing.",
+  "cloud.focus": "Keyboard active · click chat to leave",
+  "cloud.interact": "Click in the desktop to type or paste.",
+  "cloud.switch": "Click the desktop to take control.",
   "cloud.title": "Cloud computer",
   "cloud.close": "Close desktop",
   "cloud.add": "Connect",
+  "cloud.manage": "Manage connection",
   "cloud.edit": "Change",
   "cloud.host": "Host",
   "cloud.port": "Port",
@@ -1193,7 +1205,7 @@ const en = Object.freeze({
   "plan.save": "Save preferences",
   "plan.saved": "Saved",
   "plan.shared": "External changes still require your approval.",
-  "plan.share": "Share connectors with other sessions",
+  "plan.share": "Share with other sessions",
   "plan.new": "Ask Xixi to follow up",
   "plan.placeholder": "Summarize open tasks and flag decisions for me.",
   "plan.date": "First run",
@@ -1309,6 +1321,10 @@ const en = Object.freeze({
   "connectors.tag.connected": "Connected",
   "connectors.tag.failed": "Failed",
   "connectors.tag.untested": "Unverified",
+  "connectors.add": "Add {name}",
+  "connectors.more": "More actions for {name}",
+  "connectors.close": "Close {name} settings",
+  "connectors.removeQuestion": "Remove {name} and clear its saved credentials?",
   "connectors.configure": "Configure",
   "connectors.test": "Test",
   "connectors.remove": "Remove",
@@ -2178,6 +2194,348 @@ module.exports = {
   BotChatView,
 };
     };
+    __modules["./plans.cjs"] = function (module, exports, require) {
+"use strict";
+
+const dayMs = 86400000;
+const minuteMs = 60000;
+const isoMinute = ms => new Date(ms).toISOString().slice(0, 16);
+
+// The scheduler advances dates on the DSH host. Keep every date in the
+// editor, shortcuts and agenda in that same zone, even from a remote tab.
+function createClock(zone) {
+  const format = new Intl.DateTimeFormat("en-CA", {
+    timeZone: zone, hourCycle: "h23", year: "numeric", month: "2-digit",
+    day: "2-digit", hour: "2-digit", minute: "2-digit",
+  });
+  function wall(ms) {
+    const parts = Object.fromEntries(format.formatToParts(ms).map(part => [part.type, part.value]));
+    return parts.year + "-" + parts.month + "-" + parts.day + "T" + parts.hour + ":" + parts.minute;
+  }
+  function at(day, time, now) {
+    if (!/^\d{4}-\d\d-\d\d$/.test(day) || !/^\d\d:\d\d$/.test(time)) return { error: "invalid" };
+    const value = day + "T" + time;
+    const stamp = Date.parse(value + "Z");
+    if (!Number.isFinite(stamp) || isoMinute(stamp) !== value) return { error: "invalid" };
+    // Around an offset change a local minute can map to zero or two instants.
+    // Reject both cases instead of silently moving or duplicating a reminder.
+    const offsets = new Set([stamp - dayMs, stamp + dayMs].map(ms => Date.parse(wall(ms) + "Z") - ms));
+    const options = [...offsets].map(offset => stamp - offset).filter(ms => wall(ms) === value);
+    if (options.length !== 1) return { error: "dst" };
+    const due = options[0];
+    if (due <= now) return { error: "future" };
+    if (due > now + 366 * dayMs) return { error: "limit" };
+    return { due };
+  }
+  function dates(now) {
+    const today = wall(now).slice(0, 10);
+    const midnight = Date.parse(today + "T00:00Z");
+    const day = offset => isoMinute(midnight + offset * dayMs).slice(0, 10);
+    const nextQuarter = wall(Math.ceil((now + 5 * minuteMs) / (15 * minuteMs)) * 15 * minuteMs);
+    const [startDay, startTime] = nextQuarter.split("T");
+    return {
+      today, tomorrow: day(1), week: day(7),
+      max: wall(now + 366 * dayMs).slice(0, 10),
+      startDay, startTime: startDay === today ? startTime : "09:00",
+    };
+  }
+  return { wall, at, dates };
+}
+
+const style = `
+.xp-plans {
+  container: xixi-plans / inline-size; min-width: 0; color: var(--xx-ink);
+  font-size: 13px; line-height: 1.5; font-variant-numeric: tabular-nums; overflow-wrap: anywhere;
+}
+.xp-plans :where(button) {
+  border: 0; appearance: none; font: inherit; cursor: pointer; padding: 0 7px;
+  color: var(--xx-muted); background: none; border-radius: 7px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-height: 28px;
+}
+.xp-plans :where(button:hover:not(:disabled)) { background: var(--xx-surface); color: var(--xx-ink); }
+.xp-plans button:disabled { opacity: .5; cursor: not-allowed; }
+.xp-plans :is(button, input, textarea):focus-visible { outline: 2px solid var(--xx-blue); outline-offset: 2px; }
+.xp-plans :where(h3, h4, p, ol) { margin: 0; padding: 0; }
+.xp-plans h3 { font: inherit; font-weight: 600; }
+.xp-plans svg { flex: none; }
+.xp-plans .xp-header, .xp-plans .xp-zone, .xp-plans .xp-actions, .xp-plans .xp-meta {
+  display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+}
+.xp-plans .xp-header { justify-content: space-between; gap: 8px; }
+.xp-plans .xp-zone { color: var(--xx-muted); font-size: 12px; gap: 5px; min-width: 0; }
+.xp-plans .xp-new { color: var(--xx-blue); font-weight: 550; padding: 4px 9px; background: var(--xx-wash); }
+.xp-plans .xp-new:hover { background: color-mix(in srgb, var(--xx-blue) 11%, var(--xx-paper)); }
+.xp-plans .xp-empty { text-align: center; padding: 38px 12px 30px; }
+.xp-empty > svg { color: var(--xx-blue); display: block; margin: auto auto 14px; }
+.xp-plans .xp-empty h3 { font-size: 14px; }
+.xp-empty p { margin: 6px auto 0; max-width: 19em; color: var(--xx-muted); font-size: 12.5px; line-height: 1.65; text-wrap: balance; }
+.xp-plans .xp-editor {
+  border-radius: 13px; border: 1px solid var(--xx-edge); background: var(--xx-paper); padding: 13px;
+  display: grid; gap: 13px; grid-template-columns: minmax(0, 1fr);
+}
+.xp-editor label, .xp-editor .xp-field { display: grid; gap: 6px; min-width: 0; font-weight: 500; }
+.xp-editor input, .xp-editor textarea {
+  box-sizing: border-box; width: 100%; min-width: 0; max-width: 100%; padding: 7px;
+  color: var(--xx-ink); font: inherit; font-weight: 400;
+  border: 1px solid var(--dsw-alias-border-l2, var(--xx-line)); border-radius: 8px; background: var(--xx-paper);
+}
+.xp-editor input { font-size: 12px; min-height: 34px; padding: 5px 4px; }
+.xp-editor textarea { line-height: 1.55; resize: vertical; min-height: 64px; padding: 8px 10px; }
+.xp-editor textarea::placeholder { color: var(--xx-muted); opacity: .92; }
+.xp-editor .xp-datetime { display: grid; align-items: end; gap: 7px; grid-template-columns: minmax(0, 1.28fr) minmax(0, 1fr); }
+.xp-editor .xp-choices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3px; }
+.xp-choices button { padding: 4px 2px; line-height: 1.35; font-size: 12px; }
+.xp-shortcuts button { border: 1px solid var(--xx-line); }
+.xp-shortcuts button[aria-pressed=true] { background: var(--xx-wash); color: var(--xx-blue); border-color: color-mix(in srgb, var(--xx-blue) 40%, var(--xx-line)); }
+.xp-repeat { background: var(--xx-surface); padding: 3px; border-radius: 9px; }
+.xp-repeat button[aria-pressed=true] { background: var(--xx-paper); color: var(--xx-ink); box-shadow: 0 1px 3px var(--xx-line); }
+.xp-plans .xp-actions { justify-content: end; }
+.xp-plans .xp-actions button { min-height: 32px; padding-inline: 13px; }
+.xp-plans .xp-submit { color: white; background: var(--xx-blue); font-weight: 550; }
+.xp-plans .xp-submit:hover:not(:disabled) { filter: brightness(.96); }
+.xp-plans .xp-note { color: var(--xx-muted); font-size: 12px; }
+.xp-plans .xp-warning, .xp-plans .xp-delete:hover, .xp-plans .xp-confirm { color: var(--dsw-alias-state-error-primary); }
+.xp-plans .xp-warning { font-size: 12px; }
+.xp-plans .xp-group { margin-top: 20px; }
+.xp-plans .xp-group h3 { color: var(--xx-muted); font-size: 12px; font-weight: 500; }
+.xp-group ol { list-style: none; }
+.xp-group li { padding-block: 13px 10px; display: grid; grid-template-columns: 62px minmax(0, 1fr); gap: 12px; }
+.xp-group li + li { border-top: 1px solid var(--xx-line); }
+.xp-group time { display: flex; flex-direction: column; text-align: end; font-size: 11.5px; color: var(--xx-muted); }
+.xp-group time b { font-size: 15px; line-height: 20px; font-weight: 550; color: var(--xx-ink); }
+.xp-group[data-group=upcoming] time b { color: var(--xx-blue); }
+.xp-group .xp-task { padding-inline-start: 12px; border-inline-start: 2px solid var(--xx-line); }
+.xp-group[data-group=upcoming] .xp-task { border-color: color-mix(in srgb, var(--xx-blue) 33%, var(--xx-line)); }
+.xp-task p { white-space: pre-wrap; font-weight: 500; line-height: 1.58; }
+.xp-plans .xp-meta { margin-top: 3px; color: var(--xx-muted); font-size: 12px; gap: 2px; }
+.xp-meta > span { margin-inline-end: auto; display: inline-flex; align-items: center; gap: 4px; }
+.xp-meta .xp-delete { width: 28px; padding: 0; }
+.xp-task .xp-result { font-size: 12px; margin-top: 5px; color: var(--xx-muted); }
+@container xixi-plans (max-width: 279px) {
+  .xp-plans .xp-editor { padding: 10px; }
+  .xp-editor .xp-datetime { grid-template-columns: minmax(0, 1fr); }
+  .xp-editor input { padding-inline: 8px; }
+  .xp-choices button { font-size: 11.5px; }
+  .xp-group li { gap: 8px; }
+  .xp-group .xp-task { padding-inline-start: 9px; }
+}
+@container xixi-plans (max-width: 235px) {
+  .xp-group li { grid-template-columns: minmax(0, 1fr); }
+  .xp-group time { flex-direction: row; align-items: baseline; gap: 6px; }
+  .xp-shortcuts button { overflow-wrap: anywhere; }
+}
+`;
+
+function createPlans(React) {
+  const { createElement: h, useState } = React;
+
+  function icon(name, size = 15) {
+    const paths = {
+      zone: "M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM2 12h20M12 2a16 16 0 0 0 0 20 16 16 0 0 0 0-20Z",
+      add: "M12 4v16M4 12h16",
+      remove: "M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7M14 10v7",
+      repeat: "M3 11V9a3 3 0 0 1 3-3h14m-4-4 4 4-4 4M21 13v2a3 3 0 0 1-3 3H4m4-4-4 4 4 4",
+    };
+    return h("svg", { width: size, height: size, viewBox: "0 0 24 24", fill: "none", "aria-hidden": true },
+      h("path", { d: paths[name], stroke: "currentColor", strokeLinecap: "round", strokeLinejoin: "round", strokeWidth: 1.75 }));
+  }
+
+  function empty(t) {
+    return h("div", { className: "xp-empty" },
+      h("svg", { width: 86, height: 65, viewBox: "0 0 86 65", fill: "none", "aria-hidden": true },
+        h("path", { d: "M1 43Q14 36 35 44T85 43Q64 69 22 58Z", fill: "currentColor", opacity: .08 }),
+        h("rect", { x: 18, y: 9, width: 48, height: 42, rx: 8, fill: "var(--xx-paper)", stroke: "currentColor", strokeWidth: 1.8 }),
+        h("path", { d: "M18 21H66M30 5V13M54 5V13M28 30H34M40 30H46M28 39H34", stroke: "currentColor", strokeWidth: 2.1, strokeLinecap: "round" }),
+        h("circle", { cx: 61, cy: 44, r: 13, stroke: "currentColor", strokeWidth: 1.8, fill: "var(--xx-wash)" }),
+        h("path", { d: "M61 36V44L66 47", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round" })),
+      h("h3", null, t("schedule.empty")), h("p", null, t("schedule.hint")));
+  }
+
+  return function Plans({ t, state }) {
+    const { data, busy, request } = state;
+    const [draft, setDraft] = useState(null);
+    const [removing, setRemoving] = useState(null);
+    const { plans, zone = "UTC" } = data;
+    const clock = createClock(zone);
+    const now = Date.now();
+    const dates = clock.dates(now);
+    const full = plans.length >= 50;
+    const button = (key, onClick, className, props = {}, ...children) => h("button", {
+      type: "button", disabled: busy, className, onClick, ...props,
+    }, ...children, key && t(key));
+    const zoneLabel = h("span", { className: "xp-zone", title: t("schedule.zone") },
+      icon("zone", 14), draft && h("span", null, t("schedule.zone")), zone);
+    const edit = patch => setDraft({ ...draft, ...patch });
+
+    function editor() {
+      const { text, day, time, repeat } = draft;
+      const { due, error } = clock.at(day, time, now);
+      const problem = full ? "full" : error || (text && !text.trim() ? "required" : null);
+      async function submit(event) {
+        event.preventDefault();
+        if (busy || problem || !text.trim() || due <= Date.now()) return;
+        if (await request({ action: "create", text: text.trim(), at: new Date(due).toISOString(), repeat })) setDraft(null);
+      }
+      function shortcut(key) {
+        const changes = { day: dates[key] };
+        if (!time || (key === "today" && clock.at(dates.today, time, now).error)) {
+          changes.time = key !== "today" ? "09:00" : dates.startDay === dates.today ? dates.startTime : "23:59";
+        }
+        edit(changes);
+      }
+      return h("form", { className: "xp-editor", onSubmit: submit, noValidate: true,
+        onKeyDown: e => { if (e.key === "Escape" && !busy && !e.nativeEvent?.isComposing) { e.stopPropagation(); setDraft(null); } } },
+        h("div", { className: "xp-header" }, h("h3", null, t("schedule.create")), zoneLabel),
+        h("label", null, t("schedule.title"),
+          h("textarea", { value: text, rows: 2, disabled: busy, maxLength: 1000, autoFocus: true, required: true,
+            placeholder: t("schedule.example"), onChange: e => edit({ text: e.target.value }) })),
+        h("div", { className: "xp-field" },
+          t("plan.date"),
+          h("div", { className: "xp-choices xp-shortcuts", role: "group", "aria-label": t("schedule.day") },
+            ["today", "tomorrow", "week"].map(key => button("schedule." + key, () => shortcut(key), null, {
+              key, "aria-pressed": day === dates[key], disabled: busy || (key === "today" && clock.wall(now).slice(-5) === "23:59"),
+            }))),
+          h("div", { className: "xp-datetime" },
+            ["day", "time"].map(key => h("input", {
+              type: key === "day" ? "date" : "time", key, value: draft[key], "aria-label": t("schedule." + key),
+              disabled: busy, required: true, "aria-invalid": Boolean(error),
+              ...(key === "day" ? { min: dates.today, max: dates.max } : {}),
+              onChange: e => edit({ [key]: e.target.value }),
+            })))),
+        h("div", { className: "xp-field" }, t("plan.frequency"),
+          h("div", { className: "xp-choices xp-repeat", role: "group", "aria-label": t("plan.frequency") },
+            ["once", "daily", "weekly"].map(key => button("plan." + key, () => edit({ repeat: key }), null,
+              { key, "aria-pressed": key === repeat })))),
+        problem ? h("p", { role: "alert", className: "xp-warning" }, t("schedule." + problem)) :
+          h("p", { className: "xp-note" }, t("schedule.online")),
+        h("div", { className: "xp-actions" },
+          button("schedule.cancel", () => setDraft(null)),
+          button("schedule.save", undefined, "xp-submit", { type: "submit", disabled: busy || !!problem || !text.trim() })));
+    }
+
+    function row(plan, history) {
+      const { id, text, repeat, enabled, due, last, lastAt } = plan;
+      const stamp = clock.wall(history ? lastAt : due);
+      const [day, time] = stamp.split("T");
+      const date = day === dates.today ? t("schedule.today") : day === dates.tomorrow ? t("schedule.tomorrow")
+        : day.slice(0, 4) === dates.today.slice(0, 4) ? day.slice(5).replace("-", "/") : day;
+      const toggle = enabled ? "plan.pause" : last === "draft" ? "plan.enable" : "schedule.resume";
+      const result = last === "failed" || last === "unconfirmed" || last === "sent";
+      return h("li", { key: id },
+        h("time", { dateTime: new Date(history ? lastAt : due).toISOString(), title: stamp.replace("T", " ") + " " + zone },
+          h("b", null, time), date),
+        h("div", { className: "xp-task" },
+          h("p", null, text),
+          result && h("div", { className: last === "sent" ? "xp-result" : "xp-warning" },
+            !history && lastAt ? t("schedule.last") + " " + clock.wall(lastAt).replace("T", " ") + " " : null, t("plan." + last)),
+          !enabled && !history && due <= now && h("div", { className: "xp-note" }, t("schedule.overdue")),
+          removing === id
+            ? h("div", { className: "xp-meta" },
+              button("schedule.cancel", () => setRemoving(null)),
+              button("schedule.confirm", async () => {
+                if (await request({ action: "remove", id })) setRemoving(null);
+              }, "xp-confirm"))
+            : h("div", { className: "xp-meta" },
+              h("span", null, repeat !== "once" && icon("repeat", 13), t("plan." + repeat)),
+              !history && button(toggle, () => request({ action: "enable", id, value: !enabled })),
+              button(null, () => setRemoving(id), "xp-delete", {
+                "aria-label": t("schedule.remove"), title: t("schedule.remove"),
+              }, icon("remove")))));
+    }
+
+    const groups = { upcoming: [], draft: [], paused: [], history: [] };
+    for (const plan of plans) {
+      const key = plan.repeat === "once" && plan.lastAt ? "history" : plan.enabled ? "upcoming"
+        : plan.last === "draft" ? "draft" : "paused";
+      groups[key].push(plan);
+    }
+    return h("section", { className: "xp-plans", "aria-label": t("plan.list") },
+      h("style", null, style),
+      draft ? editor() : h("div", { className: "xp-header" }, zoneLabel,
+        button("schedule.create", () => {
+          setRemoving(null);
+          setDraft({ text: "", day: dates.startDay, time: dates.startTime, repeat: "once" });
+        }, "xp-new", { disabled: busy || full }, icon("add"))),
+      !draft && full && h("p", { className: "xp-note" }, t("schedule.full")),
+      !draft && !plans.length && empty(t),
+      Object.entries(groups).map(([key, items]) => {
+        if (!items.length) return null;
+        const history = key === "history";
+        items.sort((a, b) => history ? b.lastAt - a.lastAt : a.due - b.due);
+        return h("section", { key, className: "xp-group", "data-group": key },
+          h("h3", null, t((key === "draft" || key === "paused" ? "plan." : "schedule.") + key)),
+          h("ol", null, items.map(plan => row(plan, history))));
+      }));
+  };
+}
+
+module.exports = { createClock, createPlans };
+    };
+    __modules["./plans-locales.cjs"] = function (module, exports, require) {
+"use strict";
+
+const zh = {
+  "schedule.create": "新建计划",
+  "schedule.save": "创建计划",
+  "schedule.cancel": "取消",
+  "schedule.title": "让汐汐做什么？",
+  "schedule.example": "例如，整理本周的待办事项",
+  "schedule.zone": "运行时区",
+  "schedule.today": "今天",
+  "schedule.tomorrow": "明天",
+  "schedule.week": "下周同日",
+  "schedule.day": "日期",
+  "schedule.time": "时间",
+  "schedule.invalid": "请选择有效的日期和时间。",
+  "schedule.dst": "此时段遇到夏令时切换，请换个时间。",
+  "schedule.future": "请选择晚于现在的时间。",
+  "schedule.limit": "首次执行时间须在未来一年内。",
+  "schedule.required": "请填写要跟进的事项。",
+  "schedule.full": "已达 50 项上限。删除旧计划后可继续添加。",
+  "schedule.empty": "还没有计划",
+  "schedule.hint": "在这里新建，也可以在对话里告诉汐汐何时跟进。",
+  "schedule.upcoming": "即将执行",
+  "schedule.history": "执行记录",
+  "schedule.resume": "恢复",
+  "schedule.remove": "删除计划",
+  "schedule.confirm": "确认删除",
+  "schedule.overdue": "启用后将立即执行",
+  "schedule.last": "上次",
+  "schedule.online": "执行时需保持 DSH 在线。",
+};
+
+const en = {
+  "schedule.create": "New plan",
+  "schedule.save": "Create plan",
+  "schedule.cancel": "Cancel",
+  "schedule.title": "What should Xixi do?",
+  "schedule.example": "Summarize this week’s open tasks",
+  "schedule.zone": "Run time zone",
+  "schedule.today": "Today",
+  "schedule.tomorrow": "Tomorrow",
+  "schedule.week": "In 7 days",
+  "schedule.day": "Date",
+  "schedule.time": "Time",
+  "schedule.invalid": "Enter a valid date and time.",
+  "schedule.dst": "Clocks change at this time. Choose another time.",
+  "schedule.future": "Choose a time later than now.",
+  "schedule.limit": "Schedule the first run within a year.",
+  "schedule.required": "Enter a task for Xixi.",
+  "schedule.full": "50 plans saved. Delete an old plan to make room.",
+  "schedule.empty": "No plans yet",
+  "schedule.hint": "Create a plan here or tell Xixi when to follow up in chat.",
+  "schedule.upcoming": "Upcoming",
+  "schedule.history": "History",
+  "schedule.resume": "Resume",
+  "schedule.remove": "Delete plan",
+  "schedule.confirm": "Confirm delete",
+  "schedule.overdue": "Will run as soon as you enable it",
+  "schedule.last": "Last run",
+  "schedule.online": "Keep DSH running at the scheduled time.",
+};
+
+module.exports = { zh, en };
+    };
     __modules["./personal.cjs"] = function (module, exports, require) {
 "use strict";
 
@@ -2199,6 +2557,8 @@ function confirmationFields(item) {
 
 function createPersonalControls(React) {
   const { createElement: h, useState, useEffect, useRef } = React;
+
+  const Plans = require("./plans.cjs").createPlans(React);
 
   function usePersonal(enabled) {
     const [data, setData] = useState(null);
@@ -2257,11 +2617,6 @@ function createPersonalControls(React) {
   function Controls({ t, state, page }) {
     const { data, busy, error, request } = state;
     const [draft, setDraft] = useState(null);
-    const [text, setText] = useState("");
-    const [time, setTime] = useState("");
-    const [repeat, setRepeat] = useState("once");
-    const [removing, setRemoving] = useState(null);
-    const [badTime, setBadTime] = useState(false);
     const [saved, setSaved] = useState(false);
     const action = (key, run, primary = false) => h("button", {
       type: "button", className: primary ? "dpb-personal__primary" : "dpb-char__row-button",
@@ -2292,47 +2647,7 @@ function createPersonalControls(React) {
           }, true)) : null,
       ));
     }
-    if (page === "plans") {
-      const add = async () => {
-        const date = new Date(time);
-        if (!text.trim() || !(date.getTime() > Date.now()) || date.getTime() > Date.now() + 366 * 86400000) {
-          setBadTime(true);
-          return;
-        }
-        setBadTime(false);
-        if (await request({ action: "create", text, at: date.toISOString(), repeat })) {
-          setText(""); setTime(""); setRepeat("once");
-        }
-      };
-      return h(React.Fragment, null, alert, section(
-        heading("new"),
-        h("textarea", { rows: 3, maxLength: 1000, value: text, "aria-label": t("plan.new"),
-          placeholder: t("plan.placeholder"), onChange: e => setText(e.target.value) }),
-        h("input", { type: "datetime-local", value: time, "aria-label": t("plan.date"), onChange: e => setTime(e.target.value) }),
-        h("div", { className: "dpb-char__section-head" },
-          h("select", { value: repeat, "aria-label": t("plan.frequency"), onChange: e => setRepeat(e.target.value) },
-            ["once", "daily", "weekly"].map(key => h("option", { key, value: key }, t("plan." + key)))),
-          action("add", add, true)),
-        badTime ? h("p", { role: "alert" }, t("plan.invalid")) : null,
-        note(t("plan.local").replace("{zone}", data.zone)),
-      ), section(heading("list"),
-        data.plans.length === 0 ? note(t("plan.empty")) : null,
-        data.plans.slice().sort((a, b) => Number(b.enabled) - Number(a.enabled) || a.due - b.due).map(plan => h("div", { key: plan.id, className: "dpb-personal__item" },
-          h("strong", null, plan.text),
-          !plan.enabled && plan.last !== "draft" && !(plan.lastAt && plan.repeat === "once") ? note(t("plan.paused")) : null,
-          note(new Date(plan.due).toLocaleString() + " · " + t("plan." + plan.repeat)),
-          plan.last === "waiting" ? null : note(t("plan." + plan.last) + (plan.lastAt ? " · " + new Date(plan.lastAt).toLocaleString() : "")),
-          h("div", { className: "dpb-char__section-head" },
-            plan.lastAt && plan.repeat === "once" ? null :
-              action(plan.enabled ? "pause" : "enable", () => request({ action: "enable", id: plan.id, value: !plan.enabled })),
-            action(removing === plan.id ? "confirmRemove" : "remove", () => {
-              if (removing !== plan.id) return setRemoving(plan.id);
-              setRemoving(null);
-              return request({ action: "remove", id: plan.id });
-            })),
-        )),
-      ));
-    }
+    if (page === "plans") return h(React.Fragment, null, alert, h(Plans, { t, state }));
     // A mounted desktop tool alone does not mean Xixi is using it.
     const events = data.desktop?.timeline || [];
     const latest = events.slice().reverse().find(row => row.kind === "observe");
@@ -2726,8 +3041,91 @@ module.exports = {
   },
 };
     };
+    __modules["./cloud-input.cjs"] = function (module, exports, require) {
+"use strict";
+
+// Only events from the focused remote input are translated. Plain text and
+// composed characters go through the browser's input event, never key codes.
+const names = {
+  Enter: "Return", Escape: "Escape", Backspace: "BackSpace", Delete: "Delete", Tab: "Tab",
+  ArrowUp: "Up", ArrowDown: "Down", ArrowLeft: "Left", ArrowRight: "Right",
+  Home: "Home", End: "End", PageUp: "Prior", PageDown: "Next",
+};
+function shortcut(event) {
+  if (event.isComposing || event.nativeEvent?.isComposing || event.keyCode === 229) return;
+  const key = event.key;
+  if (!key || event.getModifierState?.("AltGraph")) return;
+  const ctrl = event.ctrlKey || event.metaKey;
+  if (ctrl && key.toLowerCase() === "v") return; // explicit local paste
+  const name = names[key] || ((ctrl || event.altKey) && /^[a-z0-9]$/i.test(key) && key.toLowerCase());
+  if (!name) return;
+  return [ctrl && "ctrl", event.altKey && "alt", event.shiftKey && "shift", name].filter(Boolean).join("+");
+}
+
+function pointer(event, rect) {
+  if (!rect.width || !rect.height) return;
+  const scale = (offset, extent, pixels) => Math.max(0, Math.min(pixels - 1, Math.floor(offset * pixels / extent)));
+  return { type: "click", x: scale(event.clientX - rect.left, rect.width, 1280), y: scale(event.clientY - rect.top, rect.height, 800) };
+}
+
+// One owner request at a time. Text can follow a click while the SSH round
+// trip is still pending. A refusal or uncertain result discards the tail.
+function inputQueue({ claim, dispatch, frame, busy, fail }) {
+  let current, timer;
+  const queue = [];
+  function clear() {
+    clearTimeout(timer);
+    queue.length = 0;
+    current?.abort();
+    current = null;
+  }
+  async function drain(controller, acquire) {
+    const { signal } = controller;
+    try {
+      if (acquire && !await claim()) throw new Error("TAKEOVER");
+      while (!signal.aborted && queue.length) {
+        const input = queue.shift();
+        if (input.type === "focus") continue;
+        const result = await dispatch(input, signal);
+        if (!signal.aborted && result.image) frame(result);
+      }
+    } catch (err) {
+      if (!signal.aborted) { queue.length = 0; fail(err); }
+    } finally {
+      if (current === controller) { current = null; busy(false); }
+    }
+  }
+  function push(input, hasControl) {
+    if (!input || (!hasControl && !current && !["click", "launch", "focus"].includes(input.type))) return false;
+    const tail = queue.at(-1);
+    if (input.type === "type" && tail?.type === "type" && tail.text.length + input.text.length <= 2000) {
+      tail.text += input.text;
+    } else if (input.type === "scroll" && tail?.type === "scroll") {
+      tail.delta = Math.max(-10, Math.min(10, tail.delta + input.delta));
+      if (!tail.delta) queue.pop();
+    } else {
+      if (queue.length >= 64 || (input.type === "type" && input.text.length > 2000)) {
+        clear(); busy(false); fail(new Error("LIMIT")); return false;
+      }
+      queue.push({ ...input });
+    }
+    if (!current) {
+      const controller = current = new AbortController();
+      busy(true);
+      if (input.type === "type") timer = setTimeout(() => drain(controller, false), 45);
+      else void drain(controller, !hasControl);
+    }
+    return true;
+  }
+  return { push, clear, active: () => Boolean(current) };
+}
+
+module.exports = { inputQueue, shortcut, pointer };
+    };
     __modules["./cloud.cjs"] = function (module, exports, require) {
 "use strict";
+
+const { shortcut, pointer, inputQueue } = require("./cloud-input.cjs");
 
 async function request(input, signal) {
   const response = await window.fetch("/api/personal-bot/cloud", {
@@ -2750,9 +3148,7 @@ function createCloud(React) {
     h("path", { d: "M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Zm7 14v3m-4 0h8M7 9l2 2-2 2m5 0h4" }));
 
   function Viewer({ t, state, close, approvals }) {
-    const lock = useRef(false);
     const viewing = useRef(null);
-    const controller = useRef(null);
     const [frame, setFrame] = useState(null);
     const [error, setError] = useState("");
     const [text, setText] = useState("");
@@ -2777,92 +3173,167 @@ function createCloud(React) {
         h("svg", { width: 17, height: 17, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.7,
           strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true }, h("path", { d: controls[name] })), label ? h("span", null, title) : null);
     }
+    const current = useRef(state);
+    current.current = state;
+    const [focused, setFocused] = useState(false);
+    const sink = useRef(null);
+    const canvas = useRef(null);
+    const composing = useRef(false);
+    const writes = useRef(null);
+    const display = image => { setFrame(image); setError(""); };
     const failure = e => {
-      setError(["AUTH", "DESKTOP", "HOST_KEY", "TAKEOVER", "INVALID"].includes(e.message) ? e.message : "OFFLINE");
+      setError(["AUTH", "DESKTOP", "HOST_KEY", "TAKEOVER", "INVALID", "LIMIT"].includes(e.message) ? e.message : "OFFLINE");
+      sink.current?.blur();
       setLive(false);
     };
-    async function send(input) {
-      if (lock.current) return;
-      if (input.type === "observe") {
-        if (viewing.current) return;
-        const read = new AbortController();
-        viewing.current = read;
-        try {
-          const image = await request(input, read.signal);
-          if (!read.signal.aborted) { setFrame(image); setError(""); }
-        } catch (e) {
-          if (!read.signal.aborted) failure(e);
-        } finally { viewing.current = null; }
-        return;
-      }
-      viewing.current?.abort();
-      lock.current = true;
-      setBusy(true);
-      const abort = new AbortController();
-      controller.current = abort;
+    if (!writes.current) writes.current = inputQueue({
+      claim: () => current.current.request({ action: "takeover", value: true }),
+      dispatch: async (input, signal) => {
+        const result = await request(input, signal);
+        if (result.dispatched === false) throw new Error("DESKTOP");
+        // Older hosts acknowledge input without returning a screenshot.
+        return result.image ? result : request({ type: "observe" }, signal);
+      },
+      frame: display, busy: setBusy, fail: failure,
+    });
+    async function read(type = "observe") {
+      if (viewing.current || writes.current.active()) return;
+      const controller = new AbortController();
+      viewing.current = controller;
       try {
-        const result = await request(input, abort.signal);
-        if (input.type === "type") setText("");
-        const image = result.image ? result : await request({ type: "observe" }, abort.signal);
-        if (!abort.signal.aborted) { setFrame(image); setError(""); }
+        const image = await request({ type }, controller.signal);
+        if (!controller.signal.aborted) display(image);
       } catch (e) {
-        if (!abort.signal.aborted) failure(e);
-      } finally {
-        if (controller.current === abort) { setBusy(false); lock.current = false; }
-      }
+        if (!controller.signal.aborted) failure(e);
+      } finally { if (viewing.current === controller) viewing.current = null; }
     }
     useEffect(() => {
-      void send({ type: "start" });
-      return () => { controller.current?.abort(); viewing.current?.abort(); lock.current = false; };
+      void read("start");
+      return () => {
+        writes.current.clear();
+        viewing.current?.abort();
+        viewing.current = null;
+      };
     }, []);
     useEffect(() => {
       if (!live || error || !frame) return;
       const timer = setInterval(() => {
-        if (!document.hidden) void send({ type: "observe" });
-      }, takeover ? 950 : 1900);
+        if (!document.hidden) void read();
+      }, takeover ? 850 : 1900);
       return () => clearInterval(timer);
     }, [live, error, Boolean(frame), takeover]);
-    const blocked = busy || !takeover || !frame || Boolean(error);
+    const blocked = !frame || Boolean(error);
     const active = /Chrome|Chromium/i.test(frame?.window) ? "browser" : /@.*:|XTerm/i.test(frame?.window) ? "terminal" : null;
-    const control = () => state.request({ action: "takeover", value: !takeover });
-    async function launch(app) {
-      if (!takeover && !await control()) return;
-      await send({ type: "launch", app });
+    function send(input) {
+      if (blocked || !input) return false;
+      viewing.current?.abort();
+      return writes.current.push(input, Boolean(current.current.data?.takeover));
+    }
+    function resetInput() {
+      writes.current.clear();
+      setBusy(false); setKeyboard(false); setText("");
+      sink.current?.blur();
+      composing.current = false;
+      if (sink.current) sink.current.value = "";
+    }
+    useEffect(() => { if (!takeover) resetInput(); }, [takeover]);
+    useEffect(() => {
+      const target = canvas.current;
+      if (!target || blocked || !takeover) return;
+      const wheel = event => {
+        if (!event.deltaY || event.ctrlKey) return;
+        event.preventDefault();
+        send({ type: "scroll", delta: event.deltaY > 0 ? 3 : -3 });
+      };
+      target.addEventListener("wheel", wheel, { passive: false });
+      return () => target.removeEventListener("wheel", wheel);
+    }, [takeover, blocked]);
+    function control() {
+      if (takeover) {
+        resetInput();
+        void state.request({ action: "takeover", value: false });
+      } else if (frame) {
+        sink.current?.focus({ preventScroll: true });
+        send({ type: "focus" });
+      }
     }
     function click(e) {
-      if (!e.detail || blocked) return;
-      const r = e.currentTarget.getBoundingClientRect();
-      void send({ type: "click", x: Math.floor((e.clientX - r.left) * 1280 / r.width), y: Math.floor((e.clientY - r.top) * 800 / r.height) });
+      if (blocked) return;
+      const action = e.detail ? pointer(e, e.currentTarget.getBoundingClientRect()) : { type: "focus" };
+      // Focus synchronously while the click is still a user gesture, so
+      // IME input can follow immediately, even on a high-latency SSH link.
+      sink.current?.focus({ preventScroll: true });
+      send(action);
     }
-    const submit = () => { if (text && !blocked) void send({ type: "type", text }); };
+    function commitText(value) {
+      if (value) send({ type: "type", text: value });
+    }
+    function handleKey(e) {
+      e.stopPropagation();
+      if (e.key === "Tab" && e.shiftKey && !e.ctrlKey) return; // leave the remote surface
+      const key = shortcut(e);
+      if (!key) return;
+      e.preventDefault();
+      send({ type: "key", key });
+    }
+    const submit = () => { if (text && send({ type: "type", text })) setText(""); };
     return h("aside", { className: "xx-screen dpb-personal" + (wide ? " xx-wide" : ""), "aria-label": t("cloud.title"),
       onKeyDown: e => { if (wide && e.key === "Escape") setWide(false); } },
       h("div", { className: "xx-bar" }, icon(), h("strong", null, t("cloud.title")),
         h("span", { className: "xx-window" }, frame?.window),
-        action("refresh", () => send({ type: frame ? "observe" : "start" }), busy),
+        action("refresh", () => read(frame ? "observe" : "start"), busy),
         action(wide ? "narrow" : "wide", () => setWide(!wide)), action("close", close)),
       h("div", { className: "xx-stage" },
         error ? h("p", { role: "alert" }, t("cloud." + error)) : null,
-        frame ? h("div", { className: "xx-monitor" },
-          h("button", { type: "button", className: "xx-canvas", disabled: blocked, onClick: click,
-            onWheel: e => { if (!blocked && e.deltaY) void send({ type: "scroll", delta: e.deltaY > 0 ? 3 : -3 }); } },
+        frame ? h("div", { className: "xx-monitor", "data-focused": focused && takeover },
+          h("button", { type: "button", className: "xx-canvas", ref: canvas, disabled: blocked, onClick: click,
+            "aria-label": t(takeover ? "cloud.interact" : "cloud.switch") },
             h("img", { src: "data:image/jpeg;base64," + frame.image, alt: t("cloud.title"), draggable: false })),
+          h("textarea", { ref: sink, className: "xx-remote-input", tabIndex: -1, "aria-label": t("cloud.type"),
+            autoComplete: "off", spellCheck: false, autoCorrect: "off", autoCapitalize: "off",
+            onFocus: () => setFocused(true), onBlur: e => {
+              composing.current = false; e.currentTarget.value = ""; setFocused(false);
+            },
+            onKeyDown: handleKey,
+            onPaste: e => {
+              e.stopPropagation(); e.preventDefault(); commitText(e.clipboardData.getData("text/plain"));
+            },
+            onCompositionStart: () => { composing.current = true; },
+            onCompositionEnd: e => {
+              composing.current = false;
+              const field = e.currentTarget;
+              // Some browsers deliver one last input event after compositionend.
+              // Let that event consume the field first, otherwise flush it here.
+              queueMicrotask(() => {
+                if (field === sink.current && !composing.current && field.value) {
+                  commitText(field.value); field.value = "";
+                }
+              });
+            },
+            onInput: e => {
+              if (composing.current || e.nativeEvent?.isComposing) return;
+              commitText(e.currentTarget.value);
+              e.currentTarget.value = "";
+            } }),
           h("nav", { className: "xx-dock", "aria-label": t("cloud.device") },
-            ...["browser", "files", "terminal"].map(app => action(app, () => launch(app), busy || state.busy, app === active, true)),
-            action("keyboard", () => setKeyboard(!keyboard), !takeover, keyboard && takeover))) :
+            ...["browser", "files", "terminal"].map(app => action(app, () => send({ type: "launch", app }), blocked || busy || state.busy, app === active, true)),
+            action("keyboard", () => {
+              if (!takeover) send({ type: "focus" });
+              setKeyboard(!keyboard);
+            }, blocked || state.busy, keyboard))) :
           !error ? h("p", { role: "status" }, t("cloud.wait")) : null,
         takeover && keyboard ? h("div", { className: "xx-keys" },
           h("input", { value: text, placeholder: t("cloud.type"), "aria-label": t("cloud.type"), maxLength: 2000,
-            disabled: !frame || busy, onChange: e => setText(e.target.value),
+            autoFocus: true, disabled: blocked, onChange: e => setText(e.target.value),
             onKeyDown: e => { if (e.key === "Enter" && !e.nativeEvent?.isComposing) submit(); } }),
           button(t("cloud.send"), submit, blocked || !text),
           ...["ctrl+l", "Return", "Tab", "Escape", "BackSpace"].map(key => button(key, () => send({ type: "key", key }), blocked))) : null,
         h("div", { className: "xx-control" },
           h("span", { className: "xx-indicator", "data-live": Boolean(frame && !error && live) }),
           h("span", null, t(takeover ? "cloud.owner" : "cloud.watching")),
-          button(t(takeover ? "plan.release" : "plan.take"), control, state.busy || busy, true)),
+          button(t(takeover ? "plan.release" : "plan.take"), control, state.busy || (!takeover && (busy || blocked)), true)),
         h("div", { className: "xx-foot" },
-          h("span", null, t(takeover ? "cloud.interact" : "cloud.switch")),
+          h("span", null, t(takeover ? focused ? "cloud.focus" : "cloud.interact" : "cloud.switch")),
           button(t(live ? "cloud.pause" : "cloud.live"), () => setLive(!live), Boolean(error)))),
       state.data.requests?.length ? h("button", { type: "button", className: "dpb-personal__primary", onClick: approvals }, t("plan.confirm")) : null);
   }
@@ -2875,6 +3346,7 @@ function createCloud(React) {
     const [error, setError] = useState("");
     const [info, setInfo] = useState("");
     const [remove, setRemove] = useState(false);
+    const [manage, setManage] = useState(false);
     const password = useRef(null);
     const [filled, setFilled] = useState(false);
     const { draft, job } = state.data?.cloudSetup || {};
@@ -2883,6 +3355,7 @@ function createCloud(React) {
     const secure = typeof window !== "undefined" && window.isSecureContext;
     const blank = (host, user, key) => ({ host, user, key: key || "dsh-xixi-bot_ed25519" });
     const edit = (source) => {
+      setManage(false);
       setAuto(!source && !!state.data.cloudSetup);
       setForm(blank(source ? source.host + ":" + source.port : "", source?.user || "", source?.key));
       setError(""); setInfo(""); setFilled(false); setRemove(false);
@@ -2941,7 +3414,8 @@ function createCloud(React) {
     return h("section", { className: "xx-cloud dpb-personal", "data-cloud-computer": "" },
       h("div", { className: "wl-head" }, icon(),
         h("strong", null, t("cloud.title")),
-        !form && editable ? button(t(target ? "cloud.edit" : "cloud.add"), () => edit(target), busy) : null),
+        !form && editable && !target ? button(t("cloud.add"), () => edit(null), busy) : null,
+        target && !form && (!active || compact) ? button(t("cloud.open"), state.openCloud, busy) : null),
       active && !compact ? h("div", { className: "xx-form" },
         h("span", { dir: "ltr" }, job.user + "@" + job.address),
         h("p", { role: "status" }, t("setup." + job.stage)),
@@ -2968,11 +3442,14 @@ function createCloud(React) {
             busy || !form.host.trim() || !form.user.trim() || (auto ? !filled || !secure : !form.key), true))) :
         target ? h(React.Fragment, null,
           h("div", { className: "wl-head xx-host" }, h("span", null, target.user + "@" + target.host + ":" + target.port),
-            button(t("cloud.open"), state.openCloud, busy)),
-          !compact ? h("div", { className: "wl-head" }, button(t("cloud.test"), probe, busy),
+            !compact ? h("button", { className: "wl-link xx-more", type: "button", "aria-expanded": manage,
+              title: t("cloud.manage"), "aria-label": t("cloud.manage"), disabled: busy,
+              onClick: () => { setManage(!manage); setRemove(false); } }, "•••") : null),
+          manage && !compact ? h("div", { className: "xx-manage" },
+            button(t("cloud.test"), probe, busy), button(t("cloud.edit"), () => edit(target), busy),
             button(t(remove ? "plan.confirmRemove" : "plan.remove"), async () => {
               if (!remove) return setRemove(true);
-              await state.request({ action: "cloud", target: null }); setRemove(false); setInfo(""); setError("");
+              await state.request({ action: "cloud", target: null }); setManage(false); setRemove(false); setInfo(""); setError("");
             }, busy)) : null,
           metrics?.latencyMs?.samples ? h("p", null, "P50 " + metrics.latencyMs.p50 + " ms · P95 " + metrics.latencyMs.p95 + " ms") : null,
           metrics?.counts.observed > 0 && metrics.timeline.length ? h("details", { className: "xx-log" },
@@ -3100,11 +3577,88 @@ module.exports = `
 .dpb-char__page .dpb-char__action:hover, .dpb-char__page .dpb-char__action:hover svg { color: var(--xx-blue); }
 .dpb-personal textarea, .dpb-personal input, .dpb-personal select { background: var(--xx-paper); border-color: var(--dsw-alias-border-l2); color: var(--xx-ink); }
 .dpb-personal textarea:focus, .dpb-personal input:focus, .dpb-personal select:focus { outline: 2px solid var(--xx-edge); border-color: var(--xx-blue); }
+/* Connectors share one vertical rhythm. The account, status and trigger
+   stay in their own columns, including in a 260px-wide workbench. */
+[data-personal-bot-connectors-section] { gap: 6px; }
+[data-personal-bot-connectors="list"] { gap: 0; }
+.xx-connector {
+  --xx-flame: rgb(250, 168, 51);
+  --xx-aqua: rgb(32, 192, 181);
+  position: relative;
+}
+.xx-connector + .xx-connector::before {
+  content: ""; position: absolute; inset: 0 3px auto 42px; height: 1px; background: var(--xx-line);
+}
+.xx-connector > .dpb-char__row {
+  display: grid; grid-template-columns: 30px minmax(0, 1fr) 32px;
+  align-items: center; padding: 9px 0 9px 2px; gap: 10px; min-height: 56px;
+  background: transparent; border-radius: 0; position: relative;
+}
+.xx-connector-mark { display: grid; place-items: center; color: var(--xx-ink); }
+.xx-connector-mark [data-connector-mark="gitlab"] { color: rgb(235, 85, 38); }
+.xx-connector-mark [data-connector-mark="feishu"] { color: rgb(43, 111, 245); }
+.xx-connector-mark [data-connector-mark="wecom"] { color: rgb(30, 137, 239); }
+.xx-connector-mark [data-connector-mark="email"] { color: rgb(104, 111, 196); }
+.dpb-char__page .xx-connector .dpb-char__row-text { min-width: 0; gap: 2px; }
+.xx-connector-name { display: flex; align-items: center; gap: 6px; }
+.xx-connector .dpb-char__row-title { font-size: 13.5px; font-weight: 550; }
+.xx-connector-status { display: inline-flex; flex-shrink: 0; }
+.xx-connector-status svg { width: 13px; height: 13px; }
+.xx-connector-status[data-tone="on"] { color: var(--dsw-alias-state-success-primary); }
+.xx-connector-status[data-tone="warn"] { color: var(--dsw-alias-state-warn-primary); }
+.xx-connector-status[data-tone="error"] { color: var(--dsw-alias-state-error-primary); }
+.xx-connector-trigger, .xx-connector-menu button {
+  display: flex; align-items: center; border: 0; border-radius: 8px;
+  appearance: none; background: transparent; color: var(--xx-muted); font: inherit; cursor: pointer;
+}
+.xx-connector-trigger { justify-content: center; width: 32px; height: 32px; padding: 0; }
+.xx-connector-trigger svg { width: 18px; height: 18px; }
+.xx-connector-trigger:not(:disabled):hover, .xx-connector-trigger[aria-expanded=true] {
+  background: var(--xx-wash); color: var(--xx-blue);
+}
+.xx-connector-trigger:disabled { cursor: default; opacity: .65; }
+.xx-connector-menu {
+  position: absolute; z-index: 3; inset-inline-end: 0; top: calc(100% - 9px);
+  min-width: min(146px, 100%); max-width: 100%; padding: 5px;
+  background: var(--xx-paper); border: 1px solid var(--xx-line); border-radius: 12px;
+  box-shadow: 0 5px 22px color-mix(in srgb, var(--xx-ink) 12%, transparent);
+}
+.xx-connector-menu[data-above=true] { top: auto; bottom: calc(100% - 9px); }
+.xx-connector-menu button { padding: 7px 9px; gap: 10px; width: 100%; color: var(--xx-ink); font-size: 13px; }
+.xx-connector-menu button:hover, .xx-connector-menu button:focus-visible { background: var(--xx-surface); }
+.xx-connector button[data-personal-bot-connector-remove] { color: var(--dsw-alias-state-error-primary); }
+.xx-connector-confirm, .xx-connector .dpb-char__form {
+  background: var(--xx-surface); margin-bottom: 10px; padding: 12px; border-radius: 11px; border: 0;
+}
+.xx-connector-confirm { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px 14px; }
+.xx-connector-confirm p { flex-basis: 100%; margin: 0; font-size: 13px; }
+.xx-connector .dpb-char__form { gap: 11px; }
+.xx-connector .dpb-char__input { min-width: 0; width: 100%; background: var(--xx-paper); border-radius: 8px; }
+.xx-connector .dpb-char__form-actions { flex-wrap: wrap; }
+.xx-connector .dpb-char__form-actions button:first-child, .xx-connector-confirm button:first-of-type { color: var(--xx-muted); }
+.xx-connector button[data-personal-bot-form-save] {
+  padding: 6px 12px; color: var(--dsw-alias-button-primary-text, white);
+  background: var(--xx-blue); border-radius: 8px;
+}
+[data-personal-bot-connectors-section] > .dpb-char__switch-row {
+  border-top: 1px solid var(--xx-line); padding: 12px 0 0 2px; min-height: 36px;
+}
+[data-personal-bot-connectors-section] .dpb-char__switch-title { font-size: 13px; font-weight: 450; }
+@media (pointer: coarse) {
+  .xx-connector > .dpb-char__row { grid-template-columns: 30px minmax(0, 1fr) 40px; }
+  .xx-connector-trigger { height: 40px; width: 40px; }
+  .xx-connector-menu button { min-height: 40px; }
+}
 .xx-cloud { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--xx-line); border-radius: 13px; }
 .xx-cloud .wl-head > svg { color: var(--xx-blue); }
 .xx-cloud .wl-head > strong { flex: 1; font-weight: 600; }
 .xx-cloud .wl-link { padding: 0; background: none; border: 0; cursor: pointer; font: inherit; font-size: 12px; color: var(--xx-blue); }
 .xx-cloud .wl-link:hover { text-decoration: underline; }
+.xx-cloud .wl-link.xx-more { font-size: 10px; min-width: 26px; height: 24px; color: var(--xx-muted); letter-spacing: 1px; border-radius: 6px; }
+.xx-cloud .wl-link.xx-more:hover, .xx-cloud .wl-link.xx-more[aria-expanded=true] { text-decoration: none; background: var(--xx-surface); }
+.xx-cloud .xx-manage { border-top: 1px solid var(--xx-line); padding-top: 8px; display:flex; gap: 14px; flex-wrap: wrap; }
+.xx-cloud .xx-manage button { color: var(--xx-muted); }
+.xx-cloud .xx-manage button:last-child { margin-inline-start: auto; }
 .xx-cloud p { color: var(--xx-muted); margin: 0; line-height: 1.65; font-size: 12px; }
 .xx-cloud p[role=alert] { color: var(--dsw-alias-state-error-primary); }
 .xx-host { justify-content: space-between; font-size: 12px; }
@@ -3148,10 +3702,13 @@ module.exports = `
 .xx-keys { width:min(100%,820px); }
 .xx-keys input { flex: 1 1 130px; }
 .xx-screen .wl-link { background:none; border:0; color:var(--xx-blue); padding:0; cursor:pointer; font:inherit; }
-.xx-canvas { display:block; background:transparent; border:0; padding:0; width:100%; }
+.xx-monitor { position: relative; }
+.xx-monitor[data-focused=true] { outline: 2px solid var(--xx-edge); }
+.xx-screen textarea.xx-remote-input { position: absolute; width: 1px; height: 1px; min-height: 0; min-width: 0; margin:0; padding:0; opacity:0; pointer-events:none; border:0; left: 50%; top: 52%; resize:none; }
+.xx-canvas { touch-action: manipulation; display:block; background:transparent; border:0; padding:0; width:100%; }
 .xx-canvas img { display:block; width:100%; height:auto; }
 .xx-screen button.xx-canvas:disabled { opacity:1; cursor:default; }
-.xx-screen button.xx-canvas:enabled { cursor:crosshair; }
+.xx-screen button.xx-canvas:enabled { cursor:pointer; }
 .xx-screen [role=alert] { color:var(--dsw-alias-state-error-primary); }
 .dpb-chat { container-type:inline-size; }
 @container (max-width: 880px) {
@@ -3160,7 +3717,7 @@ module.exports = `
 @container (max-width: 450px) {
   .xx-dock { gap: 0; }
   .xx-dock .xx-tool { padding: 7px 6px; }
-  .xx-foot span { display:none; }
+  .xx-foot span { text-align:center; }
   .xx-bar { gap:3px; }
 }
 @media (max-width: 520px) {
@@ -3575,14 +4132,6 @@ const PANEL_CSS = `
 .dpb-char__page .dpb-char__result-text { line-height: 1.6; }
 .dpb-char__page .dpb-char__row { flex-wrap: wrap; }
 .dpb-char__page .dpb-char__row-text { flex: 1 1 80px; min-width: 70px; }
-[data-personal-bot-connectors] .dpb-char__row {
-  display: grid; grid-template-columns: 16px minmax(0, 1fr) auto auto;
-  gap: 6px 9px; padding: 8px 3px;
-}
-[data-personal-bot-connectors] .dpb-char__row-text { min-width: 0; }
-[data-personal-bot-connectors] .dpb-char__tag { padding: 0; }
-.wl-connector-actions { display: flex; gap: 12px; justify-content: end; flex-wrap: wrap; }
-.wl-connector-actions:has(button + button) { grid-column: 2 / -1; }
 .dpb-char__page .dpb-char__section-head { flex-wrap: wrap; }
 .dpb-personal { font-size: 13px; overflow-wrap: anywhere; line-height: 1.5; }
 .dpb-personal textarea, .dpb-personal input, .dpb-personal select {
@@ -4786,8 +5335,6 @@ function BotResultCard(props) {
   );
 }
 
-const CONNECTOR_ICONS = Object.freeze({ github: "code", gitlab: "code", feishu: "sessions", wecom: "users", email: "mail" });
-
 const PANE_WIDTH_KEY = "dsh-xixi-bot:pane-width:v1";
 const PANE_WIDTH_DEFAULT = 320;
 const PANE_WIDTH_MIN = 260;
@@ -4807,29 +5354,71 @@ function storedPaneWidth() {
   }
 }
 
-function connectorTag(t, connector) {
+function connectorTag(connector) {
   if (!connector.configured) return ["connectors.tag.missing", "off"];
   if (connector.status === "ok") return ["connectors.tag.connected", "on"];
   if (connector.status === "error") return ["connectors.tag.failed", "error"];
   return ["connectors.tag.untested", "warn"];
 }
 
-/** One connector, as a flat row with its actions. */
-function connectorRow(props, children) {
-  const { key, icon, title, meta, tag, tone } = props;
-  return h(
-    "li",
-    { key, className: "dpb-char__row" },
-    h("span", { className: "dpb-char__row-icon" }, charIcon(icon)),
-    h(
-      "span",
-      { className: "dpb-char__row-text" },
-      h("span", { className: "dpb-char__row-title", title }, title),
-      meta ? h("span", { className: "dpb-char__row-meta", title: meta }, meta) : null,
-    ),
-    h("span", { className: tone === "off" ? "dpb-sr-only" : "dpb-char__tag", "data-tone": tone }, tag),
-    h("span", { className: "wl-connector-actions" }, children),
-  );
+// Small local glyphs keep the settings page independent of third-party CDNs.
+function connectorMark(id) {
+  const icon = (...children) => h("svg", { width: 24, height: 24, viewBox: "0 0 24 24",
+    "aria-hidden": true, focusable: false, fill: "currentColor", "data-connector-mark": id }, ...children);
+  const path = (d, fill) => h("path", { d, fill });
+  switch (id) {
+    case "github":
+      return icon(h("circle", { cx: 12, cy: 12, r: 11 }),
+        path("M8.6 23v-2.9c-3.3.8-3.5-1.1-4.4-2.2-.9-1.1-1.4-1.2-.7-1.4 1-.2 1.8.6 2.4 1.4.7.9 1.6 1.1 2.8.5.1-.8.4-1.3.9-1.6C5.8 16.2 5 14.3 5 11.5c0-1.3.5-2.3 1.3-3.1-.3-1-.4-2 .1-3.4 1.5 0 2.6.9 3.5 1.4a13 13 0 0 1 4.2 0C15 5.9 16.1 5 17.6 5c.5 1.4.4 2.4.1 3.4.8.8 1.3 1.8 1.3 3.1 0 2.8-.8 4.7-4.6 5.3.7.5 1 1.4 1 2.4V23Z", "var(--xx-paper)"));
+    case "gitlab":
+      return icon(path("M1 13.5 4.3 3Q4.7 1.9 5.2 3L8 9h8l2.8-6q.5-1.1.9 0L23 13.5z"),
+        path("M1 13.5 8 9l4 13zM23 13.5 16 9l-4 13z", "var(--xx-flame)"),
+        path("M8 9h8l-4 13z", "currentColor"));
+    case "feishu":
+      return icon(path("M1.5 7C7 13.5 13 13.3 19 9c-1.9 4.4-4.7 7.2-7.7 8.9C6 17 2.4 12 1.5 7Z", "var(--xx-aqua)"),
+        path("M4 20c9.1-2.2 11.7-12.8 15.5-15 1.2-.7 2.2-.7 3.5-.7-2.4 1.1-2.1 3.3-2.9 6.8C18.9 16.7 14 21.8 4 20Z"));
+    case "wecom":
+      return icon(path("M2 10.7C2 5.8 6.3 2 12 2s10 3.8 10 8.7-4.5 8.8-10 8.8c-1 0-2.2-.2-3-.3L4.4 22l.8-4.9A8.2 8.2 0 0 1 2 10.7Z"),
+        path("M6.2 8.8 11 11 19.6 6l-7.8 8.6c-.6.7-1.1.6-1.6 0Z", "white"),
+        h("circle", { cx: 18, cy: 15, r: 3.2, fill: "var(--xx-flame)" }));
+    case "email":
+      return icon(h("rect", { x: 1, y: 3.5, width: 22, height: 17, rx: 4 }),
+        h("path", { d: "m4.3 7.4 6.5 5a2 2 0 0 0 2.4 0l6.5-5", stroke: "white", strokeWidth: 1.6, strokeLinecap: "round", fill: "none" }));
+    default:
+      return charIcon("link");
+  }
+}
+
+function connectorSummary(connector) {
+  const { id, status, message, values } = connector;
+  if (status === "error" && message) return message;
+  if (status === "ok") {
+    if ((id === "github" || id === "gitlab") && message) {
+      const account = message.match(/^(?:GitHub|GitLab):\s*@?([^\s]+)$/i);
+      if (account) return "@" + account[1];
+    }
+    if (id === "email" && values?.imapUser) return values.imapUser;
+  }
+  return connector.description;
+}
+
+function connectorSymbol(action) {
+  const paths = {
+    add: "M8 3v10M3 8h10",
+    close: "m4 4 8 8m0-8-8 8",
+    configure: "m3 10 7-7 3 3-7 7H3zM9 4l3 3",
+    test: ICON_PATHS.sync,
+    remove: "M2 4h12M6 4V2h4v2M4 4l.7 10h6.6L12 4M7 7v4M9 7v4",
+    on: "M2.9 8.1 6.4 11.5 13 4.8",
+    warn: "M8 4.5V8l2.2 1.6",
+    error: "M8 4v4.6M8 11.7v.1",
+    more: "M3 8h.1M8 8h.1M13 8h.1",
+  };
+  return h("svg", { width: 16, height: 16, viewBox: "0 0 16 16", fill: "none",
+    stroke: "currentColor", strokeWidth: action === "more" ? 2.4 : 1.45, strokeLinecap: "round",
+    strokeLinejoin: "round", "aria-hidden": true, focusable: false },
+    ["on", "warn", "error"].includes(action) ? h("circle", { cx: 8, cy: 8, r: 7.5, fill: "currentColor", stroke: "none" }) : null,
+    h("path", { d: paths[action], stroke: ["on", "warn", "error"].includes(action) ? "var(--xx-paper)" : "currentColor" }));
 }
 
 /** The configuration form of one connector; the section owns the values. */
@@ -4838,7 +5427,6 @@ function connectorForm(t, form, change) {
   return h(
     "div",
     { className: "dpb-char__form", "data-personal-bot-connector-form": connector.id },
-    h("strong", null, connector.name),
     h("p", { className: "dpb-char__note" }, t("connectors.note")),
     connector.fields.map((field) => (field.boolean
       ? h(
@@ -4846,6 +5434,7 @@ function connectorForm(t, form, change) {
           { key: field.key, className: "dpb-char__check" },
           h("input", {
             type: "checkbox",
+            disabled: form.busy,
             "data-personal-bot-field": field.key,
             checked: form.values[field.key] === true,
             onChange: (event) => change({ ...form, values: { ...form.values, [field.key]: event.target.checked } }),
@@ -4860,11 +5449,13 @@ function connectorForm(t, form, change) {
             { className: "dpb-char__field-label" },
             field.label,
             field.required ? " *" : "",
-            field.secret ? ` · ${t("connectors.form.secretHint")}` : "",
+            field.secret && connector.configured ? ` · ${t("connectors.form.secretHint")}` : "",
           ),
           h("input", {
             className: "dpb-char__input",
             type: field.secret ? "password" : "text",
+            autoComplete: field.secret ? "new-password" : "off",
+            disabled: form.busy,
             placeholder: field.placeholder,
             "data-personal-bot-field": field.key,
             value: typeof form.values[field.key] === "string" ? form.values[field.key] : "",
@@ -4885,7 +5476,7 @@ function connectorForm(t, form, change) {
     h(
       "div",
       { className: "dpb-char__form-actions" },
-      h("button", { type: "button", className: "dpb-char__row-button", onClick: () => change(null) }, t("connectors.form.cancel")),
+      h("button", { type: "button", className: "dpb-char__row-button", disabled: form.busy, onClick: () => change(null) }, t("connectors.form.cancel")),
       h(
         "button",
         {
@@ -4908,8 +5499,33 @@ function BotConnectorsSection(props) {
   faceRef.current = connectors;
   const controllerRef = useRef(null);
   const [snapshot, setSnapshot] = useState(null);
+  const regionId = useId();
+  const trigger = useRef(null);
+  const region = useRef(null);
+  const [open, setOpen] = useState(null);
   const [form, setForm] = useState(null);
-  const [confirmRemove, setConfirmRemove] = useState(null);
+
+  function close(restoreFocus = true) {
+    setForm(null);
+    setOpen(null);
+    if (restoreFocus) trigger.current?.focus?.();
+  }
+  useEffect(() => {
+    const panel = region.current;
+    if (!open || !panel) return;
+    if (open.mode !== "menu") {
+      panel.querySelector("input,button")?.focus();
+      return;
+    }
+    const items = panel.querySelectorAll('[role="menuitem"]');
+    items[open.last ? items.length - 1 : 0]?.focus();
+    const outside = event => {
+      if (!panel.contains(event.target) && !trigger.current?.contains(event.target)) close(false);
+    };
+    const doc = panel.ownerDocument;
+    doc.addEventListener("pointerdown", outside);
+    return () => doc.removeEventListener("pointerdown", outside);
+  }, [open]);
   useEffect(() => {
     const face = faceRef.current;
     if (!face || typeof face.open !== "function") return undefined;
@@ -4936,107 +5552,118 @@ function BotConnectorsSection(props) {
   } else if (state.phase === "error") {
     body = failure("connectors.error.load");
   } else {
-    const rows = state.connectors.map((connector) => {
-      const [tagKey, tone] = connectorTag(t, connector);
-      const buttons = [
-        h(
-          "button",
-          {
-            key: "configure",
-            type: "button",
-            className: "dpb-char__row-button",
-            "data-personal-bot-connector-configure": connector.id,
-            "aria-label": t("connectors.configure") + " " + connector.name,
-            disabled: Boolean(state.busy),
-            onClick: () => {
-              setConfirmRemove(null);
-              setForm({ connector, values: { ...connector.values }, error: null });
-            },
-          },
-          t("connectors.configure"),
-        ),
-      ];
-      if (connector.configured) {
-        buttons.push(h(
-          "button",
-          {
-            key: "test",
-            type: "button",
-            className: "dpb-char__row-button",
-            "data-personal-bot-connector-test": connector.id,
-            disabled: Boolean(state.busy),
-            onClick: () => { void controller.test(connector.id); },
-          },
-          t("connectors.test"),
-        ));
-        buttons.push(h(
-          "button",
-          {
-            key: "remove",
-            type: "button",
-            className: "dpb-char__row-button",
-            "data-personal-bot-connector-remove": connector.id,
-            disabled: Boolean(state.busy),
-            onClick: () => {
-              if (confirmRemove !== connector.id) {
-                setConfirmRemove(connector.id);
-                return;
-              }
-              setConfirmRemove(null);
-              void controller.remove(connector.id);
-            },
-          },
-          confirmRemove === connector.id ? t("connectors.removeConfirm") : t("connectors.remove"),
-        ));
+    const busy = Boolean(state.busy);
+    function configure(connector) {
+      setForm({ connector, values: { ...connector.values }, error: null });
+      setOpen({ id: connector.id, mode: "configure" });
+    }
+    async function edit(next) {
+      if (!next) return close();
+      if (!next.submit) return setForm(next);
+      const config = {};
+      for (const field of next.connector.fields) {
+        const value = next.values[field.key];
+        if (field.boolean) config[field.key] = value === true;
+        else if (typeof value === "string" && value.trim()) config[field.key] = value.trim();
       }
-      return connectorRow({
-        key: connector.id,
-        icon: CONNECTOR_ICONS[connector.id] || "link",
-        title: connector.name,
-        meta: connector.message || connector.description,
-        tag: t(tagKey),
-        tone,
-      }, buttons);
+      setForm({ ...next, submit: false, error: null });
+      const result = await controller.save(next.connector.id, config);
+      if (result.ok && result.connector?.status !== "error") return close();
+      const error = result.ok ? result.connector.message || t("connectors.tag.failed")
+        : result.message || t("connectors.error.change");
+      setForm(current => current && current.connector.id === next.connector.id ? { ...current, error } : current);
+    }
+    function menuKeys(event) {
+      if (event.key === "Tab") return close();
+      const items = Array.from(event.currentTarget.querySelectorAll('[role="menuitem"]'));
+      const i = items.indexOf(event.target);
+      const index = { ArrowDown: (i + 1) % items.length, ArrowUp: (i + items.length - 1) % items.length,
+        Home: 0, End: items.length - 1 }[event.key];
+      if (typeof index !== "number") return;
+      event.preventDefault();
+      items[index]?.focus();
+    }
+    const rows = state.connectors.map(connector => {
+      const { id, name, configured } = connector;
+      const [tagKey, tone] = connectorTag(connector);
+      const mode = open?.id === id ? open.mode : null;
+      const pending = state.busy === id;
+      const summary = connectorSummary(connector);
+      const editing = mode && mode !== "menu";
+      const label = t(editing ? "connectors.close" : configured ? "connectors.more" : "connectors.add").replace("{name}", name);
+      function toggle(event) {
+        if (mode) return close();
+        trigger.current = event.currentTarget;
+        if (!configured) return configure(connector);
+        const container = event.currentTarget.closest?.(".dpb-char__page");
+        const room = container && container.getBoundingClientRect().bottom - event.currentTarget.getBoundingClientRect().bottom;
+        setForm(null);
+        setOpen({ id, mode: "menu", above: container && room < 140, last: event.key === "ArrowUp" });
+      }
+      const menuAction = (key, onClick) => h("button", {
+        type: "button", role: "menuitem", tabIndex: -1, onClick,
+        ["data-personal-bot-connector-" + key]: id,
+      }, connectorSymbol(key), t("connectors." + key));
+      return h("li", { key: id, className: "xx-connector", "data-connector-id": id,
+        onKeyDown: event => {
+          if (mode && !busy && event.key === "Escape") {
+            event.preventDefault();
+            event.stopPropagation();
+            close();
+          }
+        } },
+        h("div", { className: "dpb-char__row" },
+          h("span", { className: "xx-connector-mark" }, connectorMark(id)),
+          h("div", { className: "dpb-char__row-text" },
+            h("div", { className: "xx-connector-name" },
+              h("span", { className: "dpb-char__row-title", title: name }, name),
+              h("span", { className: "xx-connector-status", "data-tone": tone, title: t(tagKey), role: "status" },
+                h("span", { className: "dpb-sr-only" }, t(tagKey)),
+                tone !== "off" ? connectorSymbol(tone) : null)),
+            summary ? h("span", { className: "dpb-char__row-meta", title: summary }, summary) : null),
+          h("button", {
+            type: "button", className: "xx-connector-trigger",
+            [configured ? "data-personal-bot-connector-more" : "data-personal-bot-connector-configure"]: id,
+            "aria-label": pending ? t("connectors.loading") : label, title: label,
+            "aria-haspopup": configured && !editing ? "menu" : undefined, "aria-expanded": !!mode,
+            "aria-controls": mode ? regionId : undefined, "aria-busy": pending, disabled: busy,
+            onClick: toggle, onKeyDown: event => {
+              if (configured && !mode && ["ArrowDown", "ArrowUp"].includes(event.key)) {
+                event.preventDefault();
+                toggle(event);
+              }
+            },
+          }, pending ? h("span", { className: "dpb-spinner", "aria-hidden": true })
+            : connectorSymbol(editing ? "close" : configured ? "more" : "add")),
+          mode === "menu" ? h("div", {
+            ref: region, id: regionId, className: "xx-connector-menu", role: "menu", "aria-label": name,
+            "data-above": !!open.above, onKeyDown: menuKeys,
+            onBlur: event => {
+              if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget) && event.relatedTarget !== trigger.current) close(false);
+            },
+          },
+            menuAction("configure", () => configure(connector)),
+            menuAction("test", () => { close(); void controller.test(id); }),
+            menuAction("remove", () => setOpen({ id, mode: "remove" })),
+          ) : null),
+        mode === "configure" && form ? h("div", { ref: region, id: regionId, role: "group", "aria-label": name },
+          connectorForm(t, { ...form, busy }, edit)) : null,
+        mode === "remove" ? h("div", { ref: region, id: regionId, className: "xx-connector-confirm", role: "group", "aria-label": name },
+          h("p", null, t("connectors.removeQuestion").replace("{name}", name)),
+          h("button", { type: "button", className: "dpb-char__row-button", onClick: () => close() }, t("connectors.form.cancel")),
+          h("button", { type: "button", className: "dpb-char__row-button", "data-personal-bot-connector-remove": id,
+            onClick: () => { close(); void controller.remove(id); } }, t("connectors.removeConfirm"))) : null);
     });
     body = [
       state.error && !form ? failure("connectors.error.change") : null,
       h("ul", { key: "list", className: "dpb-char__list", "data-personal-bot-connectors": "list" }, rows),
-      form
-        ? connectorForm(t, { ...form, busy: Boolean(state.busy) }, (next) => {
-            if (!next) {
-              setForm(null);
-              return;
-            }
-            if (next.submit) {
-              const config = {};
-              for (const field of next.connector.fields) {
-                const value = next.values[field.key];
-                if (field.boolean) config[field.key] = value === true;
-                else if (typeof value === "string" && value.trim()) config[field.key] = value.trim();
-              }
-              setForm({ ...next, submit: false, error: null });
-              void Promise.resolve(controller.save(next.connector.id, config)).then((result) => {
-                if (result.ok && result.connector?.status === "error") {
-                  setForm(current => current?.connector.id === next.connector.id ? { ...current, error: result.connector.message || t("connectors.tag.failed") } : current);
-                  return;
-                }
-                if (result.ok) {
-                  setForm(current => current?.connector.id === next.connector.id ? null : current);
-                  return;
-                }
-                setForm((current) => (current && current.connector.id === next.connector.id ? { ...current, error: result.message } : current));
-              });
-              return;
-            }
-            setForm(next);
-          })
-        : null,
     ];
   }
   return h(
     "section",
     { className: "dpb-char__section", "data-personal-bot-connectors-section": "" },
     h("h3", { className: "dpb-char__section-title" }, t("connectors.title")),
+    body,
     personal?.data && (personal.data.shared || state?.connectors?.some(item => item.configured))
       ? h("div", { className: "dpb-char__switch-row" },
           h("span", { className: "dpb-char__switch-text" },
@@ -5049,7 +5676,6 @@ function BotConnectorsSection(props) {
             onClick: () => personal.request({ action: "shared", value: !personal.data.shared }),
           }))
       : null,
-    body,
   );
 }
 
