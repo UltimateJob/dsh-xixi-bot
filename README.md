@@ -16,7 +16,17 @@
 
 ## 安装
 
-汐汐是 DeepSeek Harness 的社区插件。请先在 DSH 配好可用的模型。可通过本项目的 Git 索引安装，也可从 npm 安装已发布的版本。两种方式任选一种。详见 [DSH 官方插件市场指南](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/user/guide/plugin-market.md)。
+汐汐是 DeepSeek Harness 的社区插件。请先在 DSH 配好可用的模型。v0.2.0 已在 GitHub 发布，npm 发布待完成。使用下方 Git 安装命令或订阅本项目的索引即可。详见 [DSH 官方插件市场指南](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/user/guide/plugin-market.md)。
+
+### 从 GitHub 安装 v0.2.0
+
+请确保 DSH CLI 能在 PATH 中找到 Git 和 pnpm。以下命令锁定本次发行的提交。桌面版请先启动一次应用，再将 `web` 换成 `desktop`。
+
+```sh
+dsh plugin --profile web add "git+https://github.com/UltimateJob/dsh-xixi-bot.git#3585ae6533cbdf2bafd054fc3e447c7ac2b66368"
+```
+
+也可以在 [GitHub Releases](https://github.com/UltimateJob/dsh-xixi-bot/releases/tag/v0.2.0) 下载发行包和 SHA-256 校验文件。
 
 ### 通过 DSH 插件市场订阅
 
@@ -29,9 +39,9 @@
 
 3. 添加后选择 **DSH Xixi Bot**，核对版本和来源，点击 **安装 → 立即启用**。每个版本都指向一个确定的 Git 提交。后续可在「发现」页刷新索引、查看更新。
 
-### 通过 npm 官方源安装
+### 通过 npm 官方源安装（待发布）
 
-可在 [npm](https://www.npmjs.com/package/dsh-xixi-bot) 核对版本，在 DSH 主机运行以下命令。桌面版请先启动一次应用，再将 `web` 换成 `desktop`。
+请等待发行说明确认 npm 发布完成后再执行以下命令。桌面版请先启动一次应用，再将 `web` 换成 `desktop`。
 
 ```sh
 dsh plugin --profile web add dsh-xixi-bot@0.2.0 --registry=https://registry.npmjs.org/
@@ -98,7 +108,7 @@ dsh plugin --profile web add dsh-xixi-bot@0.2.0 --registry=https://registry.npmj
 | 0.2.0-rc.1、0.2.0-rc.2、0.2.2-rc.5 | Web 加载、创建和复用汐汐会话、偏好与记忆读写、工具识别。旧版可能把汐汐列为普通会话。 |
 | 0.3.0-rc.1、0.3.0-rc.3 | 同上。另在 rc.3 使用模拟模型检查桌面及窄屏交互、切换快捷操作、自动提取偏好和云电脑表单。 |
 
-版本声明允许自 0.2.0-rc.1 起的 0.x 版本。持续集成会测试多个固定版本和 npm 的 `latest`。未来 DSH 接口若有变化，仍可能需要适配。旧版没有「发现」页时请使用 CLI。
+版本声明允许自 0.2.0-rc.1 起的 0.x 版本。持续集成会测试多个固定版本和 npm 的 `latest`。未来 DSH 接口若有变化，仍可能需要适配。旧版没有「发现」页时请使用 Git 安装命令。
 
 连接器测试使用本地模拟服务。SSH 首次指纹确认、密码登录和密钥复用通过本机回环测试。Ubuntu 安装依赖的测试使用模拟命令。自动化测试不涵盖所有真实模型、第三方账号或云主机配置。暂停或清除记忆不影响原始会话历史。
 
