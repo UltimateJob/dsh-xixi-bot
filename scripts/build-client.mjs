@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Build the browser artifact for the Whalumia Client half.
+ * Build the browser artifact for the DSH Xixi Bot Client half.
  *
  * The DSH 0.3 Web client loads `exports["./client"]` as a lazy-CJS registration
  * script (window.__ModuleLoader__.load) whose factory returns a Cordis plugin.
@@ -121,7 +121,7 @@ chunks.push("      const cached = __cache[id];");
 chunks.push("      if (cached) return cached.exports;");
 chunks.push("      const loader = __modules[id];");
 chunks.push("      if (typeof loader !== \"function\") {");
-chunks.push('        throw new Error("whalumia: unknown client module " + id);');
+chunks.push('        throw new Error("dsh-xixi-bot: unknown client module " + id);');
 chunks.push("      }");
 chunks.push("      const mod = { exports: {} };");
 chunks.push("      __cache[id] = mod;");

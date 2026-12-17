@@ -12,8 +12,8 @@ import {
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const presetPatch = readFileSync(path.join(ROOT, "cordis.patch.yml"), "utf8");
 
-test("the Whalumia preset carries Xixi and states what she may and may not do", () => {
-  assert.equal(BOT_NAME, "Whalumia");
+test("the DSH Xixi Bot preset carries Xixi and states what she may and may not do", () => {
+  assert.equal(BOT_NAME, "DSH Xixi Bot");
   assert.equal(BOT_PRESET_ID, "personal-bot");
   assert.match(presetPatch, /你的角色形象是鲸鱼娘「汐汐」/);
   assert.match(presetPatch, /语气要轻松、亲近、自然口语/);
@@ -34,7 +34,7 @@ test("the Whalumia preset carries Xixi and states what she may and may not do", 
 });
 
 test("the onboarding trigger introduces Xixi without inviting tool use", () => {
-  assert.match(ONBOARDING_MESSAGE_TEXT, /Whalumia/);
+  assert.match(ONBOARDING_MESSAGE_TEXT, /DSH Xixi Bot/);
   assert.match(ONBOARDING_MESSAGE_TEXT, /鲸鱼娘「汐汐」/);
   assert.match(ONBOARDING_MESSAGE_TEXT, /爱吃白饭/);
   assert.match(ONBOARDING_MESSAGE_TEXT, /嘴硬心软/);

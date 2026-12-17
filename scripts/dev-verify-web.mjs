@@ -24,7 +24,7 @@ Options:
   --url <url>           Authenticated DSH launch URL (contains ?token=...).
   --url-file <path>     File containing the launch URL, for example the
                         <tmp-dir>/web.url written by scripts/dev-web.mjs.
-  --plugin-name <id>    Client graph entry id to require. Default: whalumia.
+  --plugin-name <id>    Client graph entry id to require. Default: dsh-xixi-bot.
   --timeout <seconds>   Per-request timeout. Default 30.
   --html-out <path>     Save the authenticated HTML shell for later inspection.
   -h, --help            Show this help.
@@ -139,7 +139,7 @@ export function parseBootGraph(html) {
  */
 export async function verifyWebClientGraph({
   url,
-  pluginName = 'whalumia',
+  pluginName = 'dsh-xixi-bot',
   timeoutMs = 30_000,
   htmlOut,
 }) {
@@ -212,7 +212,7 @@ function parseArgv(argv) {
   const options = {
     url: undefined,
     urlFile: undefined,
-    pluginName: 'whalumia',
+    pluginName: 'dsh-xixi-bot',
     timeoutSeconds: '30',
     htmlOut: undefined,
   };

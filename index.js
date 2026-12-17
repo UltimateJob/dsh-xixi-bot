@@ -1,5 +1,5 @@
 /**
- * whalumia — Host root plugin.
+ * dsh-xixi-bot — Host root plugin.
  *
  * Provides the singleton `personalBot` Cordis service, opens the plugin's
  * private storage domain, installs the tool Guard and Session/Agent
@@ -90,9 +90,9 @@ export async function apply(ctx, config) {
         try {
           return Response.json(await service.characterStatus())
         } catch (error) {
-          ctx.logger.warn(`[whalumia] status route failed: ${errorMessage(error)}`)
+          ctx.logger.warn(`[dsh-xixi-bot] status route failed: ${errorMessage(error)}`)
           return Response.json(
-            { ok: false, code: 'PERSONAL_BOT_INTERNAL', message: 'Unable to read the Whalumia status.' },
+            { ok: false, code: 'PERSONAL_BOT_INTERNAL', message: 'Unable to read the DSH Xixi Bot status.' },
             { status: 500 },
           )
         }
@@ -108,9 +108,9 @@ export async function apply(ctx, config) {
         try {
           return Response.json(await service.ensureBot())
         } catch (error) {
-          ctx.logger.warn(`[whalumia] ensure route failed: ${errorMessage(error)}`)
+          ctx.logger.warn(`[dsh-xixi-bot] ensure route failed: ${errorMessage(error)}`)
           return Response.json(
-            { ok: false, code: 'PERSONAL_BOT_INTERNAL', message: 'Unable to create the Whalumia session.' },
+            { ok: false, code: 'PERSONAL_BOT_INTERNAL', message: 'Unable to create the DSH Xixi Bot session.' },
             { status: 500 },
           )
         }
@@ -148,7 +148,7 @@ export async function apply(ctx, config) {
           return Response.json({ ok: true, connector: await handler(id, body) })
         } catch (error) {
           const message = errorMessage(error)
-          ctx.logger.warn(`[whalumia] connector route ${path} failed: ${message}`)
+          ctx.logger.warn(`[dsh-xixi-bot] connector route ${path} failed: ${message}`)
           return Response.json({ ok: false, message }, { status: 400 })
         }
       },
@@ -173,6 +173,6 @@ export async function apply(ctx, config) {
   // Notifications and queue recovery run outside plugin activation so a slow
   // target resume never delays profile startup.
   void service.start().catch((error) => {
-    ctx.logger.warn(`[whalumia] startup scheduling failed: ${errorMessage(error)}`)
+    ctx.logger.warn(`[dsh-xixi-bot] startup scheduling failed: ${errorMessage(error)}`)
   })
 }

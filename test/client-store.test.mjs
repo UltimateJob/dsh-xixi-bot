@@ -32,7 +32,7 @@ function response(status, body) {
 function bot(sessionId = "bot-session-1") {
   return {
     id: "default",
-    name: "Whalumia",
+    name: "DSH Xixi Bot",
     avatarKey: "personal-bot",
     sessionId,
     workspaceId: "workspace-1",
@@ -55,7 +55,7 @@ function assertApiError(fn, code) {
 
 test("client constants match the finalized Host routes", () => {
   assert.equal(constants.PANEL_ID, "personal-bot");
-  assert.equal(constants.LOCALE_NS, "whalumia");
+  assert.equal(constants.LOCALE_NS, "dsh-xixi-bot");
   assert.equal(BOT_PATH, "/api/personal-bot/bot");
   assert.equal(ENSURE_PATH, "/api/personal-bot/bot/ensure");
 });

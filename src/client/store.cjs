@@ -203,7 +203,7 @@ function createBotStore(options = {}) {
       try {
         listener();
       } catch (error) {
-        console.error("whalumia: bot state listener failed", error);
+        console.error("dsh-xixi-bot: bot state listener failed", error);
       }
     }
   }

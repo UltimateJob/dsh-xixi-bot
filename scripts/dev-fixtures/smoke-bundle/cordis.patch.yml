@@ -2,5 +2,5 @@
 # Host and Client entries exist.
 - insert:
     - id: personal-bot-smoke
-      name: whalumia-smoke
+      name: dsh-xixi-bot-smoke
       config: {}

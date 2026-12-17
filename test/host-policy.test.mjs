@@ -167,7 +167,7 @@ test('task records transition with a durable timeline', () => {
 test('Bot profile records are schema-checked', () => {
   const record = {
     id: 'default',
-    name: 'Whalumia',
+    name: 'DSH Xixi Bot',
     avatarKey: 'personal-bot',
     presetId: 'personal-bot',
     workspaceId: 'ws-1',

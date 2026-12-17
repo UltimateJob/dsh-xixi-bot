@@ -291,7 +291,7 @@ function response(status, body) {
 function bot(sessionId = "bot-session-1") {
   return {
     id: "default",
-    name: "Whalumia",
+    name: "DSH Xixi Bot",
     avatarKey: "personal-bot",
     sessionId,
     workspaceId: "workspace-1",
@@ -1766,7 +1766,7 @@ test("the pane can be resized by drag and keyboard, and remembers its width", ()
     assert.equal(handle().props["aria-valuenow"], 440);
     emit("pointerup", {});
     assert.equal((listeners.get("pointermove") || new Set()).size, 0);
-    assert.equal(values.get("whalumia:pane-width:v1"), "440");
+    assert.equal(values.get("dsh-xixi-bot:pane-width:v1"), "440");
 
     // The width is clamped at the limits.
     handle().props.onPointerDown({ clientX: 1000, button: 0, preventDefault() {} });

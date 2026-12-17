@@ -1,7 +1,7 @@
 /**
- * whalumia — preset tool half (`whalumia/tools`).
+ * dsh-xixi-bot — preset tool half (`dsh-xixi-bot/tools`).
  *
- * Registers the six Whalumia management tools. All authority checks,
+ * Registers the six DSH Xixi Bot management tools. All authority checks,
  * target validation, limits, persistence, and task orchestration live in the
  * Host service (`ctx.personalBot`); this module only declares schemas and
  * forwards the calling Agent and arguments.
@@ -39,7 +39,7 @@ function defineTools(service) {
   const call = async (method, args, exec) => {
     const fn = service?.[method]
     if (typeof fn !== 'function') {
-      throw new Error('PERSONAL_BOT_STORAGE_UNAVAILABLE: the Whalumia service is not ready')
+      throw new Error('PERSONAL_BOT_STORAGE_UNAVAILABLE: the DSH Xixi Bot service is not ready')
     }
     exec.signal?.throwIfAborted?.()
     try {
@@ -58,7 +58,7 @@ function defineTools(service) {
   return [
     tool({
       name: workspacesName,
-      description: 'List DSH workspaces the Whalumia may observe, with session counts. Read-only, bounded JSON.',
+      description: 'List DSH workspaces the DSH Xixi Bot may observe, with session counts. Read-only, bounded JSON.',
       parameters: {
         type: 'object',
         properties: {},
@@ -68,7 +68,7 @@ function defineTools(service) {
     }),
     tool({
       name: sessionsName,
-      description: 'List ordinary DSH sessions in the allowed scope. Excludes the Whalumia, archived sessions, subagents, side conversations, and other personal-bot sessions. Read-only, bounded JSON.',
+      description: 'List ordinary DSH sessions in the allowed scope. Excludes the DSH Xixi Bot, archived sessions, subagents, side conversations, and other personal-bot sessions. Read-only, bounded JSON.',
       parameters: {
         type: 'object',
         properties: {
@@ -144,7 +144,7 @@ function defineTools(service) {
     }),
     tool({
       name: tasksName,
-      description: 'List tasks dispatched by the current Whalumia session, newest first. Read-only, bounded JSON.',
+      description: 'List tasks dispatched by the current DSH Xixi Bot session, newest first. Read-only, bounded JSON.',
       parameters: {
         type: 'object',
         properties: {
@@ -168,7 +168,7 @@ function defineTools(service) {
     }),
     tool({
       name: taskGetName,
-      description: 'Get one task dispatched by the current Whalumia session: state, bounded instruction, target, timeline, failure reason, and result summary. Read-only.',
+      description: 'Get one task dispatched by the current DSH Xixi Bot session: state, bounded instruction, target, timeline, failure reason, and result summary. Read-only.',
       parameters: {
         type: 'object',
         properties: {

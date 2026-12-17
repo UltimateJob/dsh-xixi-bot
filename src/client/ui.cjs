@@ -1606,7 +1606,7 @@ function BotResultCard(props) {
 
 const CONNECTOR_ICONS = Object.freeze({ github: "code", gitlab: "code", feishu: "sessions", wecom: "users", email: "mail" });
 
-const PANE_WIDTH_KEY = "whalumia:pane-width:v1";
+const PANE_WIDTH_KEY = "dsh-xixi-bot:pane-width:v1";
 const PANE_WIDTH_DEFAULT = 320;
 const PANE_WIDTH_MIN = 260;
 const PANE_WIDTH_MAX = 560;

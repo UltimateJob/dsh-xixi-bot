@@ -1,17 +1,17 @@
 /**
  * Fixed identities, tool names, error codes and default limits for
- * the Whalumia Host control plane.
+ * the DSH Xixi Bot Host control plane.
  *
  * This module is dependency-free so the policies built on it can be unit
  * tested with plain `node --test`.
  */
 
 export const BOT_ID = 'default'
-export const BOT_NAME = 'Whalumia'
+export const BOT_NAME = 'DSH Xixi Bot'
 export const BOT_AVATAR_KEY = 'personal-bot'
 export const BOT_PRESET_ID = 'personal-bot'
-export const BOT_WORKSPACE_TITLE = 'Whalumia'
-export const BOT_SESSION_TITLE = 'Whalumia'
+export const BOT_WORKSPACE_TITLE = 'DSH Xixi Bot'
+export const BOT_SESSION_TITLE = 'DSH Xixi Bot'
 /**
  * Durable Session origin of the Bot Session. DSH lists ordinary Sessions under
  * their workspace and keeps `side`-origin Sessions out of the sidebar, which is
@@ -26,7 +26,7 @@ export const ONBOARDING_SOURCE_KIND = 'personal-bot/onboarding'
 export const DEFAULT_ONBOARDING_TIMEOUT_MS = 10_000
 export const ONBOARDING_MESSAGE_TEXT = [
   '（内部初始化消息，不是用户输入）请用简体中文简短问好，',
-  '先介绍自己是 Whalumia 的鲸鱼娘「汐汐」，用轻松、亲近、略带懒洋洋但可靠的语气，',
+  '先介绍自己是 DSH Xixi Bot 的鲸鱼娘「汐汐」，用轻松、亲近、略带懒洋洋但可靠的语气，',
   '可以自然带出爱吃白饭、嘴硬心软的感觉，说明你可以查看已有工作区和会话、把任务派发给已有普通会话，',
   '并在任务完成或失败后收到结果回传。',
   '只回复问候和简短的能力介绍，不要调用任何工具，不要派发任务，不要询问额外信息。',

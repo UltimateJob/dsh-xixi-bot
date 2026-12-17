@@ -1,9 +1,9 @@
 {
-  "name": "whalumia-smoke",
+  "name": "dsh-xixi-bot-smoke",
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "Temporary smoke-test bundle for scripts/dev-web.mjs (not the real Whalumia plugin).",
+  "description": "Temporary smoke-test bundle for scripts/dev-web.mjs (not the real DSH Xixi Bot plugin).",
   "icon": "icon.svg",
   "main": "index.js",
   "exports": {

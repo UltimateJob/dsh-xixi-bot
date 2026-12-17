@@ -11,7 +11,7 @@ const PET_CELL_HEIGHT = 208;
 const PET_AVATAR_CROP = Object.freeze({ size: 104, x: 40, y: 36 });
 // The avatar used to be draggable and stored its position here. It is fixed
 // now; the key only remains so the stale entry can be removed once.
-const LEGACY_PET_POSITION_KEY = "whalumia:xixi-pet-position:v1";
+const LEGACY_PET_POSITION_KEY = "dsh-xixi-bot:xixi-pet-position:v1";
 
 // Rows in assets/xixi/pet.webp, in the order the sheet was extracted:
 // idle, failed, waiting, running. Frame counts match the source tracks.

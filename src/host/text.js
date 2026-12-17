@@ -211,7 +211,7 @@ export function lastAssistantTextForTurn(events, turn, baselineSeq) {
  */
 export function formatTaskNotification(task, { maxResultChars, maxInstructionChars = 1000 }) {
   const lines = [
-    'Whalumia task notification',
+    'DSH Xixi Bot task notification',
     `taskId: ${task.taskId}`,
     `targetSessionId: ${task.targetSessionId}`,
     `state: ${task.state}`,

@@ -1,5 +1,5 @@
 /**
- * whalumia — connector tool half (`whalumia/connector-tools`).
+ * dsh-xixi-bot — connector tool half (`dsh-xixi-bot/connector-tools`).
  *
  * Registers one tool per operation of the platform's own connectors: GitHub,
  * Feishu, GitLab, WeCom and email. The service checks sharing and confirms writes.
@@ -20,7 +20,7 @@ function defineTools(service) {
     for (const operation of connector.tools) {
       tools.push({
         name: `pb_${connector.id}_${operation.name}`,
-        description: `${connector.name.en}: ${operation.description} Requires the ${connector.name.en} connector to be connected in the Whalumia panel.`,
+        description: `${connector.name.en}: ${operation.description} Requires the ${connector.name.en} connector to be connected in the DSH Xixi Bot panel.`,
         parameters: operation.parameters,
         output: { schema: { type: 'object' }, render: textRender },
         host: 'independent',

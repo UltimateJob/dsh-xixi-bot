@@ -66,7 +66,7 @@ function github(config, fetchImpl) {
     accept: 'application/vnd.github+json',
     authorization: `Bearer ${token}`,
     'x-github-api-version': '2022-11-28',
-    'user-agent': 'whalumia',
+    'user-agent': 'dsh-xixi-bot',
   }
   const get = (path) => httpJson(`${root}${path}`, { headers }, fetchImpl)
   const post = (path, payload) => httpJson(`${root}${path}`, {
@@ -121,7 +121,7 @@ function github(config, fetchImpl) {
 function gitlab(config, fetchImpl) {
   const root = `${required(config, 'baseUrl', 'baseUrl').replace(/\/+$/, '')}/api/v4`
   const token = required(config, 'token', 'token')
-  const headers = { accept: 'application/json', 'private-token': token, 'user-agent': 'whalumia' }
+  const headers = { accept: 'application/json', 'private-token': token, 'user-agent': 'dsh-xixi-bot' }
   const get = (path) => httpJson(`${root}${path}`, { headers }, fetchImpl)
   const post = (path, payload) => httpJson(`${root}${path}`, {
     method: 'POST',
@@ -516,7 +516,7 @@ async function smtpSession(config, run) {
       wire.write(line)
       return reply(wire, code)
     }
-    await command('EHLO whalumia', 250)
+    await command('EHLO dsh-xixi-bot', 250)
     if (smtpPort !== 465 && !insecure) {
       await command('STARTTLS', 220)
       const secure = await new Promise((resolve, reject) => {
@@ -525,7 +525,7 @@ async function smtpSession(config, run) {
         upgraded.once('secureConnect', () => resolve(upgraded))
       })
       wire = new Wire(secure)
-      await command('EHLO whalumia', 250)
+      await command('EHLO dsh-xixi-bot', 250)
     }
     const user = required(config, 'smtpUser', 'smtpUser')
     const password = required(config, 'smtpPassword', 'smtpPassword')

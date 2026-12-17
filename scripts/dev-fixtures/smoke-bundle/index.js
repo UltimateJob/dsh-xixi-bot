@@ -1,5 +1,5 @@
-export const name = 'whalumia-smoke-host';
+export const name = 'dsh-xixi-bot-smoke-host';
 
 export function apply() {
-  console.log('[whalumia-smoke] host applied');
+  console.log('[dsh-xixi-bot-smoke] host applied');
 }

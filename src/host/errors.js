@@ -51,7 +51,7 @@ export function toErrorResult(error) {
   return {
     ok: false,
     code: ERROR_CODES.INTERNAL,
-    message: 'Whalumia encountered an unexpected internal error.',
+    message: 'DSH Xixi Bot encountered an unexpected internal error.',
   }
 }
 
@@ -62,7 +62,7 @@ export function toErrorResult(error) {
  * @param {string} [message]
  * @returns {Promise<T>}
  */
-export async function withStorageError(operation, message = 'Whalumia storage is unavailable.') {
+export async function withStorageError(operation, message = 'DSH Xixi Bot storage is unavailable.') {
   try {
     return await operation()
   } catch (error) {

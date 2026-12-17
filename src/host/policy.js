@@ -22,7 +22,7 @@ export function resolveEffectivePreset(input = {}) {
 }
 
 /**
- * Whether a caller is the one registered Whalumia session.
+ * Whether a caller is the one registered DSH Xixi Bot session.
  * @param {null|undefined|{agentId: string, sessionId: string, origin?: string|null, presetId?: string|null}} caller
  * @param {{sessionId: string}|null|undefined} botProfile
  * @returns {boolean}
@@ -51,7 +51,7 @@ export function guardVerdict({ toolName, caller, botProfile }) {
   if (MANAGED_TOOL_SET.has(toolName) || (typeof toolName === 'string' && toolName.startsWith('personal_bot_'))) {
     return {
       code: ERROR_CODES.FORBIDDEN,
-      message: `only the registered Whalumia may use "${toolName}"`,
+      message: `only the registered DSH Xixi Bot may use "${toolName}"`,
     }
   }
   return null

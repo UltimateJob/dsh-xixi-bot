@@ -2,7 +2,7 @@
 
 ## Character artwork
 
-The Whalumia character illustration, pet sprites and derived icon are
+The DSH Xixi Bot character illustration, pet sprites and derived icon are
 third-party community artwork provided by **YunYueSama**.
 
 - Author: YunYueSama

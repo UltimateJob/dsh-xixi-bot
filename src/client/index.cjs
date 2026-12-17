@@ -13,7 +13,7 @@ const {
   PANEL_ID,
 } = require("./constants.cjs");
 
-const name = "whalumia";
+const name = "dsh-xixi-bot";
 
 // Cordis Client service dependencies. `layout` supplies the global
 // usePanelInfo seat used to notice each activation of the main panel.
@@ -71,17 +71,17 @@ function apply(ctx) {
     // Storage may be unavailable; there is nothing to clean then.
   }
 
-  ctx.effect(() => () => store.dispose(), "whalumia: bot state");
+  ctx.effect(() => () => store.dispose(), "dsh-xixi-bot: bot state");
   ctx.effect(
     () => ctx.locale.register(LOCALE_NS, { zh, en }),
-    "whalumia: locale",
+    "dsh-xixi-bot: locale",
   );
   ctx.effect(
     () => ctx.uiConversation.events.register(ONBOARDING_DEFINITION),
-    "whalumia: onboarding conversation definition",
+    "dsh-xixi-bot: onboarding conversation definition",
   );
   const t = ctx.locale.bind(LOCALE_NS);
-  ctx.effect(() => watchResults(store, t), "whalumia: task notifications");
+  ctx.effect(() => watchResults(store, t), "dsh-xixi-bot: task notifications");
   const { BotSidebarIcon, BotHeaderAvatar, BotPanel } = createComponents(store);
 
   // The character pane's connector section reads the platform's own routes.

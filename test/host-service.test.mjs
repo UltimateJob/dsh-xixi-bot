@@ -317,7 +317,7 @@ function createHarness(options = {}) {
   if (options.withBot !== false) {
     initialBots.default = {
       id: 'default',
-      name: 'Whalumia',
+      name: 'DSH Xixi Bot',
       avatarKey: 'personal-bot',
       presetId: 'personal-bot',
       workspaceId: 'ws-bot',
@@ -338,10 +338,10 @@ function createHarness(options = {}) {
   state.service = service
 
   if (options.withBot !== false) {
-    addWorkspace({ id: 'ws-bot', title: 'Whalumia', path: '/tmp/personal-bot-home' })
+    addWorkspace({ id: 'ws-bot', title: 'DSH Xixi Bot', path: '/tmp/personal-bot-home' })
     addSession({
       id: 'bot-session',
-      title: 'Whalumia',
+      title: 'DSH Xixi Bot',
       path: '/tmp/personal-bot-home',
       agentPreset: 'personal-bot',
       recordedPreset: 'personal-bot',
@@ -823,10 +823,10 @@ test('ensureBot provisions one fixed Bot, is idempotent, and respects archived/p
     assert.equal(request.agentOptions.provider, 'fake-provider')
     assert.equal(request.agentOptions.model, 'fake-model')
     assert.equal(request.agentOptions.reasoningEffort, 'high')
-    assert.deepEqual(state.renameCalls.map(call => call.title), ['Whalumia'])
+    assert.deepEqual(state.renameCalls.map(call => call.title), ['DSH Xixi Bot'])
     const stored = bots.get('default')
     assert.equal(stored.id, 'default')
-    assert.equal(stored.name, 'Whalumia')
+    assert.equal(stored.name, 'DSH Xixi Bot')
     assert.equal(stored.avatarKey, 'personal-bot')
     assert.equal(stored.presetId, 'personal-bot')
     assert.equal(stored.sessionId, first.bot.sessionId)
@@ -846,7 +846,7 @@ test('ensureBot provisions one fixed Bot, is idempotent, and respects archived/p
     assert.equal(onboarding[0].message.source.kind, 'personal-bot/onboarding')
     assert.equal(onboarding[0].message.content.length, 1)
     assert.equal(onboarding[0].message.content[0].type, 'text')
-    assert.ok(onboarding[0].message.content[0].text.includes('Whalumia'))
+    assert.ok(onboarding[0].message.content[0].text.includes('DSH Xixi Bot'))
     assert.ok(onboarding[0].message.content[0].text.includes('汐汐'))
     assert.ok(onboarding[0].message.content[0].text.includes('鲸鱼娘'))
     const botLog = state.logs.get(first.bot.sessionId) ?? []
@@ -899,14 +899,14 @@ test('ensureBot recreates only the missing Session and keeps one Bot record', as
     // Seed a registered record whose Session no longer exists.
     await bots.put('default', {
       id: 'default',
-      name: 'Whalumia',
+      name: 'DSH Xixi Bot',
       avatarKey: 'personal-bot',
       presetId: 'personal-bot',
       workspaceId: 'ws-bot',
       sessionId: 'gone-session',
       createdAt: '2026-12-15T00:00:00.000Z',
     })
-    harness.addWorkspace({ id: 'ws-bot', title: 'Whalumia', path: join(home, 'personal-bot', 'home') })
+    harness.addWorkspace({ id: 'ws-bot', title: 'DSH Xixi Bot', path: join(home, 'personal-bot', 'home') })
 
     const result = await service.ensureBot()
     assert.equal(result.ok, true)
@@ -1167,7 +1167,7 @@ test('a recorded fork is resumed instead of forking a second successor', async (
   state.logs.set('session-fork-recorded', history)
   await bots.put('default', {
     id: 'default',
-    name: 'Whalumia',
+    name: 'DSH Xixi Bot',
     avatarKey: 'personal-bot',
     presetId: 'personal-bot',
     sessionId: 'bot-session',
@@ -1200,7 +1200,7 @@ test('a switch that stopped before its last write is finished on the next run', 
   state.logs.set('session-fork-partial', history)
   await bots.put('default', {
     id: 'default',
-    name: 'Whalumia',
+    name: 'DSH Xixi Bot',
     avatarKey: 'personal-bot',
     presetId: 'personal-bot',
     sessionId: 'session-fork-partial',
@@ -1349,7 +1349,7 @@ test('a restored predecessor is not archived again, and an archived successor ro
   second.state.archived.push('session-fork-gone')
   await second.bots.put('default', {
     id: 'default',
-    name: 'Whalumia',
+    name: 'DSH Xixi Bot',
     avatarKey: 'personal-bot',
     presetId: 'personal-bot',
     sessionId: 'bot-session',

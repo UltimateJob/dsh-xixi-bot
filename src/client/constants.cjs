@@ -1,9 +1,9 @@
 "use strict";
 
-// Shared identifiers for the Web half of whalumia.
+// Shared identifiers for the Web half of dsh-xixi-bot.
 // Keep these values in sync with the Host routes and the package name.
 const PANEL_ID = "personal-bot";
-const LOCALE_NS = "whalumia";
+const LOCALE_NS = "dsh-xixi-bot";
 const HEADER_AVATAR_ID = "personal-bot-avatar";
 const API_ROOT = "/api/personal-bot";
 const BOT_PATH = API_ROOT + "/bot";

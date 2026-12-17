@@ -26,7 +26,7 @@ function prefersReducedMotion() {
 
 /**
  * The circular character avatar that floats over the top center of the
- * Whalumia conversation, like the Dot in Codex.
+ * DSH Xixi Bot conversation, like the Dot in Codex.
  *
  * It is fixed in place: no drag, keyboard movement or stored position. The
  * only interaction is the circle itself, a button that opens or closes the

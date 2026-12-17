@@ -43,7 +43,7 @@ test("pet tracks match the four-row spritesheet and its frame counts", () => {
 });
 
 test("the model no longer stores a position; only the legacy key remains for cleanup", () => {
-  assert.equal(LEGACY_PET_POSITION_KEY, "whalumia:xixi-pet-position:v1");
+  assert.equal(LEGACY_PET_POSITION_KEY, "dsh-xixi-bot:xixi-pet-position:v1");
   assert.deepEqual(
     Object.keys(require("../src/client/pet-model.cjs")).sort(),
     ["LEGACY_PET_POSITION_KEY", "PET_AVATAR_CROP", "PET_CELL_HEIGHT", "PET_CELL_WIDTH", "PET_COLUMNS", "PET_ROWS", "PET_TRACKS", "trackForStatus"],

@@ -1,5 +1,5 @@
 /**
- * Whalumia Host control plane.
+ * DSH Xixi Bot Host control plane.
  *
  * This service owns the single registered Bot profile, the task queue and
  * state machine, target/session reads, the tool Guard, and the optional
@@ -69,7 +69,7 @@ import {
 const TARGET_ERROR_MESSAGES = {
   [ERROR_CODES.TARGET_UNAVAILABLE]: 'target session is not available',
   [ERROR_CODES.TARGET_SELF]: 'the calling session cannot be the target',
-  [ERROR_CODES.TARGET_OPERATOR]: 'Whalumia sessions are not valid task targets',
+  [ERROR_CODES.TARGET_OPERATOR]: 'DSH Xixi Bot sessions are not valid task targets',
   [ERROR_CODES.QUEUE_FULL]: 'the target queue is full',
   [ERROR_CODES.TASK_NOT_FOUND]: 'task was not found',
 }
@@ -411,7 +411,7 @@ export class PersonalBotService {
     const definition = this._connectorDefinition(id)
     const record = this._connectorRecord(id)
     if (!record) {
-      throw new PersonalBotError(ERROR_CODES.INVALID_ARGUMENT, `connector "${id}" is not configured; connect it in the Whalumia panel`)
+      throw new PersonalBotError(ERROR_CODES.INVALID_ARGUMENT, `connector "${id}" is not configured; connect it in the DSH Xixi Bot panel`)
     }
     return runConnector(definition, record.config, toolName, args)
   }
@@ -423,7 +423,7 @@ export class PersonalBotService {
   _log(level, message) {
     try {
       const sink = this.logger
-      if (sink && typeof sink[level] === 'function') sink[level](`[whalumia] ${message}`)
+      if (sink && typeof sink[level] === 'function') sink[level](`[dsh-xixi-bot] ${message}`)
     } catch {
       // Logging must never break control flow.
     }
@@ -503,11 +503,11 @@ export class PersonalBotService {
 
   _assertRegisteredCaller(agent) {
     if (!agent) {
-      throw new PersonalBotError(ERROR_CODES.FORBIDDEN, 'only the registered Whalumia may use this tool')
+      throw new PersonalBotError(ERROR_CODES.FORBIDDEN, 'only the registered DSH Xixi Bot may use this tool')
     }
     const caller = this._callerSnapshot(agent)
     if (!isRegisteredBotCaller(caller, this.registeredBot())) {
-      throw new PersonalBotError(ERROR_CODES.FORBIDDEN, 'only the registered Whalumia may use this tool')
+      throw new PersonalBotError(ERROR_CODES.FORBIDDEN, 'only the registered DSH Xixi Bot may use this tool')
     }
     return caller
   }
@@ -534,7 +534,7 @@ export class PersonalBotService {
       if (/^(cua(?:_|$)|computer_use)/.test(execution?.name)) return { reason: 'Cannot verify desktop control' }
       if (typeof execution?.name === 'string' && execution.name.startsWith('personal_bot_')) {
         return {
-          reason: `${ERROR_CODES.FORBIDDEN}: only the registered Whalumia may use this tool`,
+          reason: `${ERROR_CODES.FORBIDDEN}: only the registered DSH Xixi Bot may use this tool`,
           info: { name: 'PersonalBotError', code: ERROR_CODES.FORBIDDEN },
         }
       }
@@ -710,7 +710,7 @@ export class PersonalBotService {
     } catch (error) {
       this._log('warn', `botState failed: ${String(error?.message ?? error)}`)
       if (error instanceof PersonalBotError) return { ok: false, code: error.code, message: error.message }
-      return { ok: false, code: ERROR_CODES.INTERNAL, message: 'Unable to read the Whalumia state.' }
+      return { ok: false, code: ERROR_CODES.INTERNAL, message: 'Unable to read the DSH Xixi Bot state.' }
     }
   }
 
@@ -725,7 +725,7 @@ export class PersonalBotService {
     } catch (error) {
       throw new PersonalBotError(
         ERROR_CODES.STORAGE_UNAVAILABLE,
-        'The Whalumia session could not be read.',
+        'The DSH Xixi Bot session could not be read.',
         { cause: error },
       )
     }
@@ -775,7 +775,7 @@ export class PersonalBotService {
             ok: false,
             state: 'archived',
             code: ERROR_CODES.BOT_ARCHIVED,
-            message: 'The Whalumia session is archived. Restore it before using Whalumia.',
+            message: 'The DSH Xixi Bot session is archived. Restore it before using DSH Xixi Bot.',
             bot: publicBot(existing),
           }
         }
@@ -789,7 +789,7 @@ export class PersonalBotService {
           return {
             ok: false,
             code: ERROR_CODES.BOT_ONBOARDING_FAILED,
-            message: 'The registered Whalumia session exists, but its onboarding turn could not be started. Retry ensure.',
+            message: 'The registered DSH Xixi Bot session exists, but its onboarding turn could not be started. Retry ensure.',
           }
         }
         if (assessment.state === 'invalid' && assessment.reason !== 'session-missing') {
@@ -797,7 +797,7 @@ export class PersonalBotService {
             ok: false,
             state: 'invalid',
             code: ERROR_CODES.BOT_INVALID,
-            message: 'The registered Whalumia session no longer uses the personal-bot preset.',
+            message: 'The registered DSH Xixi Bot session no longer uses the personal-bot preset.',
             bot: publicBot(existing),
           }
         }
@@ -808,7 +808,7 @@ export class PersonalBotService {
         return {
           ok: false,
           code: ERROR_CODES.BOT_ONBOARDING_FAILED,
-          message: 'The Whalumia session was created, but its onboarding turn could not be started. Retry ensure.',
+          message: 'The DSH Xixi Bot session was created, but its onboarding turn could not be started. Retry ensure.',
         }
       }
       await this.hideRegisteredBot()
@@ -816,7 +816,7 @@ export class PersonalBotService {
     } catch (error) {
       this._log('warn', `ensureBot failed: ${String(error?.message ?? error)}`)
       if (error instanceof PersonalBotError) return { ok: false, code: error.code, message: error.message }
-      return { ok: false, code: ERROR_CODES.INTERNAL, message: 'Unable to create the Whalumia session.' }
+      return { ok: false, code: ERROR_CODES.INTERNAL, message: 'Unable to create the DSH Xixi Bot session.' }
     }
   }
 
@@ -827,7 +827,7 @@ export class PersonalBotService {
     } catch (error) {
       throw new PersonalBotError(
         ERROR_CODES.STORAGE_UNAVAILABLE,
-        'Could not create the Whalumia home directory.',
+        'Could not create the DSH Xixi Bot home directory.',
         { cause: error },
       )
     }
@@ -859,7 +859,7 @@ export class PersonalBotService {
       }
       throw new PersonalBotError(
         ERROR_CODES.INTERNAL,
-        'Could not create the Whalumia session.',
+        'Could not create the DSH Xixi Bot session.',
         { cause: error },
       )
     }
@@ -889,14 +889,14 @@ export class PersonalBotService {
     } catch (error) {
       throw new PersonalBotError(
         ERROR_CODES.STORAGE_UNAVAILABLE,
-        'Could not save the Whalumia registration.',
+        'Could not save the DSH Xixi Bot registration.',
         { cause: error },
       )
     }
     try {
       await this.ctx.sessionController.rename({ sessionId: created.sessionId, title: BOT_SESSION_TITLE })
     } catch (error) {
-      this._log('warn', `could not set the Whalumia session title: ${String(error?.message ?? error)}`)
+      this._log('warn', `could not set the DSH Xixi Bot session title: ${String(error?.message ?? error)}`)
     }
     if (typeof existing?.workspaceId === 'string' && existing.workspaceId) {
       await this._retireStaleWorkspace(existing.workspaceId)
@@ -1055,7 +1055,7 @@ export class PersonalBotService {
         throw error
       }
     }
-    throw new PersonalBotError(ERROR_CODES.INTERNAL, 'Could not create the Whalumia session.')
+    throw new PersonalBotError(ERROR_CODES.INTERNAL, 'Could not create the DSH Xixi Bot session.')
   }
 
   _mintedSessionId() {
@@ -1362,7 +1362,7 @@ export class PersonalBotService {
       const workspace = registry.get(workspaceId)
       if (workspace && (workspace.sessionIds ?? []).length === 0) {
         await registry.delete(workspaceId)
-        this._log('info', `removed the empty Whalumia workspace registration "${workspaceId}"`)
+        this._log('info', `removed the empty DSH Xixi Bot workspace registration "${workspaceId}"`)
         return
       }
     }
@@ -1373,7 +1373,7 @@ export class PersonalBotService {
       if ((workspace.sessionIds ?? []).length > 0) continue
       if (await this._canonicalDirectory(workspace.path) !== home) continue
       await registry.delete(workspace.id)
-      this._log('info', `removed the empty Whalumia workspace registration "${String(workspace.id)}"`)
+      this._log('info', `removed the empty DSH Xixi Bot workspace registration "${String(workspace.id)}"`)
     }
   }
 
@@ -1382,10 +1382,10 @@ export class PersonalBotService {
       const workspace = this.ctx.workspaceRegistry.get(workspaceId)
       if (workspace && (workspace.sessionIds ?? []).length === 0) {
         await this.ctx.workspaceRegistry.delete(workspaceId)
-        this._log('info', `removed the empty Whalumia workspace registration "${workspaceId}"`)
+        this._log('info', `removed the empty DSH Xixi Bot workspace registration "${workspaceId}"`)
       }
     } catch (error) {
-      this._log('warn', `could not remove the stale Whalumia workspace: ${String(error?.message ?? error)}`)
+      this._log('warn', `could not remove the stale DSH Xixi Bot workspace: ${String(error?.message ?? error)}`)
     }
   }
 
@@ -1627,7 +1627,7 @@ export class PersonalBotService {
         admission,
         admission === ERROR_CODES.QUEUE_FULL
           ? `the target already has ${this.config.limits.maxQueuedPerTarget} queued tasks`
-          : `the Whalumia send limit of ${this.config.limits.maxSendsPerHour} per hour was reached`,
+          : `the DSH Xixi Bot send limit of ${this.config.limits.maxSendsPerHour} per hour was reached`,
       )
     }
 
@@ -1833,11 +1833,11 @@ export class PersonalBotService {
       return
     }
     if (this._effectivePresetForAgent(agent) === BOT_PRESET_ID) {
-      await this._failTask(taskId, 'Whalumia sessions are not valid task targets')
+      await this._failTask(taskId, 'DSH Xixi Bot sessions are not valid task targets')
       return
     }
 
-    const text = `Whalumia task ${taskId}:\n${task.instruction}`
+    const text = `DSH Xixi Bot task ${taskId}:\n${task.instruction}`
     const message = createAgentTextMessage({ senderSessionId: task.botSessionId, text })
     const baselineSeq = agent.session.seq
     let withBaseline

@@ -1,4 +1,4 @@
-export const name = 'whalumia-smoke-tools';
+export const name = 'dsh-xixi-bot-smoke-tools';
 export const inject = ['tools'];
 
 export function apply(ctx) {
@@ -12,5 +12,5 @@ export function apply(ctx) {
     },
     execute: async () => ({ content: [{ type: 'text', text: 'pong' }] }),
   });
-  console.log('[whalumia-smoke] tools applied');
+  console.log('[dsh-xixi-bot-smoke] tools applied');
 }

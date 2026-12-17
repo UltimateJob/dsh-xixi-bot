@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Start an isolated DSH Web instance for developing whalumia.
+ * Start an isolated DSH Web instance for developing dsh-xixi-bot.
  *
  * The script never touches ~/.dsh, the current desktop profile, or the GUI
  * already running on port 65515. Everything it writes lives below --tmp-dir:
@@ -11,7 +11,7 @@
  *   <tmp-dir>/web.log          stdout/stderr of the DSH Web process
  *   <tmp-dir>/web.pid          PID of that process
  *   <tmp-dir>/web.url          authenticated launch URL (contains a token)
- *   <tmp-dir>/.whalumia-dev.json   state marker for this script
+ *   <tmp-dir>/.dsh-xixi-bot-dev.json   state marker for this script
  *
  * Subcommands: start (default), stop, status, url, cleanup, help.
  * Run with --help for options.
@@ -27,14 +27,14 @@ import { fileURLToPath } from 'node:url';
 
 const SCRIPT_PATH = fileURLToPath(import.meta.url);
 const REPO_ROOT = path.resolve(path.dirname(SCRIPT_PATH), '..');
-const MARKER_NAME = '.whalumia-dev.json';
-const TOOL_ID = 'whalumia-dev-web/v1';
+const MARKER_NAME = '.dsh-xixi-bot-dev.json';
+const TOOL_ID = 'dsh-xixi-bot-dev-web/v1';
 const DEFAULT_DSH_BIN = '/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh';
 const MOCK_PACKAGE_BASE = '@deepseek-ai/dsh-llm-mock';
 /** Used only when the CLI does not report its version. */
 const FALLBACK_MOCK_VERSION = '0.3.0-rc.2';
 const SEMVER_PATTERN = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
-const DEFAULT_MOCK_REPLY = 'Mock reply from DSH Whalumia dev.';
+const DEFAULT_MOCK_REPLY = 'Mock reply from DSH DSH Xixi Bot dev.';
 const DEFAULT_TIMEOUT_SECONDS = 120;
 const OWNED_ENTRIES = ['home', 'workspace', 'web.log', 'web.pid', 'web.url', 'mock.patch.yml'];
 const HARDCODED_AVOIDED_PORTS = new Set([65515]);
@@ -52,7 +52,7 @@ installs the official keyless mock LLM, and prints the authenticated URL.
 
 Options (start):
   --tmp-dir <dir>      Isolated state directory. Default: $DSH_DEV_TMP_DIR or
-                       <os tmpdir>/whalumia-dev. Must be a dedicated
+                       <os tmpdir>/dsh-xixi-bot-dev. Must be a dedicated
                        directory outside your home directory.
   --port <port>        Port passed to "dsh web". Default 0 (OS-assigned).
                        Port 65515 and the port in $DSH_WEB_URL are refused.
@@ -98,7 +98,7 @@ function parseArgv(argv) {
   }
 
   const options = {
-    tmpDir: process.env.DSH_DEV_TMP_DIR || path.join(os.tmpdir(), 'whalumia-dev'),
+    tmpDir: process.env.DSH_DEV_TMP_DIR || path.join(os.tmpdir(), 'dsh-xixi-bot-dev'),
     port: '0',
     plugin: REPO_ROOT,
     mockReply: DEFAULT_MOCK_REPLY,
@@ -164,7 +164,7 @@ function assertSafeTmpDir(rawTmpDir) {
     usageError(`refusing to use ${tmpDir} as --tmp-dir; pass a dedicated child directory under a temporary location`);
   }
   if (isSameOrInside(home, tmpDir)) {
-    usageError(`refusing --tmp-dir inside your home directory (${tmpDir}); use a dedicated directory under os.tmpdir() such as /tmp/whalumia-dev`);
+    usageError(`refusing --tmp-dir inside your home directory (${tmpDir}); use a dedicated directory under os.tmpdir() such as /tmp/dsh-xixi-bot-dev`);
   }
   if (isSameOrInside(repo, tmpDir)) {
     usageError(`refusing --tmp-dir inside the repository (${tmpDir})`);

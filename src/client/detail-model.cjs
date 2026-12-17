@@ -4,8 +4,8 @@
 // task results the Bot received, which of them the user has seen, the desktop
 // notification switch, and the small formatting the panel needs.
 
-const SEEN_RESULTS_KEY = "whalumia:seen-results:v1";
-const NOTIFICATIONS_KEY = "whalumia:desktop-notifications:v1";
+const SEEN_RESULTS_KEY = "dsh-xixi-bot:seen-results:v1";
+const NOTIFICATIONS_KEY = "dsh-xixi-bot:desktop-notifications:v1";
 const SEEN_RESULTS_LIMIT = 200;
 
 function localStore() {
@@ -108,7 +108,7 @@ function normalizeTask(row, terminal) {
 
 function normalizeCharacterStatus(body) {
   if (!body || typeof body !== "object" || body.ok !== true) {
-    throw new Error("whalumia: invalid character status");
+    throw new Error("dsh-xixi-bot: invalid character status");
   }
   const host = body.host && typeof body.host === "object" ? body.host : {};
   const counts = body.counts && typeof body.counts === "object" ? body.counts : {};
