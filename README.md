@@ -16,7 +16,7 @@
 
 ## 安装
 
-汐汐是 DeepSeek Harness 的社区插件。请先在 DSH 配好可用的模型。v0.2.0 已在 GitHub 发布，npm 发布待完成。使用下方 Git 安装命令或订阅本项目的索引即可。详见 [DSH 官方插件市场指南](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/user/guide/plugin-market.md)。
+汐汐是 DeepSeek Harness 的社区插件。请先在 DSH 配好可用的模型。v0.2.0 已发布到 GitHub 和 [npm](https://www.npmjs.com/package/dsh-xixi-bot)。请选择一种方式安装。详见 [DSH 官方插件市场指南](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/user/guide/plugin-market.md)。
 
 ### 从 GitHub 安装 v0.2.0
 
@@ -39,9 +39,9 @@ dsh plugin --profile web add "git+https://github.com/UltimateJob/dsh-xixi-bot.gi
 
 3. 添加后选择 **DSH Xixi Bot**，核对版本和来源，点击 **安装 → 立即启用**。每个版本都指向一个确定的 Git 提交。后续可在「发现」页刷新索引、查看更新。
 
-### 通过 npm 官方源安装（待发布）
+### 通过 npm 官方源安装
 
-请等待发行说明确认 npm 发布完成后再执行以下命令。桌面版请先启动一次应用，再将 `web` 换成 `desktop`。
+桌面版请先启动一次应用，再将 `web` 换成 `desktop`。
 
 ```sh
 dsh plugin --profile web add dsh-xixi-bot@0.2.0 --registry=https://registry.npmjs.org/

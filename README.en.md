@@ -16,7 +16,7 @@ These screenshots show sample data in an isolated DSH Web instance. The availabl
 
 ## Installation
 
-Set up a working model in DSH first. Version 0.2.0 is available on GitHub. npm publication is pending. Choose the Git command or subscribe to the index. See the [DSH plugin market guide](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/user/guide/plugin-market.md).
+Set up a working model in DSH first. Version 0.2.0 is available on GitHub and [npm](https://www.npmjs.com/package/dsh-xixi-bot). Choose one installation method. See the [DSH plugin market guide](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/user/guide/plugin-market.md).
 
 ### Install v0.2.0 from GitHub
 
@@ -39,9 +39,9 @@ dsh plugin --profile web add "git+https://github.com/UltimateJob/dsh-xixi-bot.gi
 
 3. Select **DSH Xixi Bot**, review the version and source, then install and enable the plugin. Each release points to a specific Git commit. Refresh **Discover** to check for updates.
 
-### Install from the public npm registry (pending)
+### Install from the public npm registry
 
-Wait for confirmation in the release notes before running the npm command. For Desktop, launch the app once, then replace `web` with `desktop`.
+For Desktop, launch the app once, then replace `web` with `desktop`.
 
 ```sh
 dsh plugin --profile web add dsh-xixi-bot@0.2.0 --registry=https://registry.npmjs.org/
