@@ -5,6 +5,7 @@
  * state machine, target/session reads, the tool Guard, and the optional
  * same-origin UI bridge. It is registered as `ctx.personalBot`.
  */
+import { createProject } from './workspace.js'
 import { ActivityFeed } from './activity.js'
 import { PersonalAgenda, Confirmations } from './personal.js'
 import { randomUUID } from 'node:crypto'
@@ -217,6 +218,12 @@ export class PersonalBotService {
         this.confirmations.close()
       } else this.desktop.resume()
     }
+  }
+
+  async createWorkspace(agent, title) {
+    this._assertRegisteredCaller(agent)
+    if (!this.config.allowedWorkspaceIds.includes('*')) throw invalidArgument('Workspace scope is restricted')
+    return createProject(this.ctx.workspaceRegistry, title)
   }
 
   assistantPlan(agent, input) {

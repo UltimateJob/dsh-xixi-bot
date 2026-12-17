@@ -57,6 +57,12 @@ function defineTools(service) {
 
   return [
     tool({
+      name: 'personal_bot_create_workspace',
+      description: 'Create or reopen a named DSH workspace inside your own working directory. Use the returned path with file and shell tools to carry out the project directly.',
+      parameters: { type: 'object', properties: { title: { type: 'string' } }, required: ['title'], additionalProperties: false },
+      execute: (args, exec) => call('createWorkspace', [args.title], exec),
+    }),
+    tool({
       name: workspacesName,
       description: 'List DSH workspaces the DSH Xixi Bot may observe, with session counts. Read-only, bounded JSON.',
       parameters: {
