@@ -10,6 +10,7 @@ function recordTool(groups, call, at) {
     const label = short(value)
     if (label) groups[group].set(label, { label, at, tool: name })
   }
+  if (['list_mcp_resources', 'list_mcp_resource_templates', 'read_mcp_resource'].includes(name)) return add('skills', name)
   if (/^mcp__[-.\w]{1,120}$/.test(name)) return add('skills', name)
   if (!['write', 'edit', 'apply_patch', 'read', 'read_image', 'web_fetch', 'skill'].includes(name)) return
   if (typeof call.arguments !== 'string' || call.arguments.length > 2_000_000) return
@@ -78,13 +79,18 @@ export class ActivityFeed {
     if (!owner) return null
     const session = ctx.agents?.get(owner)?.session
     const seq = session?.seq
-    if (!this.cache || this.cache.owner !== owner || seq !== this.cache.seq || session !== this.cache.session) {
-      const events = session?.readEvents
-        ? await session.readEvents(Math.max(session.inheritedEventCount ?? 0, seq - WINDOW), seq)
-        : (await ctx.sessionQuery.readSession(owner)).events
-      this.cache = { session, owner, seq, data: projectEvents(events, owner) }
+    let data
+    if (session && this.cache?.session.deref() === session && this.cache.seq === seq && this.cache.owner === owner) {
+      data = this.cache.data
+    } else if (session?.readEvents) {
+      const events = await session.readEvents(Math.max(session.inheritedEventCount ?? 0, seq - WINDOW), seq)
+      data = projectEvents(events, owner)
+      this.cache = { session: new WeakRef(session), owner, seq, data }
+    } else {
+      const snapshot = await ctx.sessionQuery.readSession(owner)
+      const start = Math.max(snapshot.inheritedEventCount ?? 0, snapshot.events.length - WINDOW)
+      data = projectEvents(snapshot.events.slice(start), owner)
     }
-    const { data } = this.cache
     const jobs = new Map(data.jobs.map(row => [row.id, row]))
     for (const job of ctx.get?.('jobs')?.list(owner) ?? []) {
       if (job.owner === owner) jobs.set(job.id, jobRow(job))
