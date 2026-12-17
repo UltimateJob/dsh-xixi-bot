@@ -12,7 +12,7 @@ Xixi is a personal assistant for DeepSeek Harness (DSH). She can create workspac
   <img alt="Personal preferences, cloud computer and connectors" width="32%" src="docs/settings.png">
 </p>
 
-These screenshots show sample data in an isolated DSH Web instance. The available actions depend on your tools and permissions.
+These screenshots show the main branch with sample data in an isolated DSH Web instance. The layout may differ slightly in released versions.
 
 ## Installation
 
@@ -60,7 +60,7 @@ Open [New plan](docs/create-plan.png) to choose a date and recurrence. In Settin
 - **Start a project.** Try “Create a Weekly Reports workspace, write a report template and check the file.” New projects live under `$DSH_HOME/personal-bot/home`. Xixi can use native subagents for independent parts of a task.
 - **Remember a preference.** Try “Remember, I prefer weekly reports with progress, risks and decisions.” After a completed turn, Xixi can keep a short summary or excerpt in **Activity → Recent memory** and extract long-term preferences you explicitly state. Expand **Long-term memory** to add, edit or remove entries. **Memory options** lets you clear recent memory or pause automatic updates. Pausing preserves existing entries.
 - **Follow other sessions.** Ask Xixi to send a task to a specific session. If it is busy, the task waits in a queue. Review results in the original session or ask Xixi to follow up.
-- **Track progress.** In **Activity**, inspect subagents, background jobs, skills, MCP tools, outputs, visited sites and source files. Quick actions fill in a draft for you to review.
+- **Track progress.** **Activity** shows pending approvals and active tasks first. Select an empty subagent, background job or task result row to draft an instruction. Expand populated groups to inspect progress, outputs, skills, MCP tools, visited sites and source files. Quick actions replace the draft text and keep attachments and references. You decide when to send it.
 - **Schedule a reminder.** Set one-off, daily or weekly follow-ups under **Plans**. Plans proposed by Xixi stay in draft until you enable them. DSH must be running. Recurring plans use the host’s time zone.
 - **Manage access.** Configure GitHub, GitLab, Feishu, WeCom and email connectors in **Settings**. Review requests that need your approval in **Activity**.
 

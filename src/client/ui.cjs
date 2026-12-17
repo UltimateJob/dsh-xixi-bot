@@ -32,7 +32,7 @@ const {
 } = require("./constants.cjs");
 
 const { Computer, Viewer } = require("./cloud.cjs").createCloud(React);
-const { Memory, Activity } = require("./activity.cjs").createActivity(React);
+const { Memory, Activity, activityAction } = require("./activity.cjs").createActivity(React);
 const { Controls, usePersonal } = require("./personal.cjs").createPersonalControls(React);
 const h = React.createElement;
 const { useEffect, useId, useRef, useState } = React;
@@ -428,29 +428,17 @@ const PANEL_CSS = `
 .wl-group :where(button) { font: inherit; cursor: pointer; }
 .wl-group :where(button:not(.dpb-personal__primary)) { appearance: none; padding: 0; border: 0; background: none; text-align: start; color: inherit; }
 .wl-group svg { flex: none; }
-.wl-head, .wl-head h3 button, .wl-row, .wl-row summary, .wl-icon, .wl-add, .wl-status { display: flex; align-items: center; gap: 8px; }
-.wl-head h3 { flex: 1; margin: 0; font: inherit; color: var(--dsw-alias-label-secondary); font-weight: 550; }
-.wl-head h3 button { width: 100%; min-height: 26px; gap: 6px; }
-.wl-head h3 button svg:last-child { opacity: .62; }
-.wl-head h3 button[aria-expanded=false] svg:last-child { transform: rotate(-90deg); }
+.wl-head, .wl-row summary, .wl-icon, .wl-status { display: flex; align-items: center; gap: 8px; }
 .wl-group small { font-size: 12px; color: var(--dsw-alias-label-secondary); font-weight: 400; font-variant-numeric: tabular-nums; }
-.wl-group .wl-add { justify-content: center; width: 26px; height: 26px; border-radius: 6px; color: var(--dsw-alias-label-secondary); }
-.wl-group[data-activity=memory] h3 svg:first-child { color: var(--dsw-alias-state-business-primary); }
-.wl-group .wl-note, .wl-group .wl-hint { display: grid; gap: 4px; padding-block: 4px; width: 100%; }
-.wl-group .wl-note span { white-space: pre-wrap; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; overflow: hidden; line-height: 1.65; }
-.wl-group .wl-hint { color: var(--dsw-alias-label-secondary); }
 .wl-group .wl-link { color: var(--dsw-alias-state-business-primary); font-size: 12px; line-height: 24px; }
 .wl-group .wl-danger, .wl-status[data-status=failed], .wl-editor [role=alert] { color: var(--dsw-alias-state-error-primary); }
 .wl-editor { display: grid; gap: 7px; padding-top: 6px; }
 .wl-editor .dpb-personal__primary { padding: 5px 12px; border-radius: 7px; }
 details.wl-row { display: block; }
-.wl-row summary, .wl-group button.wl-blank { list-style: none; cursor: pointer; min-height: 35px; padding: 3px 6px; border-radius: 7px; margin-inline: -6px; gap: 10px; }
-.wl-group button.wl-blank { width: calc(100% + 12px); color: var(--dsw-alias-label-secondary); }
-.wl-blank > svg { margin-inline-start: auto; }
+.wl-row summary { list-style: none; cursor: pointer; min-height: 35px; padding: 3px 6px; border-radius: 7px; margin-inline: -6px; gap: 10px; }
 .wl-row summary::-webkit-details-marker { display: none; }
 .wl-row summary:focus-visible { outline: 2px solid var(--dsw-alias-state-business-primary); }
-.wl-row summary:hover, .wl-group .wl-add:hover, .wl-group button.wl-blank:hover { background: var(--dsw-alias-bg-layer-2); }
-.wl-group .wl-note:hover small, .wl-group .wl-hint:hover, .wl-group h3 button:hover { color: var(--dsw-alias-state-business-primary); }
+.wl-row summary:hover { background: var(--dsw-alias-bg-layer-2); }
 .wl-label { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wl-label strong { font-weight: 550; }
 .wl-group[data-activity=jobs] .wl-label { font: 12px ui-monospace, monospace; }
@@ -469,7 +457,7 @@ details.wl-row { display: block; }
 .wl-status[data-status=running] { color: var(--dsw-alias-state-business-primary); }
 .wl-info { display: grid; gap: 2px; padding: 3px 0 6px 34px; overflow-wrap: anywhere; }
 @media (pointer: coarse) {
-  .wl-row summary, .wl-group button.wl-blank, .wl-head h3 button, .wl-group .wl-add { min-height: 42px; }
+  .wl-row summary { min-height: 42px; }
 }
 
 /* The drag handle on the pane's inner edge, and the divider it draws. */
@@ -2027,29 +2015,16 @@ function BotCharacterPane(props) {
   const [attention, setAttention] = useState(false);
   const needsReview = results.filter(row => row.state !== "completed" || row.deliveryFailed);
   const filtered = attention && needsReview.length ? needsReview : results;
+  const emptyResults = !results.length && phase === "ready";
   let resultsBody;
-  if (results.length === 0) {
-    resultsBody = h(
-      "div",
-      { className: "dpb-char__empty", "data-personal-bot-results-empty": "" },
-      h(
-        "p",
-        null,
-        phase === "loading" ? t("detail.results.loading") : phase === "error" ? t("detail.results.error") : t("detail.results.empty"),
-      ),
-      phase === "ready"
-        ? h(
-            "button",
-            {
-              type: "button",
-              className: "dpb-char__row-button",
-              "data-personal-bot-empty-cta": "",
-              onClick: () => onQuickAction(t("detail.empty.prompt")),
-            },
-            t("detail.empty.cta"),
-          )
-        : null,
-    );
+  if (emptyResults) {
+    resultsBody = activityAction("results", t("detail.results.title"), t("detail.results.empty"),
+      () => onQuickAction(t("detail.empty.prompt")), {
+        "data-personal-bot-results-empty": "", "data-personal-bot-empty-cta": "", title: t("detail.empty.cta"),
+      });
+  } else if (!results.length) {
+    resultsBody = h("p", { className: "dpb-char__empty", role: "status", "data-personal-bot-results-empty": "" },
+      t(phase === "error" ? "detail.results.error" : "detail.results.loading"));
   } else {
     resultsBody = h(
       "ul",
@@ -2068,7 +2043,9 @@ function BotCharacterPane(props) {
         ...(counts.unknown > 0 ? [[counts.unknown, "detail.tasks.summary.unknown"]] : []),
       ].map(([value, key]) => t(key).replace("{n}", String(value)))
     : [];
-  const summary = summaryParts.join(" · ");
+  const summary = summaryParts.length
+    ? h("p", { className: "dpb-char__summary", "data-personal-bot-summary": "" }, summaryParts.join(" · "))
+    : null;
   const hiddenActive = Math.max(0, counts.active - active.length);
   const finishedTotal = counts.total - counts.active;
   const hiddenResults = Math.max(0, finishedTotal - results.length);
@@ -2155,13 +2132,12 @@ function BotCharacterPane(props) {
     ),
     h("div", { className: "dpb-char__page", hidden: page !== "activity" },
     controls("activity"),
-    h(Memory, { t, state: personal }),
-    h(Computer, { t, state: personal, compact: true }),
     active.length > 0
       ? h(
           "section",
           { className: "dpb-char__section", "data-personal-bot-active-section": "" },
           h("h3", { className: "dpb-char__section-title" }, t("detail.tasks.title")),
+          emptyResults ? summary : null,
           h(
             "ul",
             { className: "dpb-char__list" },
@@ -2172,8 +2148,13 @@ function BotCharacterPane(props) {
             : null,
         )
       : null,
-    h(Activity, { t, state: personal, onCopy, canCopy, onOpen: props.onOpen, onQuickAction }),
-    h(
+    h(Memory, { t, state: personal }),
+    personal.data || emptyResults ? h("section", { className: "xx-feed" },
+      h("h3", { className: "dpb-char__section-title" }, t("feed.work")),
+      h(Activity, { t, state: personal, onCopy, canCopy, onOpen: props.onOpen, onQuickAction }),
+      emptyResults ? resultsBody : null,
+    ) : null,
+    emptyResults ? null : h(
       "section",
       { className: "dpb-char__section" },
       h(
@@ -2183,7 +2164,7 @@ function BotCharacterPane(props) {
         h(
           "span",
           { className: "dpb-char__section-actions" },
-          phase === "error"
+          results.length && phase === "error"
             ? h("span", { className: "dpb-char__note dpb-char__note--error", role: "status", "data-personal-bot-results-error": "" }, t("detail.results.error"))
             : null,
           h(
@@ -2204,7 +2185,7 @@ function BotCharacterPane(props) {
         needsReview.length ? h("button", { type: "button", className: "dpb-char__row-button", "aria-pressed": attention,
           onClick: () => setAttention(!attention) }, attention ? t("panel.all") : t("panel.attention") + " (" + needsReview.length + ")") : null,
       ) : null,
-      summary ? h("p", { className: "dpb-char__summary", "data-personal-bot-summary": "" }, summary) : null,
+      summary,
       hiddenResults > 0
         ? h("p", { className: "dpb-char__note", "data-personal-bot-results-more": "" }, t("detail.results.more").replace("{n}", String(hiddenResults)))
         : null,

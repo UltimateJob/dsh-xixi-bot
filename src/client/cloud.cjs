@@ -213,7 +213,7 @@ function createCloud(React) {
       state.data.requests?.length ? h("button", { type: "button", className: "dpb-personal__primary", onClick: approvals }, t("plan.confirm")) : null);
   }
 
-  function Computer({ state, t, compact = false }) {
+  function Computer({ state, t }) {
     const target = state.data?.cloud;
     const [auto, setAuto] = useState(false);
     const [form, setForm] = useState(null);
@@ -226,7 +226,6 @@ function createCloud(React) {
     const [filled, setFilled] = useState(false);
     const { draft, job } = state.data?.cloudSetup || {};
     const active = job && !["done", "error"].includes(job.stage);
-    const editable = !compact && !active;
     const secure = typeof window !== "undefined" && window.isSecureContext;
     const blank = (host, user, key) => ({ host, user, key: key || "dsh-xixi-bot_ed25519" });
     const edit = (source) => {
@@ -236,14 +235,14 @@ function createCloud(React) {
       setError(""); setInfo(""); setFilled(false); setRemove(false);
     };
     useEffect(() => {
-      if (!editable) return;
+      if (active) return;
       const source = draft || (job?.stage === "error" && job);
       if (!source) return;
       setForm(blank(source.address, source.user));
       setAuto(true); setFilled(false); setInfo(""); setError("");
       if (password.current) password.current.value = "";
-    }, [draft?.id, job?.id, job?.stage, compact]);
-    if (!state.data || (compact && !target)) return null;
+    }, [draft?.id, job?.id, job?.stage]);
+    if (!state.data) return null;
     const field = (key, label, placeholder) => h("label", null, t(label),
       h("input", { type: "text", value: form[key], autoComplete: "off", spellCheck: false,
         onChange: e => setForm({ ...form, [key]: e.target.value }), placeholder, disabled: busy }));
@@ -289,9 +288,9 @@ function createCloud(React) {
     return h("section", { className: "xx-cloud dpb-personal", "data-cloud-computer": "" },
       h("div", { className: "wl-head" }, icon(),
         h("strong", null, t("cloud.title")),
-        !form && editable && !target ? button(t("cloud.add"), () => edit(null), busy) : null,
-        target && !form && (!active || compact) ? button(t("cloud.open"), state.openCloud, busy) : null),
-      active && !compact ? h("div", { className: "xx-form" },
+        !form && !active && !target ? button(t("cloud.add"), () => edit(null), busy) : null,
+        target && !form && !active ? button(t("cloud.open"), state.openCloud, busy) : null),
+      active ? h("div", { className: "xx-form" },
         h("span", { dir: "ltr" }, job.user + "@" + job.address),
         h("p", { role: "status" }, t("setup." + job.stage)),
         job.fingerprint ? h("code", { dir: "ltr" }, job.fingerprint) : null,
@@ -317,10 +316,10 @@ function createCloud(React) {
             busy || !form.host.trim() || !form.user.trim() || (auto ? !filled || !secure : !form.key), true))) :
         target ? h(React.Fragment, null,
           h("div", { className: "wl-head xx-host" }, h("span", null, target.user + "@" + target.host + ":" + target.port),
-            !compact ? h("button", { className: "wl-link xx-more", type: "button", "aria-expanded": manage,
+            h("button", { className: "wl-link xx-more", type: "button", "aria-expanded": manage,
               title: t("cloud.manage"), "aria-label": t("cloud.manage"), disabled: busy,
-              onClick: () => { setManage(!manage); setRemove(false); } }, "•••") : null),
-          manage && !compact ? h("div", { className: "xx-manage" },
+              onClick: () => { setManage(!manage); setRemove(false); } }, "•••")),
+          manage ? h("div", { className: "xx-manage" },
             button(t("cloud.test"), probe, busy), button(t("cloud.edit"), () => edit(target), busy),
             button(t(remove ? "plan.confirmRemove" : "plan.remove"), async () => {
               if (!remove) return setRemove(true);

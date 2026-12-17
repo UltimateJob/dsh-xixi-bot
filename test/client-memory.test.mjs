@@ -60,6 +60,17 @@ test('summary remains prominent and automatic long-term entries are disclosed on
   assert.deepEqual(ui.writes.at(-1), { action: 'autoMemory', value: false })
 })
 
+test('long and multiline memory previews always expand to the unmodified text', async () => {
+  for (const text of ['一\n二\n三\n四', '🌊'.repeat(85)]) {
+    const ui = render({ recentMemory: { source: 'bot', updatedAt: 123, text } })
+    assert.equal(ui.visible(text), false)
+    await ui.click('memory.expand')
+    assert.equal(ui.visible(text), true)
+    await ui.click('memory.collapse')
+    assert.equal(ui.visible(text), false)
+  }
+})
+
 test('pausing retains explicit notes and the menu can turn automatic memory back on', async () => {
   const ui = render({ autoMemory: false, memories: [{ id: 'a', text: 'Existing note', updatedAt: 2 }] })
   assert.equal(ui.visible('memory.paused'), true)

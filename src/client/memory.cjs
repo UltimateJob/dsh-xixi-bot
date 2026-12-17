@@ -2,15 +2,14 @@
 
 const style = `
 .wl-group.xx-memory[data-activity=memory] {
-  position: relative; padding: 10px 13px 7px; color: var(--xx-ink);
-  border-radius: 12px; border: 1px solid var(--xx-line);
-  background: linear-gradient(152deg, color-mix(in srgb, #389672 5%, var(--xx-paper)), var(--xx-paper) 58%);
-  box-shadow: 0 2px 6px color-mix(in srgb, var(--xx-ink) 3%, transparent);
+  position: relative; padding: 11px 13px 8px; color: var(--xx-ink);
+  border-radius: 13px; border: 1px solid color-mix(in srgb, #389672 10%, var(--xx-line));
+  background: linear-gradient(148deg, color-mix(in srgb, #389672 6%, var(--xx-paper)), var(--xx-paper) 72%);
 }
 .xx-memory .xm-header, .xx-memory .xm-footer, .xx-memory .xm-toggle, .xx-memory .xm-square {
   display: flex; align-items: center; gap: 7px;
 }
-.xx-memory .xm-header { min-height: 24px; font-weight: 550; }
+.xx-memory .xm-header { min-height: 26px; font-weight: 600; font-size: 13.5px; }
 .xx-memory .xm-feather { color: color-mix(in srgb, #3d9e78 77%, var(--xx-ink)); }
 .xx-memory .xm-btns { position: relative; margin-inline-start: auto; }
 .xx-memory .xm-square { justify-content: center; color: var(--xx-muted); width: 26px; height: 26px; border-radius: 7px; }
@@ -25,10 +24,10 @@ const style = `
 .xx-memory .xm-text, .xx-memory .xm-empty { margin: 5px 0; font-size: 13px; line-height: 1.63; white-space: pre-wrap; overflow-wrap: anywhere; }
 .xx-memory .xm-text { color: color-mix(in srgb, var(--xx-ink) 75%, var(--xx-muted)); }
 .xx-memory .xm-empty { color: var(--xx-muted); font-size: 12.5px; margin: 8px 0; }
-.xx-memory .xm-footer { border-top: 1px solid var(--xx-line); margin-top: 12px; padding-top: 5px; }
-.xx-memory .xm-toggle { flex: 1; min-height: 28px; font-weight: 500; color: var(--xx-muted); }
+.xx-memory .xm-footer { border-top: 1px solid var(--xx-line); margin-top: 12px; padding-top: 6px; }
+.xx-memory .xm-toggle { flex: 1; min-height: 30px; font-weight: 500; color: var(--xx-muted); }
 .xx-memory .xm-toggle:hover, .xx-memory .xm-item:hover { color: var(--xx-blue); }
-.xx-memory .xm-toggle[aria-expanded=false] svg { transform: rotate(-90deg); }
+.xx-memory .xm-toggle[aria-expanded=false] svg:last-child { transform: rotate(-90deg); }
 .xx-memory .xm-item { padding: 8px 0; display: block; width: 100%; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
 .xx-memory .xm-item + .xm-item { border-top: 1px solid var(--xx-line); }
 .xx-memory .xm-item small { display: block; font-size: 11px; margin-top: 4px; }
@@ -50,6 +49,7 @@ function createMemory(React, stamp) {
       h("path", { d: {
         feather: "M5 22c1.5-4 4.6-8.2 8.8-11.7M7.1 17.8C6.8 10.8 13 4.4 22 4c-1.8 1.9-3.2 4.4-4 7l-3 1.5 2 .4c-2 3.4-6.1 5-9.9 4.9Z",
         arrow: "m6 9 6 6 6-6",
+        book: "M6 3h13v18H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm-2 16a2 2 0 0 1 2-2h13M10 3v8l2.5-2 2.5 2V3",
         add: "M12 4v16M4 12h16",
         options: "M4 12h.2M12 12h.2M20 12h.2",
       }[name], strokeWidth: name === "options" ? 3.2 : undefined }));
@@ -67,7 +67,9 @@ function createMemory(React, stamp) {
     const { memories: items = [], recentMemory: recent, autoMemory = true } = state.data;
     const open = longOpen ?? (!recent && items.length > 0);
     const full = expanded === recent?.updatedAt;
-    const text = Array.from(recent?.text || "");
+    const text = recent?.text || "";
+    const preview = Array.from(text.split("\n", 3).join("\n")).slice(0, 84).join("");
+    const truncated = preview.length < text.length;
     function dismiss() {
       setMenu(false);
       setClearAt(null);
@@ -123,12 +125,12 @@ function createMemory(React, stamp) {
               false, "wl-danger") : null) : null)),
       recent ? h(React.Fragment, null,
         h("small", { className: "xm-date", title: t("memory." + recent.source) }, t("feed.updated") + " " + stamp(recent.updatedAt)),
-        h("p", { className: "xm-text" }, text.length > 150 && !full ? text.slice(0, 150).join("") + "…" : recent.text),
-        text.length > 150 ? control(full ? "memory.collapse" : "memory.expand", () => setExpanded(full ? null : recent.updatedAt)) : null) :
+        h("p", { className: "xm-text" }, truncated && !full ? preview + "…" : text),
+        truncated ? control(full ? "memory.collapse" : "memory.expand", () => setExpanded(full ? null : recent.updatedAt)) : null) :
         h("p", { className: "xm-empty" }, t(autoMemory ? "memory.empty" : "memory.off")),
       h("div", { className: "xm-footer" },
         h("button", { type: "button", className: "xm-toggle", "aria-expanded": open, onClick: () => setLongOpen(!open) },
-          icon("arrow"), t("memory.long"), items.length ? h("small", null, items.length) : null),
+          icon("book"), t("memory.long"), items.length ? h("small", null, items.length) : null, icon("arrow")),
         !draft && items.length < 50 ? h("button", { type: "button", className: "xm-square", title: t("memory.add"),
           "aria-label": t("memory.add"), onClick: add }, icon("add")) : null),
       open ? editor || h("div", { className: "xm-list" },

@@ -6,7 +6,7 @@ window.__ModuleLoader__.load({
     var exports = module.exports;
     Object.defineProperty(exports, Symbol.toStringTag, { value: "Module" });
     const __react = require("react");
-    globalThis.__DPB_BUILT_AT__ = 1797500470269;
+    globalThis.__DPB_BUILT_AT__ = 1797501534698;
     const __modules = Object.create(null);
     __modules["./constants.cjs"] = function (module, exports, require) {
 "use strict";
@@ -843,6 +843,7 @@ const zh = Object.freeze({
   "feed.edit": "查看或编辑记忆",
   "feed.older": "查看更早的记忆",
   "feed.conflict": "未保存。请保留草稿，刷新后重试。",
+  "feed.work": "工作动态",
   "feed.agents": "子智能体",
   "feed.jobs": "后台进程",
   "feed.skills": "技能与 MCP",
@@ -858,8 +859,8 @@ const zh = Object.freeze({
   "feed.killed": "已停止",
   "feed.failed": "失败",
   "feed.unknown": "状态未知",
-  "feed.start.agents": "交给子智能体处理",
-  "feed.start.jobs": "在后台运行命令",
+  "feed.start.agents": "分配独立的子任务",
+  "feed.start.jobs": "运行命令并跟踪进度",
   "feed.prompt.agents": "请启动一个子智能体，帮我处理以下任务：",
   "feed.prompt.jobs": "请在后台运行以下命令，并跟进完成情况：",
   "feed.more": "再看 {n} 项",
@@ -970,7 +971,7 @@ const zh = Object.freeze({
   "detail.runtime.directory": "工作目录",
   "detail.results.title": "任务回执",
   "detail.results.subtitle": "Bot 收到的任务结果",
-  "detail.results.empty": "任务完成后，回执会出现在这里。",
+  "detail.results.empty": "派发任务并收取结果",
   "detail.results.loading": "正在读取…",
   "detail.results.error": "读取失败，请重试。",
   "detail.results.refresh": "刷新",
@@ -1155,6 +1156,7 @@ const en = Object.freeze({
   "feed.edit": "View or edit memory",
   "feed.older": "Earlier memories",
   "feed.conflict": "Not saved. Keep a copy and reload before retrying.",
+  "feed.work": "Work activity",
   "feed.agents": "Subagents",
   "feed.jobs": "Background jobs",
   "feed.skills": "Skills & MCP",
@@ -1282,7 +1284,7 @@ const en = Object.freeze({
   "detail.runtime.directory": "Working directory",
   "detail.results.title": "Recent results",
   "detail.results.subtitle": "Task results the Bot received",
-  "detail.results.empty": "No task results yet. Send the Bot a task.",
+  "detail.results.empty": "Dispatch a task and get its result",
   "detail.results.loading": "Loading…",
   "detail.results.error": "Could not load. Try again.",
   "detail.results.refresh": "Refresh",
@@ -2686,7 +2688,8 @@ module.exports = { createPersonalControls, confirmationFields };
 const paths = {
   add: "M5 12h14M12 5v14",
   arrow: "m6 9 6 6 6-6",
-  jobs: "M3 5h18v14H3zM7 9l3 3-3 3m6 0h4",
+  jobs: "M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM7 9l3 3-3 3m6 0h4",
+  results: "M9 5H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3M9 3h6v4H9zM8.5 14l2.5 2.5 5-5",
   agents: "M5 7h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2Zm7 0V3H9m0 9v3m6-3v3",
   skills: "M10 3h4v6h6v6h-6v6h-4v-6H4V9h6z",
   outputs: "M5 3h9l5 5v13H5zM14 3v5h5M9 12h6m-6 4h4",
@@ -2717,12 +2720,23 @@ function createActivity(React) {
       h("path", { d: paths[key] || paths.unknown }));
   }
 
+  function mark(kind) {
+    return h("span", { className: "xx-feed-mark" }, glyph(kind, 19));
+  }
+
+  function activityAction(kind, title, description, onClick, attributes) {
+    return h("section", { className: "wl-group", "data-activity": kind },
+      h("button", { type: "button", className: "xx-feed-action", onClick, ...attributes },
+        mark(kind),
+        h("span", null, h("strong", null, title), h("small", null, description)),
+        glyph("add", 18)));
+  }
+
   function group(t, kind, count, open, toggle, body) {
     return h("section", { className: "wl-group", "data-activity": kind },
       h("div", { className: "wl-head" },
-        h("h3", null, h("button", { type: "button", "aria-expanded": open, onClick: toggle },
-          t("feed." + kind),
-          count ? h("small", null, count) : null, glyph("arrow", 13)))),
+        h("h4", null, h("button", { type: "button", "aria-expanded": open, onClick: toggle },
+          mark(kind), t("feed." + kind), h("small", null, count), glyph("arrow", 16)))),
       open ? body : null);
   }
 
@@ -2734,10 +2748,11 @@ function createActivity(React) {
     const file = kind === "outputs" || kind === "sources";
     const picture = file && /\.(png|jpe?g|webp|gif|svg|avif)$/i.test(item.label);
     const name = agent ? item.name || t("feed.child") : null;
-    const label = file ? item.label.split(/[\\/]/).pop() : kind === "web" ? item.label.split("//")[1] : item.label;
+    const label = file ? item.label.split(/[\\/]/).pop() : kind === "web" ? item.label.replace(/^https?:\/\//, "") : item.label;
     const color = agent ? [...name].reduce((sum, ch) => sum + ch.charCodeAt(0), 0) % 5 : null;
     const status = item.status && t("feed." + item.status);
     const text = kind === "jobs" ? item.id : item.label || name;
+    const detail = [item.tool, file || kind === "web" ? item.label : null, kind === "jobs" && item.id].filter(Boolean).join(" · ");
     return h("details", { className: "wl-row", onToggle: () => setCopied(false) },
       h("summary", { title: [name, item.label, status].filter(Boolean).join(" · ") },
         h("span", { className: "wl-icon", "data-tone": color, "data-picture": picture || undefined },
@@ -2745,9 +2760,10 @@ function createActivity(React) {
         h("span", { className: "wl-label" }, name ? h("strong", null, name) : null,
           name && label ? " · " : null, label),
         status ? h("span", { className: "wl-status", "data-status": item.status, role: "img", "aria-label": status, title: status },
-          glyph(item.status === "stopping" ? "killed" : item.status, 14)) : null),
+          glyph(item.status === "stopping" ? "killed" : item.status, 14)) : null,
+        glyph("arrow", 13)),
       h("div", { className: "wl-info" },
-        h("span", null, [item.tool, item.label, kind === "jobs" && item.id].filter(Boolean).join(" · ")),
+        detail ? h("span", null, detail) : null,
         h("small", null, [status, stamp(item.at)].filter(Boolean).join(" · ")),
         h("div", { className: "wl-head" },
           agent && !item.external && onOpen ? h("button", { type: "button", className: "wl-link", onClick: () => onOpen(item.id) }, t("panel.open")) : null,
@@ -2758,27 +2774,32 @@ function createActivity(React) {
 
   function Group({ kind, items, onQuickAction, ...props }) {
     const { t } = props;
-    const [open, setOpen] = useState(true);
+    const [open, setOpen] = useState(["agents", "jobs", "outputs"].includes(kind));
     const [all, setAll] = useState(false);
-    if (!items?.length && !["agents", "jobs"].includes(kind)) return null;
-    const body = items?.length ? h(React.Fragment, null,
+    if (!items?.length) {
+      if (!["agents", "jobs"].includes(kind)) return null;
+      return activityAction(kind, t("feed." + kind), t("feed.start." + kind),
+        () => onQuickAction(t("feed.prompt." + kind)));
+    }
+    const body = h(React.Fragment, null,
       (all ? items : items.slice(0, 4)).map(item => h(Row, { ...props, key: item.id || item.label, kind, item })),
       items.length > 4 ? h("button", { type: "button", className: "wl-link", onClick: () => setAll(!all) },
-        all ? t("feed.less") : t("feed.more").replace("{n}", String(items.length - 4))) : null) :
-      h("button", { type: "button", className: "wl-row wl-blank", onClick: () => onQuickAction(t("feed.prompt." + kind)) },
-        h("span", { className: "wl-icon" }, glyph(kind, 15)), t("feed.start." + kind), glyph("add", 14));
-    return group(t, kind, items?.length, open, () => setOpen(!open), body);
+        all ? t("feed.less") : t("feed.more").replace("{n}", String(items.length - 4))) : null);
+    return group(t, kind, items.length, open, () => setOpen(!open), body);
   }
 
   function Activity({ state, t, ...props }) {
     if (!state.data) return null;
     const data = state.data.activity;
     if (!data) return h("p", { className: "dpb-char__note" }, t("feed.unavailable"));
-    return ["agents", "jobs", "skills", "outputs", "web", "sources"].map(kind =>
+    const primary = ["agents", "jobs"];
+    const kinds = [...primary.filter(kind => data[kind]?.length), "outputs", "skills", "web", "sources",
+      ...primary.filter(kind => !data[kind]?.length)];
+    return kinds.map(kind =>
       h(Group, { key: kind, kind, t, items: data[kind], ...props }));
   }
 
-  return { Memory, Activity };
+  return { Memory, Activity, activityAction };
 }
 
 module.exports = { createActivity };
@@ -2788,15 +2809,14 @@ module.exports = { createActivity };
 
 const style = `
 .wl-group.xx-memory[data-activity=memory] {
-  position: relative; padding: 10px 13px 7px; color: var(--xx-ink);
-  border-radius: 12px; border: 1px solid var(--xx-line);
-  background: linear-gradient(152deg, color-mix(in srgb, #389672 5%, var(--xx-paper)), var(--xx-paper) 58%);
-  box-shadow: 0 2px 6px color-mix(in srgb, var(--xx-ink) 3%, transparent);
+  position: relative; padding: 11px 13px 8px; color: var(--xx-ink);
+  border-radius: 13px; border: 1px solid color-mix(in srgb, #389672 10%, var(--xx-line));
+  background: linear-gradient(148deg, color-mix(in srgb, #389672 6%, var(--xx-paper)), var(--xx-paper) 72%);
 }
 .xx-memory .xm-header, .xx-memory .xm-footer, .xx-memory .xm-toggle, .xx-memory .xm-square {
   display: flex; align-items: center; gap: 7px;
 }
-.xx-memory .xm-header { min-height: 24px; font-weight: 550; }
+.xx-memory .xm-header { min-height: 26px; font-weight: 600; font-size: 13.5px; }
 .xx-memory .xm-feather { color: color-mix(in srgb, #3d9e78 77%, var(--xx-ink)); }
 .xx-memory .xm-btns { position: relative; margin-inline-start: auto; }
 .xx-memory .xm-square { justify-content: center; color: var(--xx-muted); width: 26px; height: 26px; border-radius: 7px; }
@@ -2811,10 +2831,10 @@ const style = `
 .xx-memory .xm-text, .xx-memory .xm-empty { margin: 5px 0; font-size: 13px; line-height: 1.63; white-space: pre-wrap; overflow-wrap: anywhere; }
 .xx-memory .xm-text { color: color-mix(in srgb, var(--xx-ink) 75%, var(--xx-muted)); }
 .xx-memory .xm-empty { color: var(--xx-muted); font-size: 12.5px; margin: 8px 0; }
-.xx-memory .xm-footer { border-top: 1px solid var(--xx-line); margin-top: 12px; padding-top: 5px; }
-.xx-memory .xm-toggle { flex: 1; min-height: 28px; font-weight: 500; color: var(--xx-muted); }
+.xx-memory .xm-footer { border-top: 1px solid var(--xx-line); margin-top: 12px; padding-top: 6px; }
+.xx-memory .xm-toggle { flex: 1; min-height: 30px; font-weight: 500; color: var(--xx-muted); }
 .xx-memory .xm-toggle:hover, .xx-memory .xm-item:hover { color: var(--xx-blue); }
-.xx-memory .xm-toggle[aria-expanded=false] svg { transform: rotate(-90deg); }
+.xx-memory .xm-toggle[aria-expanded=false] svg:last-child { transform: rotate(-90deg); }
 .xx-memory .xm-item { padding: 8px 0; display: block; width: 100%; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
 .xx-memory .xm-item + .xm-item { border-top: 1px solid var(--xx-line); }
 .xx-memory .xm-item small { display: block; font-size: 11px; margin-top: 4px; }
@@ -2836,6 +2856,7 @@ function createMemory(React, stamp) {
       h("path", { d: {
         feather: "M5 22c1.5-4 4.6-8.2 8.8-11.7M7.1 17.8C6.8 10.8 13 4.4 22 4c-1.8 1.9-3.2 4.4-4 7l-3 1.5 2 .4c-2 3.4-6.1 5-9.9 4.9Z",
         arrow: "m6 9 6 6 6-6",
+        book: "M6 3h13v18H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm-2 16a2 2 0 0 1 2-2h13M10 3v8l2.5-2 2.5 2V3",
         add: "M12 4v16M4 12h16",
         options: "M4 12h.2M12 12h.2M20 12h.2",
       }[name], strokeWidth: name === "options" ? 3.2 : undefined }));
@@ -2853,7 +2874,9 @@ function createMemory(React, stamp) {
     const { memories: items = [], recentMemory: recent, autoMemory = true } = state.data;
     const open = longOpen ?? (!recent && items.length > 0);
     const full = expanded === recent?.updatedAt;
-    const text = Array.from(recent?.text || "");
+    const text = recent?.text || "";
+    const preview = Array.from(text.split("\n", 3).join("\n")).slice(0, 84).join("");
+    const truncated = preview.length < text.length;
     function dismiss() {
       setMenu(false);
       setClearAt(null);
@@ -2909,12 +2932,12 @@ function createMemory(React, stamp) {
               false, "wl-danger") : null) : null)),
       recent ? h(React.Fragment, null,
         h("small", { className: "xm-date", title: t("memory." + recent.source) }, t("feed.updated") + " " + stamp(recent.updatedAt)),
-        h("p", { className: "xm-text" }, text.length > 150 && !full ? text.slice(0, 150).join("") + "…" : recent.text),
-        text.length > 150 ? control(full ? "memory.collapse" : "memory.expand", () => setExpanded(full ? null : recent.updatedAt)) : null) :
+        h("p", { className: "xm-text" }, truncated && !full ? preview + "…" : text),
+        truncated ? control(full ? "memory.collapse" : "memory.expand", () => setExpanded(full ? null : recent.updatedAt)) : null) :
         h("p", { className: "xm-empty" }, t(autoMemory ? "memory.empty" : "memory.off")),
       h("div", { className: "xm-footer" },
         h("button", { type: "button", className: "xm-toggle", "aria-expanded": open, onClick: () => setLongOpen(!open) },
-          icon("arrow"), t("memory.long"), items.length ? h("small", null, items.length) : null),
+          icon("book"), t("memory.long"), items.length ? h("small", null, items.length) : null, icon("arrow")),
         !draft && items.length < 50 ? h("button", { type: "button", className: "xm-square", title: t("memory.add"),
           "aria-label": t("memory.add"), onClick: add }, icon("add")) : null),
       open ? editor || h("div", { className: "xm-list" },
@@ -3338,7 +3361,7 @@ function createCloud(React) {
       state.data.requests?.length ? h("button", { type: "button", className: "dpb-personal__primary", onClick: approvals }, t("plan.confirm")) : null);
   }
 
-  function Computer({ state, t, compact = false }) {
+  function Computer({ state, t }) {
     const target = state.data?.cloud;
     const [auto, setAuto] = useState(false);
     const [form, setForm] = useState(null);
@@ -3351,7 +3374,6 @@ function createCloud(React) {
     const [filled, setFilled] = useState(false);
     const { draft, job } = state.data?.cloudSetup || {};
     const active = job && !["done", "error"].includes(job.stage);
-    const editable = !compact && !active;
     const secure = typeof window !== "undefined" && window.isSecureContext;
     const blank = (host, user, key) => ({ host, user, key: key || "dsh-xixi-bot_ed25519" });
     const edit = (source) => {
@@ -3361,14 +3383,14 @@ function createCloud(React) {
       setError(""); setInfo(""); setFilled(false); setRemove(false);
     };
     useEffect(() => {
-      if (!editable) return;
+      if (active) return;
       const source = draft || (job?.stage === "error" && job);
       if (!source) return;
       setForm(blank(source.address, source.user));
       setAuto(true); setFilled(false); setInfo(""); setError("");
       if (password.current) password.current.value = "";
-    }, [draft?.id, job?.id, job?.stage, compact]);
-    if (!state.data || (compact && !target)) return null;
+    }, [draft?.id, job?.id, job?.stage]);
+    if (!state.data) return null;
     const field = (key, label, placeholder) => h("label", null, t(label),
       h("input", { type: "text", value: form[key], autoComplete: "off", spellCheck: false,
         onChange: e => setForm({ ...form, [key]: e.target.value }), placeholder, disabled: busy }));
@@ -3414,9 +3436,9 @@ function createCloud(React) {
     return h("section", { className: "xx-cloud dpb-personal", "data-cloud-computer": "" },
       h("div", { className: "wl-head" }, icon(),
         h("strong", null, t("cloud.title")),
-        !form && editable && !target ? button(t("cloud.add"), () => edit(null), busy) : null,
-        target && !form && (!active || compact) ? button(t("cloud.open"), state.openCloud, busy) : null),
-      active && !compact ? h("div", { className: "xx-form" },
+        !form && !active && !target ? button(t("cloud.add"), () => edit(null), busy) : null,
+        target && !form && !active ? button(t("cloud.open"), state.openCloud, busy) : null),
+      active ? h("div", { className: "xx-form" },
         h("span", { dir: "ltr" }, job.user + "@" + job.address),
         h("p", { role: "status" }, t("setup." + job.stage)),
         job.fingerprint ? h("code", { dir: "ltr" }, job.fingerprint) : null,
@@ -3442,10 +3464,10 @@ function createCloud(React) {
             busy || !form.host.trim() || !form.user.trim() || (auto ? !filled || !secure : !form.key), true))) :
         target ? h(React.Fragment, null,
           h("div", { className: "wl-head xx-host" }, h("span", null, target.user + "@" + target.host + ":" + target.port),
-            !compact ? h("button", { className: "wl-link xx-more", type: "button", "aria-expanded": manage,
+            h("button", { className: "wl-link xx-more", type: "button", "aria-expanded": manage,
               title: t("cloud.manage"), "aria-label": t("cloud.manage"), disabled: busy,
-              onClick: () => { setManage(!manage); setRemove(false); } }, "•••") : null),
-          manage && !compact ? h("div", { className: "xx-manage" },
+              onClick: () => { setManage(!manage); setRemove(false); } }, "•••")),
+          manage ? h("div", { className: "xx-manage" },
             button(t("cloud.test"), probe, busy), button(t("cloud.edit"), () => edit(target), busy),
             button(t(remove ? "plan.confirmRemove" : "plan.remove"), async () => {
               if (!remove) return setRemove(true);
@@ -3537,22 +3559,45 @@ module.exports = `
 .dpb-char__pages button:hover { color: var(--xx-ink); }
 .dpb-char__pages button[aria-pressed=true] { background: var(--xx-paper); color: var(--xx-ink); box-shadow: 0 1px 4px var(--xx-line), 0 0 0 1px var(--xx-line); }
 .dpb-char__page { padding: 15px 16px 28px; gap: 17px; }
-.dpb-char__page .dpb-char__section-title, .wl-head h3 { font-size: 13px; color: var(--xx-ink); font-weight: 600; }
-.wl-group .wl-head h3 small { min-width: 18px; text-align: center; font-size: 11px; background: var(--xx-surface); border-radius: 5px; padding-inline: 4px; }
-.wl-group[data-activity=memory] {
-  border-radius: 13px; border: 1px solid var(--xx-edge);
-  padding: 9px 12px 10px; background: linear-gradient(140deg, var(--xx-wash), var(--xx-paper));
+.dpb-char__page .dpb-char__section-title { font-size: 13px; color: var(--xx-ink); font-weight: 600; }
+.xx-feed > h3 { margin-bottom: 5px; }
+.xx-feed .wl-group { position: relative; --xx-mark: var(--xx-blue); }
+.xx-feed .wl-group + .wl-group::before {
+  content: ""; position: absolute; inset: 0 3px auto 42px; height: 1px; background: var(--xx-line);
 }
-.wl-group .wl-note { gap: 5px; }
-.wl-group .wl-note span { order: -1; font-size: 13px; }
-.wl-group .wl-note small { font-size: 11px; }
-.wl-group .wl-hint { font-size: 12.5px; }
-.wl-group .wl-add { background: var(--xx-paper); border: 1px solid var(--xx-edge); color: var(--xx-blue); width: 23px; height: 23px; }
-.wl-row summary, .wl-group button.wl-blank { min-height: 36px; }
+.xx-feed [data-activity=agents] { --xx-mark: #7961d9; }
+.xx-feed [data-activity=jobs] { --xx-mark: #188a88; }
+.xx-feed [data-activity=outputs], .xx-feed [data-activity=sources] { --xx-mark: #bd7622; }
+.xx-feed .xx-feed-mark {
+  display: grid; place-items: center; flex: none; width: 30px; height: 30px; border-radius: 9px;
+  color: color-mix(in srgb, var(--xx-mark) 88%, var(--xx-ink));
+  background: color-mix(in srgb, var(--xx-mark) 10%, var(--xx-paper));
+}
+.xx-feed h4 { width: 100%; margin: 0; font: inherit; }
+.xx-feed h4 button, .xx-feed .xx-feed-action {
+  display: flex; align-items: center; gap: 10px; padding: 8px 7px 8px 2px; width: 100%;
+  min-height: 48px; border-radius: 9px; font-size: 13.5px; font-weight: 550; color: var(--xx-ink);
+}
+.xx-feed .xx-feed-action { min-height: 58px; }
+.xx-feed .xx-feed-action strong { display: block; font-weight: inherit; }
+.xx-feed .xx-feed-action small { display: block; margin-top: 1px; font-size: 12px; color: var(--xx-muted); }
+.xx-feed h4 small { margin-left: -4px; font-size: 12px; }
+.xx-feed h4 button > svg, .xx-feed-action > svg { margin-inline-start: auto; color: var(--xx-muted); }
+.xx-feed h4 button:hover, .xx-feed .xx-feed-action:hover { background: var(--xx-surface); }
+.xx-feed h4 button:hover > svg, .xx-feed-action:hover > svg { color: var(--xx-blue); }
+.xx-feed button:focus-visible { outline: 2px solid var(--xx-blue); outline-offset: 1px; }
+.xx-feed .wl-row { margin: 0 7px 0 9px; }
+.xx-feed .wl-row:last-child { padding-bottom: 7px; }
+.xx-feed .wl-row summary { gap: 9px; color: var(--xx-muted); }
+.xx-feed .wl-row summary > svg { color: var(--xx-muted); opacity: .75; }
+.xx-feed h4 button[aria-expanded=false] > svg, .xx-feed .wl-row:not([open]) summary > svg { transform: rotate(-90deg); }
+.xx-feed .wl-row[open] summary { color: var(--xx-ink); background: var(--xx-wash); }
+.xx-feed .wl-row[open] .wl-label { white-space: normal; overflow-wrap: anywhere; }
+.xx-feed .wl-row .wl-info { padding-top: 6px; font-size: 12px; }
+.xx-feed .wl-icon[data-tone] { corner-shape: round; }
+.xx-feed .wl-status { flex: none; }
+.xx-feed .wl-group > .wl-link { margin: 2px 0 9px 42px; }
 .wl-icon { color: color-mix(in srgb, var(--xx-blue) 45%, var(--xx-muted)); background: var(--xx-wash); border-radius: 7px; }
-.wl-row[open] summary, .wl-group button.wl-blank:hover { background: var(--xx-wash); }
-.wl-head h3 button svg:last-child { margin-left: auto; color: var(--xx-muted); }
-.wl-group[data-activity=memory] h3 button svg:last-child { margin-left: 0; }
 .dpb-char__page .dpb-char__section-head { min-height: 23px; }
 .dpb-char__section .dpb-char__row-button, .dpb-char__refresh, .dpb-char__result-ask, .dpb-char__result-copy { font-weight: 500; min-height: 24px; }
 .dpb-personal .dpb-personal__primary { padding: 7px 13px; border-radius: 9px; font-size: 13px; background: var(--xx-blue); }
@@ -3563,16 +3608,18 @@ module.exports = `
 .dpb-char__section .dpb-char__refresh:hover { background: var(--xx-surface); color: var(--xx-ink); }
 .dpb-char__page .dpb-char__empty { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; }
 .dpb-char__empty p { margin: 0; flex: 1 0 160px; }
-.dpb-char__empty [data-personal-bot-empty-cta] { padding-inline: 8px; border-radius: 7px; background: var(--xx-wash); }
 .dpb-personal__item { gap: 4px; }
 .dpb-personal__item > .dpb-char__section-head { justify-content: start; gap: 6px; margin-top: 4px; }
 .dpb-personal__item .dpb-char__row-button { padding: 3px 9px; border-radius: 7px; background: var(--xx-surface); color: var(--xx-muted); }
 .dpb-personal__item .dpb-char__row-button:hover { background: var(--xx-wash); color: var(--xx-blue); }
 .dpb-personal__item strong { font-weight: 550; }
 .dpb-char__page .dpb-char__action {
-  background: var(--xx-surface); border: 1px solid transparent; border-radius: 10px; gap: 6px; padding: 9px 3px;
+  background: var(--xx-paper); border: 1px solid var(--xx-line); border-radius: 11px; gap: 7px; padding: 11px 3px;
+  font-size: 12.5px; font-weight: 500; color: var(--xx-ink);
 }
-.dpb-char__page .dpb-char__action svg { color: var(--xx-muted); }
+.dpb-char__page .dpb-char__action svg { color: var(--xx-blue); width: 19px; height: 19px; }
+.dpb-char__page [data-personal-bot-quick=workspaces] svg { color: color-mix(in srgb, #ce8b30 88%, var(--xx-ink)); }
+.dpb-char__page [data-personal-bot-quick=tasks] svg { color: color-mix(in srgb, #229c7b 88%, var(--xx-ink)); }
 .dpb-char__page .dpb-char__action:hover { background: var(--xx-wash); border-color: var(--xx-edge); }
 .dpb-char__page .dpb-char__action:hover, .dpb-char__page .dpb-char__action:hover svg { color: var(--xx-blue); }
 .dpb-personal textarea, .dpb-personal input, .dpb-personal select { background: var(--xx-paper); border-color: var(--dsw-alias-border-l2); color: var(--xx-ink); }
@@ -3761,7 +3808,7 @@ const {
 } = require("./constants.cjs");
 
 const { Computer, Viewer } = require("./cloud.cjs").createCloud(React);
-const { Memory, Activity } = require("./activity.cjs").createActivity(React);
+const { Memory, Activity, activityAction } = require("./activity.cjs").createActivity(React);
 const { Controls, usePersonal } = require("./personal.cjs").createPersonalControls(React);
 const h = React.createElement;
 const { useEffect, useId, useRef, useState } = React;
@@ -4157,29 +4204,17 @@ const PANEL_CSS = `
 .wl-group :where(button) { font: inherit; cursor: pointer; }
 .wl-group :where(button:not(.dpb-personal__primary)) { appearance: none; padding: 0; border: 0; background: none; text-align: start; color: inherit; }
 .wl-group svg { flex: none; }
-.wl-head, .wl-head h3 button, .wl-row, .wl-row summary, .wl-icon, .wl-add, .wl-status { display: flex; align-items: center; gap: 8px; }
-.wl-head h3 { flex: 1; margin: 0; font: inherit; color: var(--dsw-alias-label-secondary); font-weight: 550; }
-.wl-head h3 button { width: 100%; min-height: 26px; gap: 6px; }
-.wl-head h3 button svg:last-child { opacity: .62; }
-.wl-head h3 button[aria-expanded=false] svg:last-child { transform: rotate(-90deg); }
+.wl-head, .wl-row summary, .wl-icon, .wl-status { display: flex; align-items: center; gap: 8px; }
 .wl-group small { font-size: 12px; color: var(--dsw-alias-label-secondary); font-weight: 400; font-variant-numeric: tabular-nums; }
-.wl-group .wl-add { justify-content: center; width: 26px; height: 26px; border-radius: 6px; color: var(--dsw-alias-label-secondary); }
-.wl-group[data-activity=memory] h3 svg:first-child { color: var(--dsw-alias-state-business-primary); }
-.wl-group .wl-note, .wl-group .wl-hint { display: grid; gap: 4px; padding-block: 4px; width: 100%; }
-.wl-group .wl-note span { white-space: pre-wrap; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; overflow: hidden; line-height: 1.65; }
-.wl-group .wl-hint { color: var(--dsw-alias-label-secondary); }
 .wl-group .wl-link { color: var(--dsw-alias-state-business-primary); font-size: 12px; line-height: 24px; }
 .wl-group .wl-danger, .wl-status[data-status=failed], .wl-editor [role=alert] { color: var(--dsw-alias-state-error-primary); }
 .wl-editor { display: grid; gap: 7px; padding-top: 6px; }
 .wl-editor .dpb-personal__primary { padding: 5px 12px; border-radius: 7px; }
 details.wl-row { display: block; }
-.wl-row summary, .wl-group button.wl-blank { list-style: none; cursor: pointer; min-height: 35px; padding: 3px 6px; border-radius: 7px; margin-inline: -6px; gap: 10px; }
-.wl-group button.wl-blank { width: calc(100% + 12px); color: var(--dsw-alias-label-secondary); }
-.wl-blank > svg { margin-inline-start: auto; }
+.wl-row summary { list-style: none; cursor: pointer; min-height: 35px; padding: 3px 6px; border-radius: 7px; margin-inline: -6px; gap: 10px; }
 .wl-row summary::-webkit-details-marker { display: none; }
 .wl-row summary:focus-visible { outline: 2px solid var(--dsw-alias-state-business-primary); }
-.wl-row summary:hover, .wl-group .wl-add:hover, .wl-group button.wl-blank:hover { background: var(--dsw-alias-bg-layer-2); }
-.wl-group .wl-note:hover small, .wl-group .wl-hint:hover, .wl-group h3 button:hover { color: var(--dsw-alias-state-business-primary); }
+.wl-row summary:hover { background: var(--dsw-alias-bg-layer-2); }
 .wl-label { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wl-label strong { font-weight: 550; }
 .wl-group[data-activity=jobs] .wl-label { font: 12px ui-monospace, monospace; }
@@ -4198,7 +4233,7 @@ details.wl-row { display: block; }
 .wl-status[data-status=running] { color: var(--dsw-alias-state-business-primary); }
 .wl-info { display: grid; gap: 2px; padding: 3px 0 6px 34px; overflow-wrap: anywhere; }
 @media (pointer: coarse) {
-  .wl-row summary, .wl-group button.wl-blank, .wl-head h3 button, .wl-group .wl-add { min-height: 42px; }
+  .wl-row summary { min-height: 42px; }
 }
 
 /* The drag handle on the pane's inner edge, and the divider it draws. */
@@ -5756,29 +5791,16 @@ function BotCharacterPane(props) {
   const [attention, setAttention] = useState(false);
   const needsReview = results.filter(row => row.state !== "completed" || row.deliveryFailed);
   const filtered = attention && needsReview.length ? needsReview : results;
+  const emptyResults = !results.length && phase === "ready";
   let resultsBody;
-  if (results.length === 0) {
-    resultsBody = h(
-      "div",
-      { className: "dpb-char__empty", "data-personal-bot-results-empty": "" },
-      h(
-        "p",
-        null,
-        phase === "loading" ? t("detail.results.loading") : phase === "error" ? t("detail.results.error") : t("detail.results.empty"),
-      ),
-      phase === "ready"
-        ? h(
-            "button",
-            {
-              type: "button",
-              className: "dpb-char__row-button",
-              "data-personal-bot-empty-cta": "",
-              onClick: () => onQuickAction(t("detail.empty.prompt")),
-            },
-            t("detail.empty.cta"),
-          )
-        : null,
-    );
+  if (emptyResults) {
+    resultsBody = activityAction("results", t("detail.results.title"), t("detail.results.empty"),
+      () => onQuickAction(t("detail.empty.prompt")), {
+        "data-personal-bot-results-empty": "", "data-personal-bot-empty-cta": "", title: t("detail.empty.cta"),
+      });
+  } else if (!results.length) {
+    resultsBody = h("p", { className: "dpb-char__empty", role: "status", "data-personal-bot-results-empty": "" },
+      t(phase === "error" ? "detail.results.error" : "detail.results.loading"));
   } else {
     resultsBody = h(
       "ul",
@@ -5797,7 +5819,9 @@ function BotCharacterPane(props) {
         ...(counts.unknown > 0 ? [[counts.unknown, "detail.tasks.summary.unknown"]] : []),
       ].map(([value, key]) => t(key).replace("{n}", String(value)))
     : [];
-  const summary = summaryParts.join(" · ");
+  const summary = summaryParts.length
+    ? h("p", { className: "dpb-char__summary", "data-personal-bot-summary": "" }, summaryParts.join(" · "))
+    : null;
   const hiddenActive = Math.max(0, counts.active - active.length);
   const finishedTotal = counts.total - counts.active;
   const hiddenResults = Math.max(0, finishedTotal - results.length);
@@ -5884,13 +5908,12 @@ function BotCharacterPane(props) {
     ),
     h("div", { className: "dpb-char__page", hidden: page !== "activity" },
     controls("activity"),
-    h(Memory, { t, state: personal }),
-    h(Computer, { t, state: personal, compact: true }),
     active.length > 0
       ? h(
           "section",
           { className: "dpb-char__section", "data-personal-bot-active-section": "" },
           h("h3", { className: "dpb-char__section-title" }, t("detail.tasks.title")),
+          emptyResults ? summary : null,
           h(
             "ul",
             { className: "dpb-char__list" },
@@ -5901,8 +5924,13 @@ function BotCharacterPane(props) {
             : null,
         )
       : null,
-    h(Activity, { t, state: personal, onCopy, canCopy, onOpen: props.onOpen, onQuickAction }),
-    h(
+    h(Memory, { t, state: personal }),
+    personal.data || emptyResults ? h("section", { className: "xx-feed" },
+      h("h3", { className: "dpb-char__section-title" }, t("feed.work")),
+      h(Activity, { t, state: personal, onCopy, canCopy, onOpen: props.onOpen, onQuickAction }),
+      emptyResults ? resultsBody : null,
+    ) : null,
+    emptyResults ? null : h(
       "section",
       { className: "dpb-char__section" },
       h(
@@ -5912,7 +5940,7 @@ function BotCharacterPane(props) {
         h(
           "span",
           { className: "dpb-char__section-actions" },
-          phase === "error"
+          results.length && phase === "error"
             ? h("span", { className: "dpb-char__note dpb-char__note--error", role: "status", "data-personal-bot-results-error": "" }, t("detail.results.error"))
             : null,
           h(
@@ -5933,7 +5961,7 @@ function BotCharacterPane(props) {
         needsReview.length ? h("button", { type: "button", className: "dpb-char__row-button", "aria-pressed": attention,
           onClick: () => setAttention(!attention) }, attention ? t("panel.all") : t("panel.attention") + " (" + needsReview.length + ")") : null,
       ) : null,
-      summary ? h("p", { className: "dpb-char__summary", "data-personal-bot-summary": "" }, summary) : null,
+      summary,
       hiddenResults > 0
         ? h("p", { className: "dpb-char__note", "data-personal-bot-results-more": "" }, t("detail.results.more").replace("{n}", String(hiddenResults)))
         : null,

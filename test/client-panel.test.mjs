@@ -1414,6 +1414,7 @@ test("the character pane offers a dispatch prompt only when it is ready and has 
   assert.match(collectText(empty), /detail\.results\.empty/);
   const cta = findButton(ready, "data-personal-bot-empty-cta");
   assert.ok(cta);
+  assert.equal(findButton(ready, "data-personal-bot-results-refresh"), null);
   cta.props.onClick();
   assert.deepEqual(prompts, ["detail.empty.prompt"]);
 
@@ -1421,7 +1422,12 @@ test("the character pane offers a dispatch prompt only when it is ready and has 
     const busy = renderPaneComponent(PanelModule.BotCharacterPane, paneProps({ active: [], results: [], phase }));
     assert.match(collectText(findNode(busy.tree, (node) => hasProp(node, "data-personal-bot-results-empty"))), new RegExp(`detail\\.results\\.${phase}`));
     assert.equal(findButton(busy, "data-personal-bot-empty-cta"), null);
+    if (phase === "error") assert.ok(findButton(busy, "data-personal-bot-results-refresh"));
   }
+  const running = renderPaneComponent(PanelModule.BotCharacterPane, paneProps({
+    results: [], counts: { total: 2, active: 2, completed: 0, failed: 0 },
+  }));
+  assert.equal(collectNodes(running.tree, node => hasProp(node, "data-personal-bot-summary")).length, 1);
   assert.equal(findNode(ready.tree, (node) => hasProp(node, "data-personal-bot-results-error")), null);
 });
 
@@ -2101,6 +2107,41 @@ test("the activity panel switches to plans and settings and opens the actual tas
   });
   findNode(active.tree, node => node.type === "button").props.onClick();
   assert.deepEqual(opened, ["session-a1"]);
+});
+
+test("a configured cloud computer appears only in settings, leaving approvals and work in activity", () => {
+  const personal = { data: { cloud: { host: "example.invalid", user: "xixi", port: 22 }, requests: [{ id: "request" }] } };
+  const renderer = renderPaneComponent(PanelModule.BotCharacterPane, paneProps({ personal }));
+  const [activity, plans, settings] = collectNodes(renderer.tree, node => node.props.className === "dpb-char__page");
+  const computers = page => collectNodes(page, node => node.type?.name === "Computer");
+  assert.deepEqual([activity, plans, settings].map(page => computers(page).length), [0, 0, 1]);
+  assert.equal(computers(settings)[0].props.state, personal);
+  assert.ok(findNode(activity, node => node.type?.name === "Controls" && node.props.page === "activity"));
+  assert.ok(findNode(activity, node => node.type?.name === "Activity"));
+  assert.ok(findNode(activity, node => node.type?.name === "Memory"));
+});
+
+test("empty activity rows compose one prompt each and only populated groups expand", () => {
+  const { Activity } = requireCjs("../src/client/activity.cjs").createActivity(fakeReact);
+  const prompts = [];
+  const slots = activity => Activity({ state: { data: { activity } }, t: paneT, onQuickAction: prompt => prompts.push(prompt) });
+  for (const kind of ["agents", "jobs"]) {
+    const slot = slots({}).find(node => node.props.kind === kind);
+    const group = renderPaneComponent(slot.type, slot.props);
+    const buttons = collectNodes(group.tree, node => node.type === "button");
+    assert.equal(buttons.length, 1);
+    assert.equal(buttons[0].props["aria-expanded"], undefined);
+    buttons[0].props.onClick();
+  }
+  assert.deepEqual(prompts, ["feed.prompt.agents", "feed.prompt.jobs"]);
+  const populated = slots({ jobs: [{ id: "job", label: "npm test", status: "running" }], web: [{ label: "https://example.invalid" }] });
+  assert.equal(populated[0].props.kind, "jobs");
+  const web = populated.find(node => node.props.kind === "web");
+  const group = renderPaneComponent(web.type, web.props);
+  assert.equal(findComponent(group, "Row"), null);
+  findNode(group.tree, node => node.props["aria-expanded"] === false).props.onClick();
+  group.flush();
+  assert.equal(findComponent(group, "Row").props.item.label, "https://example.invalid");
 });
 
 test("approval details preserve multiline content and unexpected fields as plain text", () => {
