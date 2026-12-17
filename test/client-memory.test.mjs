@@ -81,3 +81,17 @@ test('pausing retains explicit notes and the menu can turn automatic memory back
   assert.deepEqual(ui.writes, [{ action: 'autoMemory', value: true }])
   assert.deepEqual(Object.keys(locales.zh), Object.keys(locales.en))
 })
+
+test('legacy excerpts stay outside the summary and unreviewed notes have a separate owner view', async () => {
+  const view = render({
+    recentMemory: { source: 'local', text: '你有自己的电脑吗？', updatedAt: 1 },
+    memories: [{ source: 'local', text: 'old note', updatedAt: 1, id: 'old' }],
+    memoryStatus: { phase: 'pending' },
+  })
+  assert.equal(view.visible('你有自己的电脑吗？'), false)
+  assert.equal(view.visible('memory.pending'), true)
+  assert.equal(view.find('memory.long')['aria-expanded'], false)
+  await view.click('memory.long')
+  assert.equal(view.visible('memory.legacy · 1'), true)
+  assert.equal(view.visible('memory.review'), true)
+})

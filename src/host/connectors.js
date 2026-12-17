@@ -1,5 +1,5 @@
 /**
- * The Bot platform's own connectors: GitHub, Feishu, WeCom, and email.
+ * The Bot platform's own connectors: GitHub, GitLab, Feishu, WeCom, and email.
  *
  * Nothing here depends on another plugin. Each connector is a small API
  * client that takes its credentials from the plugin's private storage, can
@@ -12,14 +12,44 @@ import tls from 'node:tls'
 
 const TIMEOUT_MS = 15000
 const MAX_TEXT = 20000
-
 const text = (value) => (typeof value === 'string' ? value.trim() : '')
 const enc = encodeURIComponent
-const base = (value, fallback) => (text(value) || fallback).replace(/\/+$/, '')
+
+// Expose only messages generated here. A provider's response body, an IMAP
+// greeting or an exception from fetch may include credentials or a signed URL.
+class ConnectorError extends Error {}
+
+const UNKNOWN_WRITE = 'The provider did not confirm the write. Check the destination before retrying.'
+
+function expectResult(valid) {
+  if (!valid) throw new ConnectorError('Unexpected connector response')
+}
+
+function identity(label, value, token) {
+  const name = text(value)
+  expectResult(name && name.length <= 256 && !/\s/.test(name) && name !== token && !(token.length >= 8 && name.includes(token)))
+  return label + ': ' + name
+}
+
+function verifyIssue(id, url) {
+  if (!(Number.isSafeInteger(id) && id > 0 && /^https?:\/\/\S+$/i.test(text(url)))) {
+    throw new ConnectorError(UNKNOWN_WRITE)
+  }
+}
+
+function base(value, fallback) {
+  const raw = text(value) || fallback
+  const url = URL.canParse(raw) ? new URL(raw) : null
+  if (!url || !['https:', 'http:'].includes(url.protocol) || url.username || url.password || /[?#\s\\]/.test(raw)) {
+    throw new ConnectorError('Use a connector base URL without credentials, query or fragment')
+  }
+  return url.href.replace(/\/+$/, '')
+}
 
 function required(config, key, label) {
   const value = text(config?.[key])
-  if (!value) throw new Error(`${label} is required`)
+  if (!value) throw new ConnectorError(label + ' is required')
+  if (/[\r\n\0]/.test(value)) throw new ConnectorError('Invalid connector setting')
   return value
 }
 
@@ -43,17 +73,15 @@ function rememberToken(key, token, seconds) {
 
 async function httpJson(url, options, fetchImpl) {
   const response = await fetchImpl(url, { ...options, redirect: 'error', signal: AbortSignal.timeout(TIMEOUT_MS) })
-  const raw = await response.text()
-  let body = null
-  try {
-    body = raw ? JSON.parse(raw) : null
-  } catch {
-    body = null
-  }
   if (!response.ok) {
-    const message = body && typeof body.message === 'string' ? body.message : `${response.status} ${response.statusText}`
-    throw new Error(message)
+    try { await response.body?.cancel() } catch { /* Do not surface transport details. */ }
+    if (response.status === 401) throw new ConnectorError('Bad credentials')
+    if (response.status === 403) throw new ConnectorError('Connector access denied')
+    throw new ConnectorError(options.method === 'POST' ? UNKNOWN_WRITE : 'Connector request failed')
   }
+  const raw = await response.text()
+  const body = JSON.parse(raw)
+  if (!body || typeof body !== 'object') throw new Error('Invalid API response')
   return body
 }
 
@@ -77,7 +105,7 @@ function github(config, fetchImpl) {
   return {
     async test() {
       const user = await get('/user')
-      return `GitHub: ${user.login}`
+      return identity('GitHub', user.login, token)
     },
     async list_repositories() {
       const repos = await get('/user/repos?per_page=30&sort=updated')
@@ -102,11 +130,12 @@ function github(config, fetchImpl) {
     },
     async create_issue({ owner, repo, title, body = '' }) {
       const issue = await post(`/repos/${enc(owner)}/${enc(repo)}/issues`, { title, body })
+      verifyIssue(issue.number, issue.html_url)
       return { number: issue.number, url: issue.html_url }
     },
     async search_issues({ query }) {
       const result = await get(`/search/issues?q=${enc(query)}&per_page=20`)
-      return (result.items || []).map((issue) => ({
+      return result.items.map((issue) => ({
         title: issue.title,
         state: issue.state,
         url: issue.html_url,
@@ -119,7 +148,8 @@ function github(config, fetchImpl) {
 // ---------------------------------------------------------------- GitLab ---
 
 function gitlab(config, fetchImpl) {
-  const root = `${required(config, 'baseUrl', 'baseUrl').replace(/\/+$/, '')}/api/v4`
+  const instance = base(required(config, 'baseUrl', 'baseUrl'))
+  const root = instance.endsWith('/api/v4') ? instance : instance + '/api/v4'
   const token = required(config, 'token', 'token')
   const headers = { accept: 'application/json', 'private-token': token, 'user-agent': 'dsh-xixi-bot' }
   const get = (path) => httpJson(`${root}${path}`, { headers }, fetchImpl)
@@ -131,7 +161,7 @@ function gitlab(config, fetchImpl) {
   return {
     async test() {
       const user = await get('/user')
-      return `GitLab: ${user.username}`
+      return identity('GitLab', user.username, token)
     },
     async list_projects() {
       const projects = await get('/projects?membership=true&per_page=30&order_by=last_activity_at')
@@ -158,6 +188,7 @@ function gitlab(config, fetchImpl) {
     },
     async create_issue({ project, title, description = '' }) {
       const issue = await post(`/projects/${enc(project)}/issues`, { title, description })
+      verifyIssue(issue.iid, issue.web_url)
       return { iid: issue.iid, web_url: issue.web_url }
     },
     async list_merge_requests({ project, state = 'opened' }) {
@@ -190,8 +221,8 @@ function feishu(config, fetchImpl) {
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ app_id: appId, app_secret: appSecret }),
     }, fetchImpl)
-    if (!body || body.code !== 0 || typeof body.tenant_access_token !== 'string') {
-      throw new Error(body && body.msg ? body.msg : 'Feishu rejected the app credentials')
+    if (body.code !== 0 || !text(body.tenant_access_token)) {
+      throw new ConnectorError('Feishu rejected the app credentials')
     }
     rememberToken(key, body.tenant_access_token, body.expire)
     return body.tenant_access_token
@@ -202,8 +233,8 @@ function feishu(config, fetchImpl) {
       ...options,
       headers: { authorization: `Bearer ${access}`, 'content-type': 'application/json' },
     }, fetchImpl)
-    if (body && typeof body.code === 'number' && body.code !== 0) throw new Error(body.msg || `Feishu error ${body.code}`)
-    return body && body.data !== undefined ? body.data : body
+    if (body.code !== 0 || !body.data) throw new Error('Invalid Feishu response')
+    return body.data
   }
   return {
     async test() {
@@ -212,17 +243,19 @@ function feishu(config, fetchImpl) {
     },
     async list_chats() {
       const data = await call('/im/v1/chats?page_size=50')
-      return (data.items || []).map((chat) => ({ chat_id: chat.chat_id, name: chat.name, description: chat.description ?? null }))
+      return data.items.map((chat) => ({ chat_id: chat.chat_id, name: chat.name, description: chat.description ?? null }))
     },
     async send_message({ receive_id, text: message }) {
       const data = await call('/im/v1/messages?receive_id_type=chat_id', {
         method: 'POST',
         body: JSON.stringify({ receive_id, msg_type: 'text', content: JSON.stringify({ text: message }) }),
       })
+      if (!text(data.message_id)) throw new ConnectorError(UNKNOWN_WRITE)
       return { message_id: data.message_id }
     },
     async read_document({ document_id }) {
       const data = await call(`/docx/v1/documents/${enc(document_id)}/raw_content`)
+      expectResult(typeof data.content === 'string')
       return { content: bounded(data.content) }
     },
   }
@@ -235,13 +268,14 @@ function wecom(config, fetchImpl) {
   const corpId = required(config, 'corpId', 'corpId')
   const corpSecret = required(config, 'corpSecret', 'corpSecret')
   const agentId = Number(required(config, 'agentId', 'agentId'))
+  if (!Number.isSafeInteger(agentId) || agentId <= 0) throw new ConnectorError('Invalid WeCom agent ID')
   const key = `wecom:${root}:${corpId}:${corpSecret}`
   async function token() {
     const known = cachedToken(key)
     if (known) return known
     const body = await httpJson(`${root}/gettoken?corpid=${enc(corpId)}&corpsecret=${enc(corpSecret)}`, {}, fetchImpl)
-    if (!body || body.errcode !== 0 || typeof body.access_token !== 'string') {
-      throw new Error(body && body.errmsg ? body.errmsg : 'WeCom rejected the credentials')
+    if (body.errcode !== 0 || !text(body.access_token)) {
+      throw new ConnectorError('WeCom rejected the credentials')
     }
     rememberToken(key, body.access_token, body.expires_in)
     return body.access_token
@@ -253,7 +287,7 @@ function wecom(config, fetchImpl) {
       ...options,
       headers: { 'content-type': 'application/json' },
     }, fetchImpl)
-    if (body && typeof body.errcode === 'number' && body.errcode !== 0) throw new Error(body.errmsg || `WeCom error ${body.errcode}`)
+    if (body.errcode !== 0) throw new Error('Invalid WeCom response')
     return body
   }
   return {
@@ -266,11 +300,12 @@ function wecom(config, fetchImpl) {
         method: 'POST',
         body: JSON.stringify({ touser, msgtype: 'text', agentid: agentId, text: { content: message } }),
       })
-      return { msgid: body.msgid ?? null, invaliduser: body.invaliduser || '' }
+      if (!text(body.msgid)) throw new ConnectorError(UNKNOWN_WRITE)
+      return { msgid: body.msgid, invaliduser: body.invaliduser || '' }
     },
     async list_users({ department_id = 1 }) {
       const body = await call(`/user/list?department_id=${enc(String(department_id))}&fetch_child=1`)
-      return (body.userlist || []).map((user) => ({ userid: user.userid, name: user.name, email: user.email || '', mobile: user.mobile || '' }))
+      return body.userlist.map((user) => ({ userid: user.userid, name: user.name, email: user.email || '', mobile: user.mobile || '' }))
     },
   }
 }
@@ -371,11 +406,11 @@ async function reply(wire, expect) {
     line = await nextLine(wire)
   }
   if (tagged) {
-    if (!/ (OK)\b/i.test(line)) throw new Error(line)
+    if (tagged.exec(line)[1].toUpperCase() !== 'OK') throw new ConnectorError('IMAP request rejected')
     return { status: 200, lines }
   }
   const status = Number(line.slice(0, 3))
-  if (expect !== undefined && status !== expect) throw new Error(`${expect} expected, got: ${line}`)
+  if (expect !== undefined && status !== expect) throw new ConnectorError('SMTP ' + status + ' rejected')
   return { status, lines }
 }
 
@@ -395,7 +430,7 @@ async function imapSession(config, run) {
   const wire = new Wire(await connect({ host, port, secure: !insecure, insecure }))
   try {
     const greeting = await nextLine(wire)
-    if (!/^\* OK\b/i.test(greeting)) throw new Error(greeting || 'no IMAP greeting')
+    if (!/^\* OK\b/i.test(greeting)) throw new ConnectorError('Invalid IMAP greeting')
     let tag = 0
     const command = async (name) => {
       tag += 1
@@ -404,7 +439,7 @@ async function imapSession(config, run) {
     }
     await command(`LOGIN ${quote(required(config, 'imapUser', 'imapUser'))} ${quote(required(config, 'imapPassword', 'imapPassword'))}`)
     try {
-      return await run({ wire, command })
+      return await run({ wire, command, fetchTag: 0 })
     } finally {
       try {
         await command('LOGOUT')
@@ -423,22 +458,34 @@ function headerOf(raw, name) {
   return match ? match[1].trim() : ''
 }
 
-let fetchTag = 0
-
 /** One `UID FETCH` of a section; the literal and the tagged completion are both consumed. */
 async function imapFetch(session, uid, section) {
+  if (!/^[1-9]\d{0,9}$/.test(uid)) throw new ConnectorError('Expected a message UID')
   const { wire } = session
-  fetchTag += 1
-  wire.write(`F${fetchTag} UID FETCH ${uid} (BODY.PEEK[${section}])`)
-  const line = await nextLine(wire)
-  const size = LITERAL.exec(line)
-  const raw = size ? await literal(wire, Number(size[1])) : ''
-  await reply(wire, `F${fetchTag}`)
-  return raw
+  const tag = `F${++session.fetchTag}`
+  const complete = new RegExp(`^${tag} (OK|NO|BAD)\\b`, 'i')
+  wire.write(`${tag} UID FETCH ${uid} (BODY.PEEK[${section}])`)
+  // Untagged mailbox updates can precede FETCH. A vanished UID can also
+  // produce an immediate tagged OK without a literal, even for a valid UID.
+  let raw = null
+  for (;;) {
+    const line = await nextLine(wire)
+    const status = complete.exec(line)
+    if (status) {
+      if (status[1].toUpperCase() !== 'OK') throw new ConnectorError('IMAP message fetch failed')
+      return raw
+    }
+    const size = LITERAL.exec(line)
+    if (!size) continue
+    const body = await literal(wire, Number(size[1]))
+    const returnedUid = /\bUID (\d+)\b/i.exec(line)?.[1]
+    if (/^\* \d+ FETCH\b/i.test(line) && (!returnedUid || returnedUid === String(uid))) raw = body
+  }
 }
 
 async function imapHeaders(session, uid) {
   const raw = await imapFetch(session, uid, 'HEADER.FIELDS (SUBJECT FROM DATE)')
+  if (raw === null) return null
   return { uid, subject: headerOf(raw, 'subject'), from: headerOf(raw, 'from'), date: headerOf(raw, 'date') }
 }
 
@@ -447,6 +494,15 @@ async function nextLine(wire) {
     const match = LINE.exec(buffer)
     return { value: match[1].replace(/\r$/, ''), rest: buffer.slice(match[0].length) }
   })
+}
+
+function checkAddress(address) {
+  // One envelope address per approved recipient. Do not accept display names,
+  // address lists, control characters or extra SMTP commands.
+  if (typeof address !== 'string' || address.length > 254 || /[\s\x00-\x1f\x7f<>,;:"\\]/u.test(address)
+      || !/^[^@]+@[^@]+$/.test(address)) {
+    throw new ConnectorError('Expected one email address')
+  }
 }
 
 function email(config) {
@@ -467,7 +523,10 @@ function email(config) {
         const uids = (search.lines.find((line) => line.startsWith('* SEARCH')) || '').split(' ').slice(2).filter(Boolean)
         const newest = uids.slice(-count).reverse()
         const messages = []
-        for (const uid of newest) messages.push(await imapHeaders(session, uid))
+        for (const uid of newest) {
+          const headers = await imapHeaders(session, uid)
+          if (headers) messages.push(headers)
+        }
         return messages
       })
     },
@@ -475,11 +534,15 @@ function email(config) {
       return imapSession(config, async (session) => {
         await session.command('SELECT INBOX')
         const header = await imapHeaders(session, uid)
+        if (!header) throw new ConnectorError('Message no longer available')
         const body = await imapFetch(session, uid, 'TEXT')
+        if (body === null) throw new ConnectorError('Message no longer available')
         return { ...header, text: bounded(body) }
       })
     },
     async send_mail({ to, subject, text: message }) {
+      checkAddress(to)
+      checkAddress(from)
       await smtpSession(config, async ({ command, wire }) => {
         await command(`MAIL FROM:<${from}>`, 250)
         await command(`RCPT TO:<${to}>`, 250)
@@ -496,7 +559,9 @@ function email(config) {
         const body = Buffer.from(String(message).replace(/\r?\n/g, '\r\n'), 'utf8').toString('base64').replace(/(.{76})/g, '$1\r\n')
         wire.socket.write(`${headers.join('\r\n')}\r\n\r\n${body}\r\n.\r\n`)
         await reply(wire, 250)
-        await command('QUIT', 221)
+        // DATA was accepted. A dropped connection during QUIT must not
+        // report a failed send or encourage a duplicate delivery.
+        try { wire.write('QUIT') } catch { /* session cleanup only */ }
       })
       return { accepted: true, to }
     },
@@ -682,8 +747,15 @@ export function normalizeConnectorConfig(definition, input, previous = null) {
 
 /** Run one operation of a connector with its stored credentials. */
 export async function runConnector(definition, config, toolName, args, options = {}) {
-  const client = definition.create(config, options.fetchImpl ?? fetch)
-  const operation = client[toolName]
-  if (typeof operation !== 'function') throw new Error(`unknown operation ${toolName}`)
-  return operation(args && typeof args === 'object' ? args : {})
+  if (toolName !== 'test' && !definition.tools.some(tool => tool.name === toolName)) {
+    throw new ConnectorError('unknown operation')
+  }
+  try {
+    const client = definition.create(config, options.fetchImpl ?? fetch)
+    return await client[toolName](args && typeof args === 'object' ? args : {})
+  } catch (error) {
+    if (error instanceof ConnectorError) throw error
+    if (['create_issue', 'send_message', 'send_mail'].includes(toolName)) throw new ConnectorError(UNKNOWN_WRITE)
+    throw new ConnectorError('Connector request failed. Check your settings and try again.')
+  }
 }

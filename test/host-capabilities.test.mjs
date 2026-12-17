@@ -24,7 +24,7 @@ function fixture(rawConfig) {
   const agent = { session, id: session.id }
   const names = [
     'personal_bot_create_workspace', 'personal_bot_workspaces', 'personal_bot_send',
-    'personal_bot_memory', 'personal_bot_agenda', 'personal_bot_cloud', 'personal_bot_capabilities',
+    'personal_bot_agenda', 'personal_bot_cloud', 'personal_bot_capabilities',
     'pb_github_list_issues', 'pb_feishu_list_chats', 'bash', 'read', 'edit', 'grep',
     'web_fetch', 'web_search', 'job_list', 'subagent', 'todo_write', 'skill',
     'mcp__' + secret + '__operation', 'mcp__' + secret + '__load_tools', 'read_mcp_resource',
@@ -35,7 +35,7 @@ function fixture(rawConfig) {
     ['email', { config: { account: secret }, message: secret, status: 'error' }],
     ['wecom', { config: { account: secret }, status: secret }],
   ])
-  const ctx = { tools: { getAll: scope => scope === agent ? tools(names) : tools(['wrong_scope']) },
+  const ctx = { get: name => name === 'llm' ? { prepareCall() {} } : undefined, tools: { getAll: scope => scope === agent ? tools(names) : tools(['wrong_scope']) },
     agents: new Map([[agent.id, agent]]) }
   const service = new PersonalBotService({
     ctx, personal, connectors, rawConfig, tasks: new Map(), bots: new Map([['default', { sessionId: agent.id }]]),
@@ -184,4 +184,48 @@ test('other sessions, children, missing identities and a switched preset do not 
   const preset = readFileSync(new URL('../cordis.patch.yml', import.meta.url), 'utf8')
   assert.match(preset, /先调用 personal_bot_capabilities/)
   assert.match(preset, /已配置不代表在线/)
+})
+
+test('first call without a setup job or a recent summary survives DSH lossless output validation', async () => {
+  const { service, agent, definitions, personal } = fixture()
+  const call = (name, args) => definitions.get('personal_bot_' + name).execute(args, { agent })
+  const assertLossless = value => assert.deepEqual(value, JSON.parse(JSON.stringify(value)))
+  const status = await call('cloud', { type: 'status' })
+  assertLossless(status)
+  assert.equal(status.configured, true)
+  assert.equal(status.takeover, true)
+  assert.equal(status.setup, 'idle')
+  assert.equal(service.personalState().runtime.cloud, true)
+  assertPrivate(status)
+  personal.clear()
+  assertLossless(await call('agenda', { operation: 'read' }))
+  assertLossless(await call('capabilities', {}))
+  assert.equal((await call('cloud', { type: 'status' })).configured, false)
+  assert.equal(definitions.has('personal_bot_memory'), false)
+})
+
+test('reloading agent and model services cannot take down the owner panel or cloud discovery', async () => {
+  const { service, ctx, read } = fixture()
+  ctx.get = () => { throw new Error(secret) }
+  const report = await read()
+  assert.equal(report.cloud.configured, true)
+  assert.equal(report.memory.summarize, false)
+  ctx.agents.get = () => { throw new Error(secret) }
+  const state = service.personalState()
+  assert.equal(state.tools, null)
+  assert.deepEqual(state.runtime, { capabilities: null, cloud: null })
+})
+
+test('a missing frame id gives the model a recovery step and never sends input', async () => {
+  const { service, agent, definitions, personal } = fixture()
+  personal.get('owner').takeover = false
+  await assert.rejects(definitions.get('personal_bot_cloud').execute({ type: 'type', text: 'abc' }, { agent }),
+    /No input was sent.*frame_id.*Observe again/)
+  assert.deepEqual(service.confirmations.list(), [])
+})
+
+test('nested optional fields are omitted without silently turning invalid numbers into null', async () => {
+  const { toolOutput } = await import('../src/host/tool-output.js')
+  assert.deepEqual(toolOutput({ rows: [{ optional: undefined, ok: true }], at: -0 }), { rows: [{ ok: true }], at: 0 })
+  for (const result of [{ n: NaN }, { n: Infinity }, [undefined], { id: 1n }]) assert.throws(() => toolOutput(result))
 })

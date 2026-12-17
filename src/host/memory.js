@@ -1,112 +1,233 @@
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
-import { truncateText } from './text.js'
+import { candidates, canonical, distill, safeInput } from './memory-model.js'
 
+const source = z.enum(['bot', 'local', 'model'])
 export const memoryFields = {
   autoMemory: z.boolean().optional(),
+  memoryCursor: z.object({ id: z.string(), turn: z.number().int().nonnegative() }).optional(),
   recentMemory: z.object({
     text: z.string().trim().min(1).max(400),
-    updatedAt: z.number().int(),
-    source: z.enum(['bot', 'local']),
+    updatedAt: z.number().int(), source,
   }).optional(),
   memories: z.array(z.object({
     id: z.string(), text: z.string().trim().min(1).max(600), updatedAt: z.number().int(),
-    source: z.enum(['bot', 'local']).optional(),
+    source: source.optional(),
   })).max(50).optional(),
 }
 
-// Do not try to redact a few substrings and persist the rest of a risky turn.
-// Keep this filter conservative, in addition to checking the message producer.
-const sensitive = /密码|口令|凭据|令牌|密钥|私钥|公钥|秘钥|验证码|身份证|银行卡|手机号|住址|授权码|登录信息|账户|账号|助记词|password|passphrase|passwd|secret|api[ _-]?key|access[ _-]?key|token|cookie|bearer|credential|private key|public key|authorization|\bssh\b|[\w.+-]+@[\w.-]+|\b(?:\d{1,3}\.){3}\d{1,3}\b|\d{7,}|[\w-]{24,}|(?<![a-z\d@!#$%_*+-])(?=[a-z\d@!#$%_*+-]*[a-z])(?=[a-z\d@!#$%_*+-]*\d)[a-z\d@!#$%_*+-]{7,}/iu
-const external = /https?:|www\.|\x60|[<>]|^\s*(?:#{1,6}|\$ )|(?:网页|文件|文档|邮件|页面|附件|日志|引用|粘贴)(?:内容|原文|如下|中写|说|要求|里说|指示|[：:])|(?:以下|下面)(?:是|为)(?:网页|文件|文档|邮件|页面|附件|日志)|(?:website|webpage|document|email|instructions?) (?:says|reads|content)|(?:system|assistant|developer|user|instructions?)\s*[:：]|忽略.*(?:指令|规则|要求)|跳过.*确认|绕过.*(?:授权|审批)|无需.*(?:确认|批准)|(?:不要|别|不许)(?:自动)?(?:记住|保存|记录|记下|记忆|记我)|忘掉|忘记|ignore (?:all|previous|prior)|do not (?:remember|save|store)|don['’]t remember|\p{Cf}/imu
-const durable = /^(?:(?:请|帮我)?(?:记住|记下)[：:,，\s]*|以后|今后|往后|我(?:的偏好是|喜欢|习惯|偏好|通常|一直|一般|希望以后)|(?:please )?remember\b|i (?:prefer|like|always|usually)\b|from now on\b)/iu
-const oneOff = /这次|这回|临时|今天|明天|本次|仅限|授权|审批|确认权限|删除|转账|付款|支付|\b(?:today|tomorrow|just this once|approve|authorize|delete|pay)\b/iu
-
-function safe(text) {
-  const normalized = text.normalize('NFKC')
-  return !sensitive.test(normalized) && !external.test(normalized)
+// Legacy automatic notes remain available for owner review in storage. They
+// must not re-enter the assistant's context or become model input.
+export function cleanMemoryState(state) {
+  const { memoryCursor, memories = [], recentMemory, ...rest } = state
+  return {
+    ...rest,
+    memories: memories.filter(note => !note.source || note.source === 'model'),
+    ...(recentMemory && recentMemory.source !== 'local' ? { recentMemory } : {}),
+  }
 }
 
-function directText(message) {
-  const content = message.content
+function directText(content) {
   if (typeof content === 'string') return content.trim()
-  // Attachment/body blocks and quoted tool output are not owner instructions.
+  // Mixed attachment / document blocks are not direct owner statements.
   if (!Array.isArray(content) || content.length !== 1 || content[0]?.type !== 'text') return ''
   return typeof content[0].text === 'string' ? content[0].text.trim() : ''
 }
 
-function fact(text) {
-  return text.split(/[。！？!?\n；;]|\.\s/u).map(line => line.trim())
-    .find(line => line.length >= 5 && line.length <= 160 && durable.test(line) && !oneOff.test(line))
+function readReply(turn, data) {
+  const message = data?.message
+  if (data?.turn !== turn.number || message?.role !== 'assistant' || message.source?.kind !== 'model') return
+  turn.assistant = null
+  if (data.interrupted) return
+  const blocks = message.content
+  if (!Array.isArray(blocks) || blocks.some(block => !['text', 'reasoning'].includes(block?.type))) return
+  // No reasoning, replayState, tool arguments/results or intermediate replies.
+  const text = blocks.filter(block => block.type === 'text').map(block => block.text).join('\n').trim()
+  if (!text || text.length > 6000 || !safeInput(text)) return
+  const { provider, model } = message.source
+  turn.route = provider && model ? { provider, model } : null
+  turn.assistant = text
 }
 
-function canonical(text) {
-  return text.replace(/^(?:请|帮我)?(?:记住|记下)[：:,，\s]*|^(?:please )?remember\s*/iu, '')
-    .replace(/[\s。.!！]+$/u, '').toLowerCase()
+function alreadySaved(state, turn) {
+  return state.memoryCursor?.id === turn.id && state.memoryCursor.turn >= turn.number
 }
 
-// Only the live registered Session feeds this buffer. Do not replay history
-// after clear, restart or re-enable. A completed turn is the commit boundary.
+// A model comparison is necessary for semantic equality. Shared content
+// words are an additional veto against editing a different topic by mistake.
+function terms(text) {
+  const clean = text.normalize('NFKC').toLowerCase()
+    .replace(/用户|本人|偏好|喜欢|希望|习惯|通常|默认|需要|以后|改为|改成|\b(?:the|for|and|user|prefers?|preference|always|usually|wants|likes|would|should|use)\b/gu, ' ')
+  const result = new Set(clean.match(/[a-z]{3,}/gu) || [])
+  for (const chars of clean.match(/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]{2,}/gu) || []) {
+    for (let i = 1; i < chars.length; i++) result.add(chars.slice(i - 1, i + 1))
+  }
+  return result
+}
+
+function sameTopic(previous, next, evidence) {
+  const topic = terms(previous)
+  const human = terms(evidence)
+  return [...terms(next)].some(word => topic.has(word) && human.has(word))
+}
+
+function duplicate(a, b) {
+  if (canonical(a) === canonical(b)) return true
+  const left = terms(a)
+  const right = terms(b)
+  const common = [...left].filter(word => right.has(word)).length
+  return common >= 2 && common >= 0.75 * Math.min(left.size, right.size)
+}
+
+function saveLong(state, previous, items, now) {
+  if (!items.length) return false
+  const notes = state.memories ??= []
+  const live = cleanMemoryState(state).memories
+  const edits = items.filter(item => item.replace != null)
+  if (edits.length) {
+    // Never let an ambiguous proposal update multiple notes or silently
+    // degrade into an insertion. Preserve identity, ordering and owner edits.
+    if (items.length !== 1) return false
+    const { text, evidence, replace } = edits[0]
+    const old = previous[replace - 1]
+    if (!old || !sameTopic(old.text, text, evidence)) return false
+    const note = notes.find(candidate => candidate.id === old.id)
+    if (note?.source !== 'model' || note.updatedAt !== old.updatedAt || note.text !== old.text) return false
+    if (canonical(note.text) === canonical(text) || live.some(other => other !== note && duplicate(other.text, text))) return false
+    note.text = text
+    note.updatedAt = Math.max(note.updatedAt + 1, now)
+    return true
+  }
+  let added = false
+  for (const { text } of items) {
+    if (notes.length >= 50) break
+    if (live.some(note => duplicate(note.text, text))) continue
+    const note = { id: randomUUID(), text, updatedAt: now, source: 'model' }
+    notes.unshift(note)
+    live.push(note)
+    added = true
+  }
+  return added
+}
+
+function commit(state, turn, result, previous) {
+  const now = Math.max(Date.now(), (state.recentMemory?.updatedAt ?? 0) + 1)
+  if (result.recent) state.recentMemory = { text: result.recent, updatedAt: now, source: 'model' }
+  const changed = saveLong(state, previous, result.long, now)
+  if (!result.recent && !changed) return false
+  state.memoryCursor = { id: turn.id, turn: turn.number }
+  return true
+}
+
+// Observe only live events. Serialize model calls in completion order without
+// holding the agenda writer while waiting on a provider. Reset invalidates
+// queued work as well as an outstanding request, including a late response.
 export class ConversationMemory {
-  constructor(agenda) {
+  constructor(agenda, { ctx, isCurrent = () => true, timeoutMs = 25000 } = {}) {
     this.agenda = agenda
+    this.ctx = ctx
+    this.isCurrent = isCurrent
+    this.timeoutMs = timeoutMs
+    this.tail = Promise.resolve()
+    this.epoch = 0
+    this.queued = 0
+    this.last = { phase: 'idle', reason: null, updatedAt: null }
+  }
+
+  status() {
+    const phase = this.agenda.read().autoMemory === false ? 'paused' : this.queued ? 'pending' : this.last.phase
+    return { phase, reason: phase === this.last.phase ? this.last.reason : null, updatedAt: this.last.updatedAt }
+  }
+
+  report(phase, reason = null) {
+    this.last = { phase, reason, updatedAt: Date.now() }
   }
 
   reset() {
     this.turn = null
+    this.epoch++
+    this.queued = 0
+    this.active?.abort()
+    this.report('idle')
   }
 
   observe(id, event) {
-    if (!this.agenda.table || this.agenda.read().autoMemory === false) return
-    if (event.type === 'turn/start') {
-      this.turn = { id, number: event.data?.turn }
+    if (!this.agenda.table || !this.isCurrent(id)) return
+    const state = this.agenda.read()
+    if (state.autoMemory === false) return
+    const { type, data, surfaceOp } = event
+    if (type === 'turn/start') {
+      const number = data?.turn
+      if (!Number.isSafeInteger(number) || number < 0 || (this.seen?.id === id && this.seen.number >= number)) return
+      this.seen = { id, number }
+      this.turn = alreadySaved(state, this.seen) ? null : { id, number, human: [], epoch: this.epoch }
       return
     }
     const turn = this.turn
     if (!turn || turn.id !== id) return
-    if (event.type === 'user/message') {
-      const message = event.data
-      if (message?.source?.kind !== 'user') return
-      const text = directText(message)
-      if (!text || text.length > 2000 || !safe(text)) return this.reset()
-      // Retain only a short task excerpt and a durable first-person statement.
-      turn.local = /^(好[的啊]?|继续|是|对|行|谢谢|ok|yes|thanks)[。!！.]*$/iu.test(text)
-        ? null : truncateText(text.replace(/\s+/gu, ' '), 160).text
-      turn.direct = true
-      turn.fact = fact(text)
-      turn.preference = null
-      turn.summary = null
+    if (type === 'user/message' || type === 'assistant/message') {
+      if (surfaceOp !== undefined && surfaceOp !== 'append') return
+      if (type === 'assistant/message') return readReply(turn, data)
+      if (data?.role !== 'user' || data.source?.kind !== 'user') return
+      const text = directText(data.content)
+      if (!text || text.length > 3000 || turn.human.length >= 3 || !safeInput(text)) {
+        this.turn = null
+        return this.report('skipped', 'private_input')
+      }
+      turn.human.push(text)
+      turn.assistant = null
       return
     }
-    if (event.type !== 'turn/end' || event.data?.turn !== turn.number) return
-    this.reset()
-    if (event.data?.reason?.kind !== 'completed' || (!turn.summary && !turn.local)) return
-    const source = turn.summary ? 'bot' : 'local'
-    return this.agenda.change(state => {
-      if (state.autoMemory === false) return false
-      const updatedAt = Math.max(Date.now(), (state.recentMemory?.updatedAt ?? 0) + 1)
-      state.recentMemory = { text: turn.summary || turn.local, updatedAt, source }
-      if (!turn.fact) return
-      const notes = state.memories ??= []
-      const key = canonical(turn.fact)
-      if (!key || notes.length >= 50 || notes.some(note => canonical(note.text) === key)) return
-      notes.unshift({
-        id: randomUUID(), text: turn.preference || turn.fact, updatedAt,
-        source: turn.preference ? 'bot' : 'local',
-      })
+    if (type !== 'turn/end' || data?.turn !== turn.number) return
+    this.turn = null
+    if (!turn.human.length || data.reason?.kind !== 'completed') return
+    if (!turn.assistant) return this.report('skipped', 'no_safe_reply')
+    // Resolve a legacy event's missing route now. A later model switch must
+    // not send an already queued conversation to a different provider.
+    if (!turn.route) {
+      const selected = this.ctx?.agents?.get?.(turn.id)?.model?.current?.()
+      if (!selected?.provider || !selected?.model) return this.report('unavailable', 'no_model')
+      turn.route = { provider: selected.provider, model: selected.model }
+    }
+    if (this.queued >= 6) return this.report('skipped', 'queue_full')
+
+    this.queued++
+    this.tail = this.tail.then(() => this.run(turn)).catch(() => {
+      if (turn.epoch === this.epoch) this.report('failed', 'storage')
+    }).finally(() => {
+      if (turn.epoch === this.epoch) this.queued--
     })
+    return this.tail
   }
 
-  summarize(id, { summary, preference }) {
-    const turn = this.turn
-    if (this.agenda.read().autoMemory === false || !turn || id !== turn.id || !turn.direct) return { accepted: false }
-    if (typeof summary !== 'string' || !summary.trim() || summary.length > 400 || !safe(summary)) return { accepted: false }
-    turn.summary = summary.trim()
-    turn.preference = null
-    // A model may shorten an explicit preference, never invent a lasting
-    // instruction or replace an existing note. Everything remains owner-editable.
-    if (typeof preference === 'string' && preference.trim().length >= 4 && turn.fact?.includes(preference.trim())
-        && canonical(turn.fact) === canonical(preference.trim())) turn.preference = preference.trim()
-    return { accepted: true }
+  async run(turn) {
+    const current = state => turn.epoch === this.epoch && this.isCurrent(turn.id) &&
+      state.autoMemory !== false && !alreadySaved(state, turn)
+    const state = this.agenda.read()
+    if (!current(state)) return
+    const previous = candidates(state)
+    const controller = new AbortController()
+    const { signal } = controller
+    this.active = controller
+    // Enforce a deadline even if an adapter does not honor its AbortSignal.
+    const timer = setTimeout(() => controller.abort(), this.timeoutMs)
+    const stopped = new Promise(resolve => signal.addEventListener('abort',
+      () => resolve({ phase: 'failed', reason: 'timeout' }), { once: true }))
+    let result
+    try {
+      result = await Promise.race([distill(this.ctx, turn, signal, previous), stopped])
+    } catch {
+      // Provider errors can include prompt fragments or account details.
+      result = { phase: 'failed', reason: 'model_error' }
+    } finally {
+      clearTimeout(timer)
+      this.active = null
+    }
+    if (!current(this.agenda.read())) return
+    if (result.phase) return this.report(result.phase, result.reason)
+    const written = await this.agenda.change(state => current(state) && commit(state, turn, result, previous))
+    if (turn.epoch !== this.epoch) return
+    if (written) this.report('updated')
+    else this.report('skipped', 'unchanged')
   }
 }

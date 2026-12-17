@@ -580,6 +580,46 @@ test('a busy target queues tasks FIFO and dispatches them after it becomes idle'
   assert.ok(state.steerCalls[1].message.content[0].text.includes('task B'))
 })
 
+test('a restored queue rechecks the current scope before waking a target', async () => {
+  for (const { config, origin, live } of [
+    { config: { allowedTargetSessionIds: ['another-session'] }, live: false },
+    { config: { allowedWorkspaceIds: ['another-workspace'] } },
+    { origin: 'side', live: false },
+    { origin: 'subagent' },
+  ]) {
+    const { service, state, tasks, addWorkspace, addSession } = createHarness({
+      config, initialTasks: { pending: makeTaskRecord({ id: 'pending' }) },
+    })
+    addWorkspace({ id: 'ws-1', title: 'Project', path: '/work/project' })
+    addSession({ id: 'target-1', workspaceId: 'ws-1', origin, live })
+    await service.recover()
+    await service.pump()
+    assert.equal(tasks.get('pending').state, 'failed')
+    assert.equal(state.resolveCalls.includes('target-1'), false)
+    assert.equal(state.steerCalls.length, 0)
+  }
+})
+
+test('a queued task loses access if the target moves while the agent is resolving', async () => {
+  const { service, state, tasks, addWorkspace, addSession } = createHarness({
+    config: { allowedWorkspaceIds: ['ws-1'] },
+  })
+  const workspace = addWorkspace({ id: 'ws-1', title: 'Project', path: '/work/project' })
+  const { agent } = addSession({ id: 'target-1', workspaceId: 'ws-1', status: 'running' })
+  const queued = await service.sendTask(state.agents.get('bot-session'), 'target-1', 'Run later')
+  assert.equal(queued.state, 'queued')
+  const gate = Promise.withResolvers()
+  state.resolveGates.set('target-1', gate)
+  agent.status = 'idle'
+  const pumping = service.pump()
+  await waitFor(() => state.resolveCalls.includes('target-1'), 'target resume')
+  await workspace.detachSession('target-1')
+  gate.resolve()
+  await pumping
+  assert.equal(tasks.get(queued.taskId).state, 'failed')
+  assert.equal(state.steerCalls.length, 0)
+})
+
 test('queue-full and hourly send limits reject before creating a task', async () => {
   const { service, state, tasks, addSession } = createHarness({
     config: { limits: { maxQueuedPerTarget: 2, maxSendsPerHour: 60 } },

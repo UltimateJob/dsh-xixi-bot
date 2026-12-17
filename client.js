@@ -6,7 +6,7 @@ window.__ModuleLoader__.load({
     var exports = module.exports;
     Object.defineProperty(exports, Symbol.toStringTag, { value: "Module" });
     const __react = require("react");
-    globalThis.__DPB_BUILT_AT__ = 1797501534698;
+    globalThis.__DPB_BUILT_AT__ = 1797503642424;
     const __modules = Object.create(null);
     __modules["./constants.cjs"] = function (module, exports, require) {
 "use strict";
@@ -794,6 +794,7 @@ const zh = Object.freeze({
   "cloud.interact": "点击画面后可直接打字或粘贴。",
   "cloud.switch": "点击画面即可接管并操作。",
   "cloud.title": "云电脑",
+  "cloud.reloadTools": "当前会话还没加载云电脑工具。请在任务结束后完全退出并重新打开 DSH。",
   "cloud.close": "关闭桌面",
   "cloud.add": "连接",
   "cloud.manage": "管理连接",
@@ -1107,6 +1108,7 @@ const en = Object.freeze({
   "cloud.interact": "Click in the desktop to type or paste.",
   "cloud.switch": "Click the desktop to take control.",
   "cloud.title": "Cloud computer",
+  "cloud.reloadTools": "This session has not loaded the cloud tools yet. After your tasks finish, quit and reopen DSH.",
   "cloud.close": "Close desktop",
   "cloud.add": "Connect",
   "cloud.manage": "Manage connection",
@@ -2838,6 +2840,7 @@ const style = `
 .xx-memory .xm-item { padding: 8px 0; display: block; width: 100%; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
 .xx-memory .xm-item + .xm-item { border-top: 1px solid var(--xx-line); }
 .xx-memory .xm-item small { display: block; font-size: 11px; margin-top: 4px; }
+.xx-memory .xm-legacy summary { font-size: 12px; color: var(--xx-muted); cursor: pointer; padding-block: 6px; }
 .xx-memory .xm-list { max-height: 300px; overflow: auto; }
 .xx-memory button:focus-visible { outline: 2px solid var(--xx-blue); outline-offset: 1px; }
 .xx-memory button:disabled { opacity: .55; cursor: default; }
@@ -2871,7 +2874,16 @@ function createMemory(React, stamp) {
     const [clearAt, setClearAt] = useState(null);
     const [failed, setFailed] = useState(false);
     if (!state.data) return null;
-    const { memories: items = [], recentMemory: recent, autoMemory = true } = state.data;
+    const { memories = [], recentMemory, memoryStatus, autoMemory = true } = state.data;
+    // A newly loaded panel may still be talking to an older DSH process.
+    const isLegacy = note => note.source === "local" || note.source === "bot";
+    const items = memories.filter(note => !isLegacy(note));
+    const legacy = state.data.legacyMemories ?? memories.filter(isLegacy);
+    const recent = recentMemory?.source === "local" ? null : recentMemory;
+    const fullList = items.length + legacy.length >= 50;
+    const phase = memoryStatus?.phase;
+    const activity = !autoMemory ? null : phase === "pending" ? "memory.pending" :
+      ["failed", "unavailable"].includes(phase) ? "memory.unavailable" : null;
     const open = longOpen ?? (!recent && items.length > 0);
     const full = expanded === recent?.updatedAt;
     const text = recent?.text || "";
@@ -2899,6 +2911,8 @@ function createMemory(React, stamp) {
     const add = () => edit({ text: "" });
     const control = (label, onClick, disabled, className = "wl-link") =>
       h("button", { type: "button", className, onClick, disabled: state.busy || disabled }, t(label));
+    const entry = note => h("button", { type: "button", key: note.id, className: "xm-item", onClick: () => edit(note), title: t("feed.edit") },
+      note.text, h("small", null, (note.source ? t("memory." + note.source) + " · " : "") + stamp(note.updatedAt)));
     const editor = draft ? h("div", { className: "dpb-personal wl-editor" },
       h("textarea", { autoFocus: true, rows: 4, value: draft.text, maxLength: 600, disabled: state.busy,
         "aria-label": t("feed.memory"), placeholder: t("feed.example"),
@@ -2926,7 +2940,7 @@ function createMemory(React, stamp) {
             "aria-label": t("memory.options"), onClick: () => menu ? dismiss() : setMenu(true) }, icon("options")),
           menu ? h("div", { className: "xm-menu" },
             control(autoMemory ? "memory.pause" : "memory.resume", () => change({ action: "autoMemory", value: !autoMemory }), false, ""),
-            !draft && items.length < 50 ? control("memory.add", add, false, "") : null,
+            !draft && !fullList ? control("memory.add", add, false, "") : null,
             recent ? control(clearAt === recent.updatedAt ? "memory.confirm" : "memory.clear",
               () => clearAt === recent.updatedAt ? change({ action: "clearRecent", updatedAt: clearAt }) : setClearAt(recent.updatedAt),
               false, "wl-danger") : null) : null)),
@@ -2934,16 +2948,19 @@ function createMemory(React, stamp) {
         h("small", { className: "xm-date", title: t("memory." + recent.source) }, t("feed.updated") + " " + stamp(recent.updatedAt)),
         h("p", { className: "xm-text" }, truncated && !full ? preview + "…" : text),
         truncated ? control(full ? "memory.collapse" : "memory.expand", () => setExpanded(full ? null : recent.updatedAt)) : null) :
-        h("p", { className: "xm-empty" }, t(autoMemory ? "memory.empty" : "memory.off")),
+        activity ? null : h("p", { className: "xm-empty" }, t(autoMemory ? "memory.empty" : "memory.off")),
+      activity ? h("small", { role: "status", className: "xm-date" }, t(activity)) : null,
       h("div", { className: "xm-footer" },
         h("button", { type: "button", className: "xm-toggle", "aria-expanded": open, onClick: () => setLongOpen(!open) },
           icon("book"), t("memory.long"), items.length ? h("small", null, items.length) : null, icon("arrow")),
-        !draft && items.length < 50 ? h("button", { type: "button", className: "xm-square", title: t("memory.add"),
+        !draft && !fullList ? h("button", { type: "button", className: "xm-square", title: t("memory.add"),
           "aria-label": t("memory.add"), onClick: add }, icon("add")) : null),
       open ? editor || h("div", { className: "xm-list" },
-        !items.length || items.length >= 50 ? h("p", { className: "xm-empty" }, t(items.length ? "memory.full" : "memory.emptyLong")) : null,
-        items.map(note => h("button", { type: "button", key: note.id, className: "xm-item", onClick: () => edit(note), title: t("feed.edit") },
-          note.text, h("small", null, (note.source ? t("memory." + note.source) + " · " : "") + stamp(note.updatedAt))))) : null,
+        fullList || (!items.length && !legacy.length) ? h("p", { className: "xm-empty" }, t(fullList ? "memory.full" : "memory.emptyLong")) : null,
+        items.map(entry),
+        legacy.length ? h("details", { className: "xm-legacy" },
+          h("summary", null, t("memory.legacy") + " · " + legacy.length),
+          h("p", { className: "xm-empty" }, t("memory.review")), legacy.map(entry)) : null) : null,
       failed ? h("small", { role: "alert", className: "wl-danger" }, t("feed.conflict")) : null);
   };
 }
@@ -2958,13 +2975,18 @@ const zh = {
   "memory.long": "长期记忆",
   "memory.options": "记忆选项",
   "memory.empty": "聊过的事情，汐汐会在这里整理。",
-  "memory.emptyLong": "说一句「记住，我喜欢…」，汐汐就会记下你的偏好。",
+  "memory.emptyLong": "汐汐会整理你长期使用的偏好和约定。你也可以手动添加。",
   "memory.pause": "暂停自动记忆",
   "memory.resume": "开启自动记忆",
   "memory.paused": "已暂停",
   "memory.clear": "清除近期记忆",
   "memory.confirm": "确认清除",
-  "memory.local": "会话摘录",
+  "memory.local": "旧版摘录",
+  "memory.model": "汐汐整理",
+  "memory.pending": "汐汐正在整理这轮对话…",
+  "memory.unavailable": "这轮未能生成摘要，原有记忆已保留。",
+  "memory.legacy": "旧版记录",
+  "memory.review": "这些记录仅供你查看。编辑并保存后，汐汐才能使用。",
   "memory.bot": "汐汐整理",
   "memory.expand": "展开全文",
   "memory.collapse": "收起",
@@ -2978,13 +3000,18 @@ const en = {
   "memory.long": "Long-term memory",
   "memory.options": "Memory options",
   "memory.empty": "Xixi will summarize your conversations here.",
-  "memory.emptyLong": "Say “Remember, I prefer…” to save a preference.",
+  "memory.emptyLong": "Xixi summarizes lasting preferences and decisions here. You can also add a note yourself.",
   "memory.pause": "Pause automatic memory",
   "memory.resume": "Resume automatic memory",
   "memory.paused": "Paused",
   "memory.clear": "Clear recent memory",
   "memory.confirm": "Confirm clear",
-  "memory.local": "Chat excerpt",
+  "memory.local": "Legacy excerpt",
+  "memory.model": "Summarized by Xixi",
+  "memory.pending": "Xixi is summarizing this turn…",
+  "memory.unavailable": "No summary was saved for this turn. Earlier memories are unchanged.",
+  "memory.legacy": "Legacy notes",
+  "memory.review": "Only you can see these notes. Edit and save one to make it available to Xixi.",
   "memory.bot": "Summarized by Xixi",
   "memory.expand": "Show more",
   "memory.collapse": "Show less",
@@ -3205,17 +3232,28 @@ function createCloud(React) {
     const writes = useRef(null);
     const display = image => { setFrame(image); setError(""); };
     const failure = e => {
+      // An old frame cannot be used after a disconnect. Explicit refresh
+      // will start the display if needed, without replaying any input.
+      // The error already suspends polling; preserve the owner's live choice.
+      setFrame(null);
       setError(["AUTH", "DESKTOP", "HOST_KEY", "TAKEOVER", "INVALID", "LIMIT"].includes(e.message) ? e.message : "OFFLINE");
       sink.current?.blur();
-      setLive(false);
+      composing.current = false;
+      setKeyboard(false);
+      setText("");
     };
+    async function capture(type, signal) {
+      const frame = await request({ type }, signal);
+      if (!frame.image) throw new Error("DESKTOP");
+      return frame;
+    }
     if (!writes.current) writes.current = inputQueue({
       claim: () => current.current.request({ action: "takeover", value: true }),
       dispatch: async (input, signal) => {
         const result = await request(input, signal);
         if (result.dispatched === false) throw new Error("DESKTOP");
         // Older hosts acknowledge input without returning a screenshot.
-        return result.image ? result : request({ type: "observe" }, signal);
+        return result.image ? result : capture("observe", signal);
       },
       frame: display, busy: setBusy, fail: failure,
     });
@@ -3224,7 +3262,7 @@ function createCloud(React) {
       const controller = new AbortController();
       viewing.current = controller;
       try {
-        const image = await request({ type }, controller.signal);
+        const image = await capture(type, controller.signal);
         if (!controller.signal.aborted) display(image);
       } catch (e) {
         if (!controller.signal.aborted) failure(e);
@@ -3438,6 +3476,8 @@ function createCloud(React) {
         h("strong", null, t("cloud.title")),
         !form && !active && !target ? button(t("cloud.add"), () => edit(null), busy) : null,
         target && !form && !active ? button(t("cloud.open"), state.openCloud, busy) : null),
+      target && !form && !active && (!state.data.runtime || state.data.runtime.cloud === false || state.data.runtime.capabilities === false)
+        ? h("p", { role: "status" }, t("cloud.reloadTools")) : null,
       active ? h("div", { className: "xx-form" },
         h("span", { dir: "ltr" }, job.user + "@" + job.address),
         h("p", { role: "status" }, t("setup." + job.stage)),

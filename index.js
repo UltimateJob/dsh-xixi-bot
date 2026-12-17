@@ -15,7 +15,7 @@
  *   POST /api/personal-bot/connectors/test
  *   POST /api/personal-bot/connectors/remove
  *
- * The six model-facing tools live in `./tools` and are mounted only by the
+ * The preset-specific tools live in `./tools` and are mounted only by the
  * `personal-bot` agent preset.
  */
 import { PersonalBotService } from './src/host/service.js'

@@ -48,14 +48,29 @@ test('a moved screen, an interrupt, and a stale revision stop old actions', () =
   const stopped = desktop.interrupt('put the legend on the right instead')
   assert.equal(stopped.revision, 2)
   assert.equal(stopped.paused, true)
+  assert.equal(desktop.report().frameId, null)
   assert.equal(desktop.commit({ frameId: second.frame.id, actions: [{ id: 'queued', type: 'click', x: 1, y: 1 }] }).decisions[0].decision, 'DROP')
 
   desktop.resume()
   assert.equal(desktop.commit({ frameId: second.frame.id, actions: [{ id: 'stale', type: 'click', x: 1, y: 1, revision: 1 }] }).decisions[0].decision, 'DROP')
-  assert.equal(desktop.commit({ frameId: second.frame.id, actions: [{ id: 'fresh', type: 'click', x: 1, y: 1, revision: 2 }] }).decisions[0].decision, 'EXECUTE')
+  for (const revision of [undefined, 2]) {
+    assert.equal(desktop.commit({ frameId: second.frame.id, actions: [{ type: 'click', x: 1, y: 1, revision }] }).decisions[0].decision, 'REPLAN')
+  }
+  const fresh = desktop.observe({ app: 'Numbers', window: 'Sales', area: AREA })
+  assert.equal(desktop.commit({ frameId: fresh.frame.id, actions: [{ id: 'fresh', type: 'click', x: 1, y: 1, revision: 2 }] }).decisions[0].decision, 'EXECUTE')
   // A result that arrives after an interrupt is never treated as confirmed.
   assert.equal(desktop.result({ callId: 'in-flight', ok: true, summary: 'menu opened' }).status, 'result-unconfirmed')
   assert.equal(desktop.result({ callId: 'never', ok: true }).status, 'result-unconfirmed')
+})
+
+test('observations made during an interruption cannot authorize actions after handback', () => {
+  const { desktop } = session()
+  desktop.interrupt('Owner has control')
+  const { frame } = desktop.observe({ app: 'Editor', window: 'Notes', area: AREA })
+  desktop.resume()
+  assert.equal(desktop.report().frameId, null)
+  const action = { type: 'key', key: 'Tab' }
+  assert.equal(desktop.commit({ frameId: frame.id, actions: [action] }).decisions[0].decision, 'REPLAN')
 })
 
 test('credentials and system settings are blocked, outbound and sensitive actions wait for the user', () => {

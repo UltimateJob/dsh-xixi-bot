@@ -160,7 +160,7 @@ test('Feishu exchanges app credentials for a token and calls the open APIs with 
     assert.equal(api.seen.find((call) => call.url.startsWith('/im/v1/chats')).authorization, 'Bearer t-1')
     const sent = JSON.parse(api.seen.find((call) => call.url.startsWith('/im/v1/messages')).body)
     assert.deepEqual(sent, { receive_id: 'oc_1', msg_type: 'text', content: JSON.stringify({ text: 'Hi' }) })
-    await assert.rejects(() => runConnector(definition, { appId: 'cli_ok', appSecret: 'wrong', apiBase: api.base }, 'test', {}), /app secret invalid/)
+    await assert.rejects(() => runConnector(definition, { appId: 'cli_ok', appSecret: 'wrong', apiBase: api.base }, 'test', {}), /Feishu rejected/)
   } finally {
     await api.close()
   }
@@ -181,9 +181,66 @@ test('WeCom fetches its token, sends an app message, and lists members', async (
     const sent = JSON.parse(api.seen.find((call) => call.url.startsWith('/message/send')).body)
     assert.deepEqual(sent, { touser: '@all', msgtype: 'text', agentid: 1000002, text: { content: 'Hi' } })
     assert.ok(api.seen.find((call) => call.url.startsWith('/message/send')).url.includes('access_token=w-1'))
-    await assert.rejects(() => runConnector(definition, { ...config, corpId: 'ww2' }, 'test', {}), /invalid corpid/)
+    await assert.rejects(() => runConnector(definition, { ...config, corpId: 'ww2' }, 'test', {}), /WeCom rejected/)
   } finally {
     await api.close()
+  }
+})
+
+test('self-hosted Git clients preserve subpaths, accept API roots and reject embedded credentials', async () => {
+  const calls = []
+  const fetchImpl = async url => { calls.push(url); return Response.json({ login: 'user', username: 'user' }) }
+  const run = (id, config) => runConnector(connectorById(id), { token: 'test-token', ...config }, 'test', {}, { fetchImpl })
+  await run('github', { apiBase: 'https://enterprise.example.com/api/v3/' })
+  await run('gitlab', { baseUrl: 'https://git.example.com/gitlab/api/v4/' })
+  await run('gitlab', { baseUrl: 'https://git.example.com/gitlab' })
+  for (const baseUrl of ['https://secret@example.com', 'https://example.com/?token=secret', 'not a URL']) {
+    await assert.rejects(run('gitlab', { baseUrl }), /without credentials/)
+  }
+  assert.deepEqual(calls, [
+    'https://enterprise.example.com/api/v3/user',
+    'https://git.example.com/gitlab/api/v4/user',
+    'https://git.example.com/gitlab/api/v4/user',
+  ])
+})
+
+test('GitHub and GitLab require a verified identity and a usable issue receipt even with HTTP 200', async () => {
+  for (const id of ['github', 'gitlab']) {
+    const config = { token: 'sensitive-test-token', baseUrl: 'https://git.example.com' }
+    const call = (op, response) => runConnector(connectorById(id), config, op, {}, { fetchImpl: async () => response })
+    for (const payload of [{}, { login: config.token, username: config.token }, { login: ' ', username: null }]) {
+      await assert.rejects(call('test', Response.json(payload)), /Unexpected connector response/)
+    }
+    for (const payload of [{}, { number: 1, iid: 1 }, { number: 0, iid: 0, html_url: 'https://git.example.com' }]) {
+      await assert.rejects(call('create_issue', Response.json(payload)), /Check the destination/)
+    }
+    await assert.rejects(call('create_issue', new Response('<html>login</html>')), /Check the destination/)
+    await assert.rejects(call('test', Response.json({ message: config.token }, { status: 401 })), { message: 'Bad credentials' })
+    await assert.rejects(runConnector(connectorById(id), config, 'test', {}, {
+      fetchImpl: async () => { throw new Error(config.token) },
+    }), { message: 'Connector request failed. Check your settings and try again.' })
+    await assert.rejects(call('constructor', null), /unknown operation/)
+  }
+})
+
+test('message providers require a success code and a message identifier', async () => {
+  for (const id of ['wecom', 'feishu']) {
+    const config = { corpId: 'test', corpSecret: 'key', agentId: '7', appId: 'test', appSecret: 'key' }
+    const auth = { code: 0, errcode: 0, tenant_access_token: 'test', access_token: 'test' }
+    const run = payload => runConnector(connectorById(id), config, 'send_message', {}, {
+      fetchImpl: async url => Response.json(/gettoken|tenant_access_token/.test(url) ? auth : payload),
+    })
+    await assert.rejects(run({ msgid: 'x', data: { message_id: 'x' } }), /Check the destination/)
+    await assert.rejects(run({ errcode: 0, code: 0, data: {} }), /Check the destination/)
+  }
+})
+
+test('SMTP approves only one valid envelope sender and recipient', async () => {
+  const valid = 'test@example.org'
+  const send = (to, from) => runConnector(connectorById('email'), { from }, 'send_mail', { to, subject: 'Hi', text: 'Hello' })
+  for (const invalid of ['no-address', 'a@example.org,b@example.org', 'a@example.org\r\nextra', '<a@example.org>']) {
+    await assert.rejects(send(invalid, valid), /one email address/)
+    await assert.rejects(send(valid, invalid), /one email address/)
   }
 })
 
@@ -247,8 +304,8 @@ test('email lists and reads messages over IMAP and sends over SMTP', async () =>
       '* OK ready\r\n',
       'A1 OK LOGIN completed\r\n',
       '* 2 EXISTS\r\nA2 OK [READ-WRITE] SELECT completed\r\n',
-      fetch('F3', 12, 'HEADER.FIELDS (SUBJECT FROM DATE)', headers),
-      fetch('F4', 12, 'TEXT', 'body!'),
+      fetch('F1', 12, 'HEADER.FIELDS (SUBJECT FROM DATE)', headers),
+      fetch('F2', 12, 'TEXT', 'body!'),
       'A3 OK LOGOUT completed\r\n',
     ],
     ['* OK ready\r\n', 'A1 OK LOGIN completed\r\n', 'A2 OK LOGOUT completed\r\n'],
@@ -298,6 +355,55 @@ test('email lists and reads messages over IMAP and sends over SMTP', async () =>
     assert.equal(await runConnector(definition, config, 'test', {}), 'Email: IMAP and SMTP accepted')
   } finally {
     await close(imap.server)
+    await close(smtp.server)
+  }
+})
+
+test('concurrent inbox reads keep distinct IMAP state and handle a vanished UID', async () => {
+  const greeting = ['* OK ready\r\n', 'A1 OK LOGIN\r\n', 'A2 OK SELECT\r\n']
+  const imap = scriptServer([
+    ...['Hello', 'World'].map(subject => {
+      const fields = `Subject: ${subject}\r\n\r\n`
+      return [
+        ...greeting, '* SEARCH 10 11\r\nA3 OK SEARCH\r\n',
+        'F1 OK UID FETCH completed\r\n',
+        `* 3 EXISTS\r\n* 1 FETCH (UID 10 BODY[HEADER.FIELDS (SUBJECT FROM DATE)] {${Buffer.byteLength(fields)}}\r\n` +
+          `${fields})\r\nF2 OK UID FETCH completed\r\n`,
+        'A4 OK LOGOUT\r\n',
+      ]
+    }),
+    [...greeting, 'F1 OK UID FETCH completed\r\n', 'A3 OK LOGOUT\r\n'],
+    [...greeting, 'F1 NO UID FETCH failed\r\n', 'A3 OK LOGOUT\r\n'],
+  ])
+  const port = await listen(imap.server)
+  const config = { imapHost: '127.0.0.1', imapPort: String(port), imapUser: 'me', imapPassword: 'pw', insecure: true }
+  const run = (operation, args) => runConnector(connectorById('email'), config, operation, args)
+  try {
+    const messages = await Promise.all([run('list_messages', {}), run('list_messages', {})])
+    assert.deepEqual(messages.map(rows => rows.map(row => row.uid)), [['10'], ['10']])
+    assert.deepEqual(messages.map(rows => rows[0].subject).sort(), ['Hello', 'World'])
+    assert.equal(imap.received.filter(line => line.startsWith('F1 UID FETCH 11 ')).length, 2)
+    await assert.rejects(run('read_message', { uid: '11' }), /no longer available/)
+    await assert.rejects(run('read_message', { uid: '11' }), /fetch failed/)
+  } finally {
+    await close(imap.server)
+  }
+})
+
+test('SMTP delivery depends on DATA acceptance, not the optional QUIT acknowledgment', async () => {
+  const greeting = ['220 ready', '250 server', '334 user', '334 password', '235 ok', '250 ok', '250 ok', '354 go']
+  const smtp = scriptServer(['250 accepted', '550 rejected'].map(reply =>
+    [...greeting, reply].map(line => line + '\r\n'))) // Close on QUIT without a 221 reply.
+  const port = await listen(smtp.server)
+  const config = { smtpHost: '127.0.0.1', smtpPort: String(port), smtpUser: 'me', from: 'me@example.com', smtpPassword: 'pw', insecure: true }
+  const send = () => runConnector(connectorById('email'), config, 'send_mail', {
+    to: 'test@example.com', subject: 'Test', text: 'Sample',
+  })
+  try {
+    assert.deepEqual(await send(), { accepted: true, to: 'test@example.com' })
+    await assert.rejects(send(), /550 rejected/)
+    assert.equal(smtp.received.filter(line => line === 'DATA').length, 2)
+  } finally {
     await close(smtp.server)
   }
 })

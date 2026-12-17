@@ -57,17 +57,28 @@ function createCloud(React) {
     const writes = useRef(null);
     const display = image => { setFrame(image); setError(""); };
     const failure = e => {
+      // An old frame cannot be used after a disconnect. Explicit refresh
+      // will start the display if needed, without replaying any input.
+      // The error already suspends polling; preserve the owner's live choice.
+      setFrame(null);
       setError(["AUTH", "DESKTOP", "HOST_KEY", "TAKEOVER", "INVALID", "LIMIT"].includes(e.message) ? e.message : "OFFLINE");
       sink.current?.blur();
-      setLive(false);
+      composing.current = false;
+      setKeyboard(false);
+      setText("");
     };
+    async function capture(type, signal) {
+      const frame = await request({ type }, signal);
+      if (!frame.image) throw new Error("DESKTOP");
+      return frame;
+    }
     if (!writes.current) writes.current = inputQueue({
       claim: () => current.current.request({ action: "takeover", value: true }),
       dispatch: async (input, signal) => {
         const result = await request(input, signal);
         if (result.dispatched === false) throw new Error("DESKTOP");
         // Older hosts acknowledge input without returning a screenshot.
-        return result.image ? result : request({ type: "observe" }, signal);
+        return result.image ? result : capture("observe", signal);
       },
       frame: display, busy: setBusy, fail: failure,
     });
@@ -76,7 +87,7 @@ function createCloud(React) {
       const controller = new AbortController();
       viewing.current = controller;
       try {
-        const image = await request({ type }, controller.signal);
+        const image = await capture(type, controller.signal);
         if (!controller.signal.aborted) display(image);
       } catch (e) {
         if (!controller.signal.aborted) failure(e);
@@ -290,6 +301,8 @@ function createCloud(React) {
         h("strong", null, t("cloud.title")),
         !form && !active && !target ? button(t("cloud.add"), () => edit(null), busy) : null,
         target && !form && !active ? button(t("cloud.open"), state.openCloud, busy) : null),
+      target && !form && !active && (!state.data.runtime || state.data.runtime.cloud === false || state.data.runtime.capabilities === false)
+        ? h("p", { role: "status" }, t("cloud.reloadTools")) : null,
       active ? h("div", { className: "xx-form" },
         h("span", { dir: "ltr" }, job.user + "@" + job.address),
         h("p", { role: "status" }, t("setup." + job.stage)),

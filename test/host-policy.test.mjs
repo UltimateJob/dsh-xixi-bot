@@ -291,6 +291,31 @@ test('visible messages expose only user/assistant text', () => {
   assert.equal(serialized.includes('TOOL OUTPUT'), false)
 })
 
+test('reads and task results exclude internal context and replacement copies, including in search', () => {
+  const replace = { op: 'replace', startSeq: 1, endSeq: 2 }
+  const user = (kind, text, surfaceOp = 'append') => ({
+    type: 'user/message', surfaceOp, data: { role: 'user', source: { kind }, content: [{ type: 'text', text }] },
+  })
+  const assistant = (kind, text, surfaceOp = 'append') => ({
+    type: 'assistant/message', surfaceOp, data: { turn: 1, message: { role: 'assistant', source: { kind }, content: text } },
+  })
+  const events = [
+    { type: 'user/message', data: { message: { content: 'legacy' } } },
+    user('user', 'human'),
+    ...['runtime-context', 'skill-catalog', 'agent-message', 'personal-bot/schedule', 'unknown']
+      .map(kind => user(kind, 'hidden')),
+    { type: 'user/message', data: { source: { kind: 'runtime-context' }, message: { content: 'hidden' } } },
+    user('user', 'hidden', replace),
+    assistant('model', 'reply'),
+    assistant('tool', 'hidden'),
+    assistant('model', 'hidden', replace),
+  ].map((event, seq) => ({ ...event, seq }))
+  const options = { events, sessionId: 'target', tail: 20, limit: 10, maxReadChars: 1000 }
+  assert.deepEqual(buildReadResult(options).messages.map(row => row.text), ['legacy', 'human', 'reply'])
+  assert.equal(buildReadResult({ ...options, query: 'hidden' }).matchCount, 0)
+  assert.equal(lastAssistantTextForTurn(events, 1), 'reply')
+})
+
 test('tail reads are bounded and newest messages win the budget', () => {
   const result = buildReadResult({
     sessionId: 'target-1',

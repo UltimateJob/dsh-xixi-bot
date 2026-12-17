@@ -38,6 +38,19 @@ export function extractTextFromContent(content) {
   return parts.join('\n').trim()
 }
 
+// DSH stores runtime reminders, skill catalogs and plugin notices as
+// user/message, and replacement copies are for the model only. Older logs
+// can omit both the source and placement, or wrap the user message in data.
+function conversationText(event) {
+  if (event.surfaceOp !== undefined && event.surfaceOp !== 'append') return ''
+  const human = event.type === 'user/message'
+  const message = event.data?.message ?? (human ? event.data : undefined)
+  if (!message || (message.role !== undefined && message.role !== (human ? 'user' : 'assistant'))) return ''
+  const source = message.source === undefined ? event.data.source : message.source
+  if (source !== undefined && source?.kind !== (human ? 'user' : 'model')) return ''
+  return extractTextFromContent(message.content)
+}
+
 /**
  * Project Session events onto ordered visible conversation messages.
  * @param {Array<{type: string, seq: number, time?: number, data?: any}>} events
@@ -48,14 +61,7 @@ export function visibleMessagesFromEvents(events) {
   let index = 0
   for (const event of events ?? []) {
     if (!event || (event.type !== 'user/message' && event.type !== 'assistant/message')) continue
-    let content
-    if (event.type === 'user/message') {
-      const message = event.data?.message ?? event.data
-      content = message?.content
-    } else {
-      content = event.data?.message?.content
-    }
-    const text = extractTextFromContent(content)
+    const text = conversationText(event)
     if (!text) continue
     index += 1
     messages.push({
@@ -196,7 +202,7 @@ export function lastAssistantTextForTurn(events, turn, baselineSeq) {
     if (event?.type !== 'assistant/message') continue
     if (event.data?.turn !== turn) continue
     if (event.seq <= minSeq) continue
-    const text = extractTextFromContent(event.data?.message?.content)
+    const text = conversationText(event)
     if (text) last = text
   }
   return last

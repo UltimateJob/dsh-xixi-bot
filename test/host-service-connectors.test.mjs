@@ -42,7 +42,7 @@ async function mockGitHub() {
   const server = http.createServer((request, response) => {
     const authorized = request.headers.authorization === 'Bearer ghp_good'
     response.writeHead(authorized ? 200 : 401, { 'content-type': 'application/json' })
-    if (request.url === '/user') response.end(JSON.stringify(authorized ? { login: 'xixi' } : { message: 'Bad credentials' }))
+    if (request.url === '/user') response.end(JSON.stringify(authorized ? { login: 'xixi' } : { message: 'Refused ' + request.headers.authorization }))
     else response.end(JSON.stringify([{ full_name: 'xixi/bot', private: false, description: null, open_issues_count: 1, updated_at: null }]))
   })
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
@@ -103,6 +103,22 @@ test('a connector operation runs with the stored credentials and needs them', as
     const removed = await service.connectorRemove('github')
     assert.equal(removed.configured, false)
     assert.deepEqual(removed.values, {})
+  } finally {
+    await api.close()
+  }
+})
+
+test('connector failures never retain or replay provider errors containing credentials', async () => {
+  const api = await mockGitHub()
+  try {
+    const { service, connectors } = makeService()
+    const config = { apiBase: api.base, token: 'sensitive-test-token' }
+    await connectors.put('github', { config, status: 'error', message: 'Old error ' + config.token })
+    assert.ok(!JSON.stringify(service.connectorsList()).includes(config.token))
+    assert.equal((await service.connectorTest('github')).status, 'error')
+    assert.ok(!connectors.get('github').message.includes(config.token))
+    assert.ok(!JSON.stringify(service.connectorsList()).includes(config.token))
+    await assert.rejects(service.connectorCall('github', 'list_repositories', {}), { message: 'Bad credentials' })
   } finally {
     await api.close()
   }

@@ -96,6 +96,7 @@ export function createDesktopSession({ now = () => Date.now(), id = () => random
 
   function interrupt(reason) {
     approved.clear()
+    frame = null
     paused = true
     revision += 1
     for (const call of calls.values()) if (!call.done) call.superseded = true
@@ -105,6 +106,8 @@ export function createDesktopSession({ now = () => Date.now(), id = () => random
   }
 
   function resume() {
+    // The owner may have moved the screen even after a paused observation.
+    if (paused) frame = null
     paused = false
     record('resume', {})
     return { revision, paused }

@@ -5,6 +5,7 @@
  * Feishu, GitLab, WeCom and email. The service checks sharing and confirms writes.
  */
 import { CONNECTORS } from './src/host/connectors.js'
+import { toolOutput } from './src/host/tool-output.js'
 import { toToolError } from './src/host/errors.js'
 
 export const name = 'personal-bot-connector-tools'
@@ -29,7 +30,7 @@ function defineTools(service) {
           try {
             const result = await service.runOperation(exec.agent, connector.id, operation.name, args, exec.signal)
             exec.signal?.throwIfAborted?.()
-            return Array.isArray(result) ? { items: result } : result
+            return toolOutput(Array.isArray(result) ? { items: result } : result)
           } catch (error) {
             throw toToolError(error)
           }

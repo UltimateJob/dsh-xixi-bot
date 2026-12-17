@@ -68,3 +68,25 @@ test('changed destinations, out-of-bounds gestures and unexpected owners cannot 
   await assert.rejects(work)
   assert.equal(writes.length, 0)
 })
+
+test('connection checks use a fixed non-capturing probe and recheck takeover after SSH', async () => {
+  const { cloud, state, writes, confirmations } = setup()
+  cloud.run = async (server, input) => {
+    writes.push([server, input])
+    return { ok: true, ready: false, missing: ['Xvfb'], extra: 'private data' }
+  }
+  const request = { type: 'check', command: 'ignored', target: { host: 'example.invalid' } }
+  assert.deepEqual(await cloud.bot(agent, request), { online: true, desktopReady: false, missing: ['Xvfb'] })
+  assert.deepEqual(writes, [[target, { type: 'probe' }]])
+  assert.equal(confirmations.list().length, 0)
+  assert.equal(cloud.frame, null)
+  state.takeover = true
+  await assert.rejects(cloud.bot(agent, request))
+  assert.equal(writes.length, 1)
+  state.takeover = false
+  cloud.run = async () => {
+    state.takeover = true
+    return { ok: true, ready: true, missing: [] }
+  }
+  await assert.rejects(cloud.bot(agent, request))
+})

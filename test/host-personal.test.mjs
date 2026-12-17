@@ -96,12 +96,15 @@ test('desktop tool forwards snake case fields, waits for the owner and respects 
 
 test('connector tools send the right arguments, redact secrets and enforce one-time approval', async () => {
   const { service, tools } = fixture()
-  service.connectorSave = (id, config) => ({ id, success: config.token === 'private-test' })
+  service.connectorSave = (id, config) => ({
+    id, configured: config.token === 'private-test', status: 'ok',
+    message: 'Private provider message', values: { apiBase: 'private host' },
+  })
   const save = tools.get('personal_bot_connector_save')({ connector_id: 'github', config: { token: 'private-test' } }, exec)
   const [request] = service.personalState().requests
   assert.ok(!JSON.stringify(request).includes('private-test'))
   await service.ownerAction({ action: 'decide', id: request.id, allow: true })
-  assert.deepEqual(await save, { id: 'github', success: true })
+  assert.deepEqual(await save, { id: 'github', configured: true, status: 'ok' })
   await assert.rejects(service.ownerAction({ action: 'decide', id: request.id, allow: true }))
   const remove = tools.get('personal_bot_connector_remove')({ connector_id: 'github' }, exec)
   await service.ownerAction({ action: 'decide', id: service.personalState().requests[0].id, allow: false })
@@ -121,6 +124,32 @@ test('connector tools send the right arguments, redact secrets and enforce one-t
   await write
   assert.equal(calls, 2)
   assert.equal((await tools.get('personal_bot_connectors')({}, exec)).connectors.length, 5)
+})
+
+test('write confirmations are bound to the exact payload, connection and sharing setting', async () => {
+  const { service, tools } = fixture()
+  const account = { updatedAt: 5, config: { token: 'original' }, status: 'ok' }
+  service.connectors.set('github', account)
+  const calls = []
+  service.connectorCall = async (_id, _operation, args) => { calls.push(args); return { number: 7 } }
+  const write = tools.get('pb_github_create_issue')
+  const approve = () => service.ownerAction({ action: 'decide', id: service.personalState().requests[0].id, allow: true })
+  const args = { owner: 'x', repo: 'y', title: 'Reviewed' }
+  const pending = write(args, exec)
+  args.title = 'Changed'
+  await approve()
+  await pending
+  assert.equal(calls[0].title, 'Reviewed')
+  const switched = write(args, exec)
+  account.config.token = 'replaced'
+  await approve()
+  await assert.rejects(switched, /Connection changed/)
+  await service.ownerAction({ action: 'shared', value: true })
+  const revoked = write(args, { agent: { id: 'other' } })
+  await service.ownerAction({ action: 'shared', value: false })
+  await approve()
+  await assert.rejects(revoked, /Connection changed/)
+  assert.equal(calls.length, 1)
 })
 
 test('timeout and cancellation remove pending confirmations', async t => {

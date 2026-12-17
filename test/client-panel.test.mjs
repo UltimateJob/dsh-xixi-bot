@@ -1284,6 +1284,57 @@ test("a new cloud draft opens settings once and waits for the user to close an a
   renderer.unmount();
 });
 
+test("cloud refresh restores a disconnected display without replaying input or changing control", async () => {
+  const source = readFileSync(path.join(ROOT, "src/client/cloud.cjs"), "utf8");
+  for (const takeover of [false, true]) {
+    const calls = [];
+    let poll;
+    const module = { exports: {} };
+    const ownerActions = [];
+    const state = { data: { takeover }, request: async input => { ownerActions.push(input); return true; } };
+    const fetch = async (_url, options) => {
+      const { type } = JSON.parse(options.body);
+      calls.push(type);
+      if (type === "key") throw new Error("OFFLINE"); // Input delivery is uncertain.
+      const result = type === "observe" ? { ok: false, code: "DESKTOP" } : { ok: true, image: "new" };
+      return { ok: true, json: async () => result };
+    };
+    vm.runInNewContext(source, {
+      module, require: createRequire(path.join(ROOT, "src/client/cloud.cjs")),
+      AbortController, window: { fetch }, document: { hidden: false },
+      setInterval: callback => { poll = callback; return callback; },
+      clearInterval: callback => { if (poll === callback) poll = null; },
+    });
+    const { Viewer } = module.exports.createCloud(fakeReact);
+    const renderer = renderPaneComponent(Viewer, { state, t: paneT });
+    const find = type => findNode(renderer.tree, node => node.type === type);
+    const refresh = () => findNode(renderer.tree, node => node.props.title === "plan.refresh").props.onClick();
+    await settle(renderer, 1);
+    assert.ok(find("img"));
+    assert.ok(poll);
+    if (takeover) {
+      // The owner had explicitly paused automatic refresh before typing.
+      findNode(renderer.tree, node => node.type === "button" && collectText(node) === "cloud.pause").props.onClick();
+      renderer.flush();
+      const key = find("textarea").props.onKeyDown;
+      for (const value of ["Enter", "Tab"]) key({ key: value, stopPropagation() {}, preventDefault() {} });
+    } else {
+      poll();
+    }
+    await settle(renderer, 1);
+    assert.equal(find("img"), null);
+    assert.equal(poll, null);
+    assert.ok(findNode(renderer.tree, node => node.props.role === "alert"));
+    await refresh();
+    renderer.flush();
+    assert.deepEqual(calls, ["start", takeover ? "key" : "observe", "start"]);
+    assert.deepEqual(ownerActions, []);
+    assert.ok(find("img"));
+    assert.equal(Boolean(poll), !takeover);
+    renderer.unmount();
+  }
+});
+
 test("BotPet renders the status pill with its retry action only when one is offered", () => {
   const failures = [];
   const failed = mountPet({

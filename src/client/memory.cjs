@@ -31,6 +31,7 @@ const style = `
 .xx-memory .xm-item { padding: 8px 0; display: block; width: 100%; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
 .xx-memory .xm-item + .xm-item { border-top: 1px solid var(--xx-line); }
 .xx-memory .xm-item small { display: block; font-size: 11px; margin-top: 4px; }
+.xx-memory .xm-legacy summary { font-size: 12px; color: var(--xx-muted); cursor: pointer; padding-block: 6px; }
 .xx-memory .xm-list { max-height: 300px; overflow: auto; }
 .xx-memory button:focus-visible { outline: 2px solid var(--xx-blue); outline-offset: 1px; }
 .xx-memory button:disabled { opacity: .55; cursor: default; }
@@ -64,7 +65,16 @@ function createMemory(React, stamp) {
     const [clearAt, setClearAt] = useState(null);
     const [failed, setFailed] = useState(false);
     if (!state.data) return null;
-    const { memories: items = [], recentMemory: recent, autoMemory = true } = state.data;
+    const { memories = [], recentMemory, memoryStatus, autoMemory = true } = state.data;
+    // A newly loaded panel may still be talking to an older DSH process.
+    const isLegacy = note => note.source === "local" || note.source === "bot";
+    const items = memories.filter(note => !isLegacy(note));
+    const legacy = state.data.legacyMemories ?? memories.filter(isLegacy);
+    const recent = recentMemory?.source === "local" ? null : recentMemory;
+    const fullList = items.length + legacy.length >= 50;
+    const phase = memoryStatus?.phase;
+    const activity = !autoMemory ? null : phase === "pending" ? "memory.pending" :
+      ["failed", "unavailable"].includes(phase) ? "memory.unavailable" : null;
     const open = longOpen ?? (!recent && items.length > 0);
     const full = expanded === recent?.updatedAt;
     const text = recent?.text || "";
@@ -92,6 +102,8 @@ function createMemory(React, stamp) {
     const add = () => edit({ text: "" });
     const control = (label, onClick, disabled, className = "wl-link") =>
       h("button", { type: "button", className, onClick, disabled: state.busy || disabled }, t(label));
+    const entry = note => h("button", { type: "button", key: note.id, className: "xm-item", onClick: () => edit(note), title: t("feed.edit") },
+      note.text, h("small", null, (note.source ? t("memory." + note.source) + " · " : "") + stamp(note.updatedAt)));
     const editor = draft ? h("div", { className: "dpb-personal wl-editor" },
       h("textarea", { autoFocus: true, rows: 4, value: draft.text, maxLength: 600, disabled: state.busy,
         "aria-label": t("feed.memory"), placeholder: t("feed.example"),
@@ -119,7 +131,7 @@ function createMemory(React, stamp) {
             "aria-label": t("memory.options"), onClick: () => menu ? dismiss() : setMenu(true) }, icon("options")),
           menu ? h("div", { className: "xm-menu" },
             control(autoMemory ? "memory.pause" : "memory.resume", () => change({ action: "autoMemory", value: !autoMemory }), false, ""),
-            !draft && items.length < 50 ? control("memory.add", add, false, "") : null,
+            !draft && !fullList ? control("memory.add", add, false, "") : null,
             recent ? control(clearAt === recent.updatedAt ? "memory.confirm" : "memory.clear",
               () => clearAt === recent.updatedAt ? change({ action: "clearRecent", updatedAt: clearAt }) : setClearAt(recent.updatedAt),
               false, "wl-danger") : null) : null)),
@@ -127,16 +139,19 @@ function createMemory(React, stamp) {
         h("small", { className: "xm-date", title: t("memory." + recent.source) }, t("feed.updated") + " " + stamp(recent.updatedAt)),
         h("p", { className: "xm-text" }, truncated && !full ? preview + "…" : text),
         truncated ? control(full ? "memory.collapse" : "memory.expand", () => setExpanded(full ? null : recent.updatedAt)) : null) :
-        h("p", { className: "xm-empty" }, t(autoMemory ? "memory.empty" : "memory.off")),
+        activity ? null : h("p", { className: "xm-empty" }, t(autoMemory ? "memory.empty" : "memory.off")),
+      activity ? h("small", { role: "status", className: "xm-date" }, t(activity)) : null,
       h("div", { className: "xm-footer" },
         h("button", { type: "button", className: "xm-toggle", "aria-expanded": open, onClick: () => setLongOpen(!open) },
           icon("book"), t("memory.long"), items.length ? h("small", null, items.length) : null, icon("arrow")),
-        !draft && items.length < 50 ? h("button", { type: "button", className: "xm-square", title: t("memory.add"),
+        !draft && !fullList ? h("button", { type: "button", className: "xm-square", title: t("memory.add"),
           "aria-label": t("memory.add"), onClick: add }, icon("add")) : null),
       open ? editor || h("div", { className: "xm-list" },
-        !items.length || items.length >= 50 ? h("p", { className: "xm-empty" }, t(items.length ? "memory.full" : "memory.emptyLong")) : null,
-        items.map(note => h("button", { type: "button", key: note.id, className: "xm-item", onClick: () => edit(note), title: t("feed.edit") },
-          note.text, h("small", null, (note.source ? t("memory." + note.source) + " · " : "") + stamp(note.updatedAt))))) : null,
+        fullList || (!items.length && !legacy.length) ? h("p", { className: "xm-empty" }, t(fullList ? "memory.full" : "memory.emptyLong")) : null,
+        items.map(entry),
+        legacy.length ? h("details", { className: "xm-legacy" },
+          h("summary", null, t("memory.legacy") + " · " + legacy.length),
+          h("p", { className: "xm-empty" }, t("memory.review")), legacy.map(entry)) : null) : null,
       failed ? h("small", { role: "alert", className: "wl-danger" }, t("feed.conflict")) : null);
   };
 }

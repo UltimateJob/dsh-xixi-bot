@@ -109,7 +109,7 @@ export class CloudComputer {
       return { configured: Boolean(cloud), takeover, counts, latencyMs }
     }
     if (!cloud || takeover || this.busy) throw new Error('Cloud computer unavailable or in owner control')
-    const action = operation.parse(input)
+    const action = input.type === 'check' ? { type: 'check' } : operation.parse(input)
     if (['start', 'probe'].includes(action.type)) throw new Error('Start the desktop from Settings')
     const abort = AbortSignal.any([this.stop.signal, ...(signal ? [signal] : [])])
     const ask = () => this.confirmations.ask({
@@ -123,6 +123,14 @@ export class CloudComputer {
     }
     this.busy = true
     try {
+      if (action.type === 'check') {
+        // Fixed SSH probe only. Never capture a window, start a desktop, or
+        // accept a command or destination supplied by the model.
+        const probe = await this.run(cloud, { type: 'probe' }, abort)
+        validate()
+        if (!probe.ok || !Array.isArray(probe.missing)) throw new Error('Invalid probe')
+        return { online: true, desktopReady: probe.ready === true, missing: probe.missing }
+      }
       if (action.type === 'run' || action.type === 'launch') {
         await ask()
         validate()
@@ -140,10 +148,13 @@ export class CloudComputer {
         const area = { imageWidth: 1280, imageHeight: 800, width: 1280, height: 800 }
         const { frame } = this.desktop.observe({ app: 'Cloud', window, area })
         this.frame = { id: frame.id, windowId, window }
-        return { frame_id: frame.id, window, area, attachment }
+        return {
+          frame_id: frame.id, window, area, attachment,
+          next: 'Pass this frame_id with exactly one click, double_click, type, key or scroll. Then observe again.',
+        }
       }
       const frame = this.frame
-      if (!frame || input.frame_id !== frame.id) throw new Error('Observe a fresh cloud frame')
+      if (!frame || input.frame_id !== frame.id) throw new Error('STALE_FRAME')
       this.frame = null
       // One gesture per image. Every write is confirmed, including keystrokes.
       const pending = { ...action, sensitive: true }

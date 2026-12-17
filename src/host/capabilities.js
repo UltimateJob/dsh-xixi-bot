@@ -1,3 +1,4 @@
+import { cleanMemoryState } from './memory.js'
 import { CONNECTORS } from './connectors.js'
 
 // Never inspect the global registry: other agents can have different tools.
@@ -91,9 +92,12 @@ export function readCapabilities(service, agent, step, forPrompt = false) {
   if (forPrompt && has('personal_bot_capabilities') !== true) return null
   let state
   try {
-    if (service.agenda.table) state = service.agenda.read()
+    if (service.agenda.table) state = cleanMemoryState(service.agenda.read())
   } catch { /* Storage is unavailable. Do not present defaults as observed state. */ }
   const agenda = has('personal_bot_agenda')
+  let summarize = false
+  try { summarize = typeof service.ctx.get?.('llm')?.prepareCall === 'function' }
+  catch { /* The model service can be offline while other tools work. */ }
   const catalog = skillCatalog(agent.session)
   const workspaces = service.config.allowedWorkspaceIds
   return {
@@ -103,7 +107,7 @@ export function readCapabilities(service, agent, step, forPrompt = false) {
       online: null, ownerControl: state?.takeover ?? null, setup: setupState(service.cloudSetup),
     },
     memory: {
-      read: agenda, summarize: has('personal_bot_memory'), automatic: state ? state.autoMemory !== false : null,
+      read: agenda, summarize, automatic: state ? state.autoMemory !== false : null,
       recent: state ? Boolean(state.recentMemory) : null, longTerm: state ? state.memories?.length ?? 0 : null,
     },
     plans: {
@@ -146,14 +150,15 @@ export function capabilityHint(report) {
   const configured = connected.some(item => item.configured == null) ? '未知' : connected.filter(item => item.configured).length
   const count = n => n ?? '未知'
   const tools = [
-    ['建工作区', work.createWorkspace], ['子智能体', work.subagents], ['终端', work.shell],
-    ['本机桌面', work.localDesktop], ['云电脑', cloud.tool], ['自动总结', memory.summarize], ['计划', plans.tool],
+    ['建工作区', work.createWorkspace], ['子智能体', work.subagents], ['终端', work.shell], ['读文件', work.readFiles], ['写文件', work.writeFiles],
+    ['本机桌面', work.localDesktop], ['云电脑', cloud.tool], ['计划', plans.tool],
   ].filter(([, visible]) => visible).map(([label]) => label)
   return [
-    '汐汐当前会话。询问能力时先查 personal_bot_capabilities，工具可见不代表已授权',
+    '汐汐当前会话。历史回复中的工具清单可能已经过期，以本轮声明为准。询问能力时先查 personal_bot_capabilities，工具可见不代表已授权',
+    cloud.tool ? '“你有自己的电脑吗”也指你的云电脑，必须调用 personal_bot_cloud 的 status。已配置且未被接管时，查连接用 check，用户要求看屏幕才用 observe。云端任务只用这个工具，禁止改用本机 SSH' : '',
     tools.length ? '已挂载工具包括' + tools.join('、') : '',
     '云电脑' + mark(cloud.configured, '已配置，在线状态未验证', '未配置') + '，' + mark(cloud.ownerControl, '用户已接管，请勿操作', '用户未接管'),
-    '自动记忆' + mark(memory.automatic, '开启', '暂停') + '，长期记忆 ' + count(memory.longTerm) + ' 条',
+    '自动记忆' + mark(memory.automatic, '开启', '暂停') + (memory.summarize ? '，由宿主在对话后提炼' : '，暂不可提炼') + '，长期记忆 ' + count(memory.longTerm) + ' 条',
     '启用计划 ' + count(plans.enabled) + ' 项，已配置连接器 ' + configured + ' 个',
     '可见 MCP 工具 ' + count(mcp.tools) + ' 个，按需加载器 ' + count(mcp.loaders) + ' 个',
     '技能入口' + mark(skills.tool, '可见', '不可见') + '，目录条数' + (skills.complete === false ? '至少' : '') + ' ' + count(skills.visible),

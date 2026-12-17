@@ -8,7 +8,7 @@
 import { CloudSetup } from './pair.js'
 import { CloudComputer } from './cloud.js'
 import { createProject } from './workspace.js'
-import { ConversationMemory } from './memory.js'
+import { ConversationMemory, cleanMemoryState } from './memory.js'
 import { capabilityHint, connectorGuide, readCapabilities, visibleTools } from './capabilities.js'
 import { ActivityFeed } from './activity.js'
 import { PersonalAgenda, Confirmations } from './personal.js'
@@ -16,6 +16,7 @@ import { randomUUID } from 'node:crypto'
 import { mkdir, realpath, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { hostname, platform } from 'node:os'
+import { isDeepStrictEqual } from 'node:util'
 import {
   ACTIVE_TASK_SET,
   BOT_AVATAR_KEY,
@@ -36,7 +37,7 @@ import {
   TASK_STATES,
 } from './constants.js'
 import { botHomeDirectory, normalizeConfig } from './config.js'
-import { PersonalBotError } from './errors.js'
+import { PersonalBotError, withStorageError } from './errors.js'
 import { CONNECTORS, connectorById, normalizeConnectorConfig, runConnector } from './connectors.js'
 import { createDesktopSession, desktopCall } from './desktop.js'
 import { createAgentTextMessage, createTextUserMessage } from './messages.js'
@@ -146,7 +147,14 @@ export class PersonalBotService {
     this.desktop = createDesktopSession()
     this.feed = new ActivityFeed()
     this.agenda = new PersonalAgenda(personal)
-    this.memory = new ConversationMemory(this.agenda)
+    this.memory = new ConversationMemory(this.agenda, {
+      ctx,
+      isCurrent: id => {
+        if (this._disposed || this.registeredBot()?.sessionId !== id) return false
+        const agent = ctx.agents?.get?.(id)
+        return Boolean(agent && this.isRegisteredBot(agent))
+      },
+    })
     this.confirmations = new Confirmations()
     this.cloud = new CloudComputer(this.agenda, this.confirmations)
     this.cloudSetup = new CloudSetup(this.agenda, () => this.cloud.interrupt())
@@ -178,19 +186,23 @@ export class PersonalBotService {
     this.guard = (execution) => this._guardExecution(execution)
   }
 
-  availableTools() {
+  mountedTools() {
     try {
       const agent = this.ctx.agents?.get?.(this.registeredBot()?.sessionId)
       if (!agent || !this.isRegisteredBot(agent)) return null
-      const { has, any, source } = visibleTools(this.ctx.tools, agent)
-      if (source === 'unknown') return null
-      return {
-        files: has('read'), shell: any('bash', 'pwsh'), web: has('web_fetch'),
-        desktop: any('cua', 'cua_run_code', 'computer_use'),
-      }
+      return visibleTools(this.ctx.tools, agent)
     } catch {
       // The tool registry can be temporarily unavailable during a reload.
       return null
+    }
+  }
+
+  availableTools(mounted = this.mountedTools()) {
+    if (!mounted || mounted.source === 'unknown') return null
+    const { has, any } = mounted
+    return {
+      files: has('read'), shell: any('bash', 'pwsh'), web: has('web_fetch'),
+      desktop: any('cua', 'cua_run_code', 'computer_use'),
     }
   }
 
@@ -226,9 +238,18 @@ export class PersonalBotService {
   personalState() {
     const { paused, revision, counts, timeline, latencyMs } = this.desktop.report()
     const remote = this.cloud.desktop.report()
+    const state = this.agenda.read()
+    const mounted = this.mountedTools()
     return {
-      ...this.agenda.read(), zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-      tools: this.availableTools(),
+      ...cleanMemoryState(state),
+      legacyMemories: state.memories?.filter(note => note.source === 'local' || note.source === 'bot') ?? [],
+      memoryStatus: this.memory.status(),
+      runtime: {
+        capabilities: mounted?.has('personal_bot_capabilities') ?? null,
+        cloud: mounted?.has('personal_bot_cloud') ?? null,
+      },
+      zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      tools: this.availableTools(mounted),
       desktop: { paused, revision, counts, latencyMs, timeline: timeline.slice(-5) },
       cloudSetup: this.cloudSetup.view(),
       cloudActivity: { counts: remote.counts, latencyMs: remote.latencyMs, timeline: remote.timeline.slice(-6) },
@@ -268,8 +289,14 @@ export class PersonalBotService {
       const result = await this.cloud.bot(agent, input, signal, this.ctx.get?.('attachments'))
       if (input.type !== 'status') return result
       const { draft, job } = this.cloudSetup.view()
-      return { ...result, online: null, setup: draft ? 'awaiting_owner' : job?.stage }
-    } catch {
+      return { ...result, online: null, setup: draft ? 'awaiting_owner' : job?.stage ?? 'idle' }
+    } catch (error) {
+      if (error?.message === 'STALE_FRAME') {
+        throw invalidArgument('No input was sent. Missing or stale frame_id. Observe again, verify the target, then include the new frame_id with the gesture.')
+      }
+      if (input.type === 'check' && ['AUTH', 'HOST_KEY', 'OFFLINE', 'DESKTOP'].includes(error?.message)) {
+        return { online: null, error: error.message }
+      }
       throw invalidArgument('Cloud operation unavailable, interrupted or declined. Check owner controls and observe again before acting. Do not replay commands.')
     }
   }
@@ -280,15 +307,10 @@ export class PersonalBotService {
     return createProject(this.ctx.workspaceRegistry, title)
   }
 
-  summarizeMemory(agent, input) {
-    this._assertRegisteredCaller(agent)
-    return this.memory.summarize(agent.id, input)
-  }
-
   assistantPlan(agent, input) {
     this._assertRegisteredCaller(agent)
     if (input.operation === 'propose') return this.agenda.edit({ ...input, action: 'propose' })
-    const { preferences, plans, memories = [], recentMemory, autoMemory = true } = this.agenda.read()
+    const { preferences, plans, memories = [], recentMemory, autoMemory = true } = cleanMemoryState(this.agenda.read())
     return { preferences, memories, recentMemory, autoMemory, plans, now: new Date().toISOString(), zone: Intl.DateTimeFormat().resolvedOptions().timeZone }
   }
 
@@ -341,25 +363,32 @@ export class PersonalBotService {
 
   async manageConnector(agent, operation, id, config, signal) {
     this._assertRegisteredCaller(agent)
+    if (operation !== 'save' && operation !== 'remove') throw invalidArgument('Unknown connector change')
     const definition = this._connectorDefinition(id)
-    const current = this._connectorRecord(id)
-    const values = operation === 'save' ? config : current?.config
+    const current = structuredClone(this._connectorRecord(id))
+    const values = operation === 'save' ? structuredClone(config) : current?.config
     const fields = definition.fields.filter(field => !field.secret).map(field => [field.key, values?.[field.key]])
     await this.confirmations.ask({ title: operation + ' · ' + id, body: JSON.stringify(Object.fromEntries(fields)), sessionId: agent.id }, signal)
     this._assertRegisteredCaller(agent)
     signal?.throwIfAborted?.()
-    if (this._connectorRecord(id)?.updatedAt !== current?.updatedAt) throw invalidArgument('Connection changed')
-    return operation === 'save' ? this.connectorSave(id, config) : this.connectorRemove(id)
+    if (!isDeepStrictEqual(this._connectorRecord(id), current)) throw invalidArgument('Connection changed')
+    const { configured, status } = operation === 'save'
+      ? await this.connectorSave(id, values)
+      : await this.connectorRemove(id)
+    return { id, configured, status }
   }
 
   async runOperation(agent, id, operation, args, signal) {
-    const allowed = () => Boolean(agent?.id) && (this.agenda.read().shared || this.isRegisteredBot(agent))
+    const allowed = () => !this._disposed && Boolean(agent?.id) && (this.agenda.read().shared || this.isRegisteredBot(agent))
     if (!allowed()) throw invalidArgument('Connector sharing is disabled')
     if (['create_issue', 'send_message', 'send_mail'].includes(operation)) {
-      const record = this._connectorRecord(id)
+      const record = structuredClone(this._connectorRecord(id))
       if (!record) throw invalidArgument('Connector is not configured')
+      // Bind the confirmation to the displayed payload and account even if
+      // another save commits in the same millisecond.
+      args = structuredClone(args)
       await this.confirmations.ask({ title: id + ' · ' + operation, body: JSON.stringify(args, null, 2), sessionId: agent?.id }, signal)
-      if (!allowed() || this._connectorRecord(id)?.updatedAt !== record.updatedAt) throw invalidArgument('Connection changed')
+      if (!allowed() || !isDeepStrictEqual(this._connectorRecord(id), record)) throw invalidArgument('Connection changed')
     }
     signal?.throwIfAborted?.()
     return this.connectorCall(id, operation, args)
@@ -392,7 +421,8 @@ export class PersonalBotService {
       fields: definition.fields,
       configured: Boolean(record),
       status: record?.status ?? 'untested',
-      message: record?.message ?? null,
+      // A pre-upgrade failure may contain unfiltered provider text.
+      message: record?.status === 'error' ? 'Connector verification failed' : record?.message ?? null,
       // Everything but the secrets, so the form can show what is stored.
       values: record
         ? Object.fromEntries(definition.fields.filter((field) => !field.secret).map((field) => [
@@ -425,11 +455,14 @@ export class PersonalBotService {
     const next = { ...record, status, message, updatedAt: Date.now() }
     // An old network response must never resurrect a removed credential.
     return this._withTargetLock(this._connectorKey(id), async () => {
-      if (this._connectorVersions.get(id) !== version) return this._connectorView(definition)
+      if (this._connectorVersions.get(id) !== version) {
+        if (saving) throw invalidArgument('Connection changed')
+        return this._connectorView(definition)
+      }
       if (saving && status === 'error') {
         return { ...this._connectorView(definition), status, message }
       }
-      await this.connectors.put(id, next)
+      await withStorageError(() => this.connectors.put(id, next))
       return this._connectorView(definition)
     })
   }
@@ -451,7 +484,8 @@ export class PersonalBotService {
       throw new PersonalBotError(ERROR_CODES.INVALID_ARGUMENT, error instanceof Error ? error.message : String(error))
     }
     if (previous && definition.fields.some(field => !field.secret && config[field.key] !== previous.config[field.key])
-        && definition.fields.some(field => field.secret && previous.config[field.key] && !input[field.key]?.trim())) {
+        && definition.fields.some(field => field.secret && previous.config[field.key]
+          && !(typeof input?.[field.key] === 'string' && input[field.key].trim()))) {
       throw invalidArgument('Re-enter credentials when changing connection settings')
     }
     return this._connectorProve(definition, { id, config, status: 'untested', message: null, updatedAt: Date.now() }, true)
@@ -468,7 +502,7 @@ export class PersonalBotService {
   async connectorRemove(id) {
     const definition = this._connectorDefinition(id)
     this._connectorVersions.delete(id)
-    await this._withTargetLock(this._connectorKey(id), () => this.connectors.delete(id))
+    await this._withTargetLock(this._connectorKey(id), () => withStorageError(() => this.connectors.delete(id)))
     return this._connectorView(definition)
   }
 
@@ -497,6 +531,7 @@ export class PersonalBotService {
 
   dispose() {
     this._disposed = true
+    this.memory.reset()
     this.cloudSetup.cancel()
     this.cloud.interrupt()
     clearInterval(this._maintenance)
@@ -1870,6 +1905,18 @@ export class PersonalBotService {
   async _dispatchTask(taskId) {
     const before = this.tasks.get(taskId)
     if (!before || before.state !== 'queued') return
+    // A queue can survive a restart and a change in the allowed targets.
+    // Inspect cold sessions without waking agents outside the current scope.
+    let record = this.ctx.agents?.get?.(before.targetSessionId)?.session
+    if (!record) {
+      try {
+        record = (await this._listSessionRecords()).find(row => String(row.header.id) === before.targetSessionId)
+      } catch {
+        // Leave the task queued for reconciliation, without stalling other targets.
+        return
+      }
+    }
+    if (this._disposed) return
     const now = Date.now()
     let task
     try {
@@ -1883,6 +1930,26 @@ export class PersonalBotService {
     }
     if (task.state !== 'dispatching') return
     const targetId = task.targetSessionId
+    const eligible = (session, agent) => {
+      const profile = this.registeredBot()
+      if (!profile || !this._taskNamesBot(profile, task) || !session?.header || String(session.header.id) !== targetId) return false
+      if (agent && (String(agent.id) !== targetId || String(session.id) !== targetId)) return false
+      const workspace = this._workspaceBySession().map.get(targetId)
+      return assessTargetEligibility({
+        callerSessionId: task.botSessionId,
+        registeredBotSessionId: profile.sessionId,
+        target: {
+          sessionId: targetId,
+          origin: session.header.origin,
+          presetId: agent ? this._effectivePresetForAgent(agent) : this._presetForRecord(session),
+          archived: this._isArchived(targetId),
+          workspaceId: workspace ? String(workspace.id) : null,
+        },
+        allowedWorkspaceIds: this.config.allowedWorkspaceIds,
+        allowedTargetSessionIds: this.config.allowedTargetSessionIds,
+      }).ok
+    }
+    if (!eligible(record)) return this._failTask(taskId, 'target session is unavailable or no longer allowed')
 
     let found
     try {
@@ -1896,12 +1963,8 @@ export class PersonalBotService {
       return
     }
     const agent = found?.agent
-    if (!agent) {
+    if (!agent?.session) {
       await this._failTask(taskId, 'target session is unavailable')
-      return
-    }
-    if (this._isArchived(targetId)) {
-      await this._failTask(taskId, 'target session is archived')
       return
     }
     if (agent.status === 'running') {
@@ -1909,11 +1972,6 @@ export class PersonalBotService {
       await this._requeueTask(taskId)
       return
     }
-    if (this._effectivePresetForAgent(agent) === BOT_PRESET_ID) {
-      await this._failTask(taskId, 'DSH Xixi Bot sessions are not valid task targets')
-      return
-    }
-
     const text = `DSH Xixi Bot task ${taskId}:\n${task.instruction}`
     const message = createAgentTextMessage({ senderSessionId: task.botSessionId, text })
     const baselineSeq = agent.session.seq
@@ -1928,11 +1986,10 @@ export class PersonalBotService {
       return
     }
     if (withBaseline.state !== 'dispatching') return
-    if (this._isArchived(targetId)) {
-      await this._failTask(taskId, 'target session is archived')
-      return
-    }
-
+    // No await between this final live check and steer: resolving the agent
+    // and recording the baseline can both race a workspace/preset change.
+    if (this._disposed) return this._requeueTask(taskId)
+    if (!eligible(agent.session, agent)) return this._failTask(taskId, 'target session is unavailable or no longer allowed')
     if (agent.status === 'running') return this._requeueTask(taskId)
     try {
       agent.steer(message)
@@ -2022,7 +2079,7 @@ export class PersonalBotService {
 
   onSessionEvent(session, event) {
     try {
-      if (!event || (event.type !== 'turn/start' && event.type !== 'user/message' && event.type !== 'turn/end')) return
+      if (!event || (event.type !== 'turn/start' && event.type !== 'user/message' && event.type !== 'assistant/message' && event.type !== 'turn/end')) return
       const targetId = String(session?.id)
       if (event.type === 'turn/start') {
         const waiters = this._turnWaiters.get(targetId)
@@ -2033,7 +2090,7 @@ export class PersonalBotService {
       if (targetId === this.registeredBot()?.sessionId) {
         this.memory.observe(targetId, event)?.catch(() => this._log('warn', 'Could not save recent memory'))
       }
-      if (!this._hasObservableTask(targetId)) return
+      if (event.type === 'assistant/message' || !this._hasObservableTask(targetId)) return
       const payload = { type: event.type, seq: event.seq, time: event.time, data: event.data }
       void this._withTargetLock(targetId, () => this._handleTurnEvent(targetId, payload))
         .catch(error => this._log('warn', `turn observation failed: ${String(error?.message ?? error)}`))
