@@ -24,15 +24,15 @@
       "repository": {
         "url": "https://github.com/UltimateJob/dsh-xixi-bot"
       },
-      "icon": "https://raw.githubusercontent.com/UltimateJob/dsh-xixi-bot/3585ae6533cbdf2bafd054fc3e447c7ac2b66368/icon.png",
+      "icon": "https://raw.githubusercontent.com/UltimateJob/dsh-xixi-bot/7a5945cb8d4b347e696d6f3097f80ffcc6adac2a/icon.png",
       "versions": [
         {
-          "version": "0.2.0",
-          "publishTimestamp": 1797497640,
+          "version": "0.2.1",
+          "publishTimestamp": 1797500538,
           "source": {
             "type": "git",
             "url": "https://github.com/UltimateJob/dsh-xixi-bot",
-            "commit": "3585ae6533cbdf2bafd054fc3e447c7ac2b66368"
+            "commit": "7a5945cb8d4b347e696d6f3097f80ffcc6adac2a"
           },
           "engines": {
             "dsh": ">=0.2.0-rc.1 <1.0.0-0"
