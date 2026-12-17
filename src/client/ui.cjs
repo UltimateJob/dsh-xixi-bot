@@ -31,6 +31,7 @@ const {
   PANEL_ID,
 } = require("./constants.cjs");
 
+const { Computer, Viewer } = require("./cloud.cjs").createCloud(React);
 const { Memory, Activity } = require("./activity.cjs").createActivity(React);
 const { Controls, usePersonal } = require("./personal.cjs").createPersonalControls(React);
 const h = React.createElement;
@@ -1338,6 +1339,7 @@ details.wl-row { display: block; }
     animation: none;
   }
 }
+${require("./theme.cjs")}
 `;
 
 function DetailList(props) {
@@ -2051,11 +2053,15 @@ function BotCharacterPane(props) {
     h(
       "div",
       { className: "dpb-char__identity" },
+      h("svg", { className: "xx-tide", viewBox: "0 0 340 86", preserveAspectRatio: "none", "aria-hidden": true },
+        h("path", { fill: "currentColor", opacity: 0.06, d: "M0 64Q62 92 128 64T252 45T340 40V86H0Z" }),
+        h("path", { fill: "currentColor", opacity: 0.07, d: "M0 82Q63 53 126 73T276 63T340 52V86H0Z" }),
+        h("path", { fill: "none", stroke: "currentColor", opacity: 0.18, d: "M0 79Q54 57 120 72T270 58T340 48" })) ,
       h("div", { className: "dpb-char__avatar" }, h(BotCharacterAvatar, { decorative: true })),
       h(
         "div",
         { className: "dpb-char__identity-text" },
-        h("p", { className: "dpb-char__name" }, t("character.name"), h("span", { className: "dpb-char__role" }, t("name"))),
+        h("p", { className: "dpb-char__name" }, t("character.name"), h("span", { className: "dpb-char__role" }, "DSH")),
         h(
           "p",
           { className: "dpb-char__active", "data-personal-bot-detail-active": "" },
@@ -2073,6 +2079,7 @@ function BotCharacterPane(props) {
     h("div", { className: "dpb-char__page", hidden: page !== "activity" },
     controls("activity"),
     h(Memory, { t, state: personal }),
+    h(Computer, { t, state: personal, compact: true }),
     active.length > 0
       ? h(
           "section",
@@ -2149,6 +2156,7 @@ function BotCharacterPane(props) {
     ),
     h("div", { className: "dpb-char__page", hidden: page !== "plans" }, controls("plans")),
     h("div", { className: "dpb-char__page", hidden: page !== "settings" },
+    h(Computer, { t, state: personal }),
     controls("settings"),
     h(BotConnectorsSection, { t, connectors }),
     h(
@@ -2249,7 +2257,12 @@ function createComponents(store) {
     const snapshot = useBot((value) => value);
     const active = usePanelInfo((info) => info.activePanelId === PANEL_ID);
     const [checked, setChecked] = useState(false);
-    const [detailOpen, setDetailOpen] = useState(false);
+    const [detailOpen, setDetails] = useState(false);
+    const [cloudOpen, setCloudOpen] = useState(false);
+    function setDetailOpen(value) {
+      setCloudOpen(false);
+      setDetails(value);
+    }
     const [activityRequest, setActivityRequest] = useState(0);
     const [readingActivity, setReadingActivity] = useState(true);
     const [seenResults, setSeenResults] = useState(() => readSeenResults());
@@ -2387,6 +2400,7 @@ function createComponents(store) {
       || (view.view === "error" && view.source === "attach")
     );
     const personal = usePersonal(active && chatMode);
+    personal.openCloud = () => { setDetails(false); setCloudOpen(true); };
     const sessionRunning = Boolean(attachForSession && attachForSession.snapshot && attachForSession.snapshot.running);
 
     // The Host moves a listed Bot Session to a hidden one as soon as it goes
@@ -2609,6 +2623,16 @@ function createComponents(store) {
               h(
                 "div",
                 { className: "dpb-pet-layer", "data-personal-bot-pet-layer": "" },
+                h("div", { className: "xx-tabs" },
+                personal.data?.cloud ? h("button", { type: "button", className: "xx-toggle", "aria-expanded": cloudOpen,
+                  onClick: cloudOpen ? () => setCloudOpen(false) : personal.openCloud },
+                  h("svg", { width: 16, height: 16, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.6, "aria-hidden": true },
+                    h("rect", { x: 3, y: 4, width: 18, height: 13, rx: 2 }), h("path", { d: "M12 17v4m-5 0h10" })), t("cloud.title")) : null,
+                h("button", { type: "button", className: "xx-toggle", "aria-expanded": detailOpen,
+                  onClick: () => setDetailOpen(open => !open) },
+                  h("svg", { width: 16, height: 16, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.7, "aria-hidden": true },
+                    h("rect", { x: 3, y: 4, width: 18, height: 16, rx: 3 }), h("path", { d: "M14 4v16" })),
+                  t("cloud.panel"))),
                 h(BotPet, {
                   status: petStatus,
                   statusLabel: t(petStatusLabel),
@@ -2627,6 +2651,10 @@ function createComponents(store) {
               ),
             ),
           ),
+          cloudOpen && personal.data?.cloud ? h(Viewer, {
+            key: JSON.stringify(personal.data.cloud), t, state: personal, close: () => setCloudOpen(false),
+            approvals: () => { setActivityRequest(value => value + 1); setDetailOpen(true); },
+          }) : null,
           detailOpen
             ? h(BotCharacterPane, {
                 personal,

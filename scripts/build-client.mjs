@@ -37,6 +37,8 @@ const MODULE_FILES = [
   "chat-surface.cjs",
   "personal.cjs",
   "activity.cjs",
+  "cloud.cjs",
+  "theme.cjs",
   "ui.cjs",
   "index.cjs",
 ];

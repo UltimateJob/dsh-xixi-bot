@@ -6,7 +6,7 @@ window.__ModuleLoader__.load({
     var exports = module.exports;
     Object.defineProperty(exports, Symbol.toStringTag, { value: "Module" });
     const __react = require("react");
-    globalThis.__DPB_BUILT_AT__ = 1797492592869;
+    globalThis.__DPB_BUILT_AT__ = 1797494341873;
     const __modules = Object.create(null);
     __modules["./constants.cjs"] = function (module, exports, require) {
 "use strict";
@@ -778,6 +778,55 @@ module.exports = {
 // Both baseline locales are complete; the Client locale service merges each
 // dictionary into the namespace registered in index.cjs.
 const zh = Object.freeze({
+  "cloud.browser": "浏览器",
+  "cloud.files": "文件",
+  "cloud.terminal": "终端",
+  "cloud.wide": "放大",
+  "cloud.narrow": "恢复分栏",
+  "cloud.keyboard": "键盘输入",
+  "cloud.owner": "你正在操作",
+  "cloud.watching": "正在查看",
+  "cloud.interact": "点击画面操作，键盘按钮可输入文字。",
+  "cloud.switch": "切换应用时将自动接管。",
+  "cloud.title": "云电脑",
+  "cloud.close": "关闭桌面",
+  "cloud.add": "连接",
+  "cloud.edit": "更换",
+  "cloud.host": "服务器地址",
+  "cloud.port": "端口",
+  "cloud.user": "普通用户",
+  "cloud.key": "本机密钥名（~/.ssh）",
+  "cloud.hint": "首次连接请先在本机 SSH 核对主机指纹。自动配对会生成专用密钥，并向远端账号添加公钥。",
+  "cloud.type": "输入到远程窗口",
+  "cloud.send": "输入",
+  "cloud.view": "接管后可以点击和输入。画面每 3 秒刷新。",
+  "cloud.wait": "正在连接…",
+  "cloud.intro": "通过 SSH 连接你的服务器，查看桌面、执行命令，随时接管。",
+  "cloud.missing": "SSH 已连接。桌面缺少",
+  "cloud.connected": "SSH 连接正常，桌面组件已就绪",
+  "cloud.open": "打开桌面",
+  "cloud.save": "验证并保存",
+  "cloud.pair": "自动配对",
+  "cloud.manual": "已有密钥",
+  "cloud.test": "测试连接",
+  "cloud.live": "自动刷新",
+  "cloud.pause": "暂停刷新",
+  "cloud.AUTH": "登录失败，请核对用户名和密钥。",
+  "cloud.HOST_KEY": "请先在 DSH 主机的终端用 SSH 核对并信任该服务器的指纹。",
+  "cloud.OFFLINE": "连接失败，请检查 SSH、网络和远程 Python 3。",
+  "cloud.TAKEOVER": "请先接管桌面。",
+  "cloud.NOT_CONFIGURED": "请先连接云电脑。",
+  "cloud.DESKTOP": "暂时无法获取桌面。请核对图形组件，稍后刷新。",
+  "cloud.INVALID": "请检查地址、端口、普通用户名和密钥名。",
+  "cloud.panel": "工作台",
+  "cloud.device": "设备",
+  "cloud.timeline": "操作记录",
+  "cloud.observe": "观察",
+  "cloud.result": "结果",
+  "cloud.commit": "判定",
+  "cloud.approve": "确认",
+  "cloud.resume": "恢复",
+  "cloud.interrupt": "中断",
   "feed.memory": "个人记忆",
   "feed.add": "添加记忆",
   "feed.save": "保存记忆",
@@ -987,16 +1036,16 @@ const zh = Object.freeze({
   "detail.empty.cta": "派发任务",
   "detail.empty.prompt": "我想派一个任务：",
 
-  "hero.tagline": "呼啊……我是汐汐。查会话、派任务、等结果，都交给我吧。摸鱼是爱好，误事是不会的。",
+  "hero.tagline": "我是汐汐。把想做的事告诉我，我来安排步骤、动手完成，跟进到有结果。",
   "hero.cta": "开始对话",
-  "hero.hint": "首次使用会创建专属的 Bot 会话（不会出现在左侧工作区列表），汐汐会先向你问好；之后会直接打开同一个对话。",
+  "hero.hint": "下次打开时，我们会接着这段对话聊。",
 
-  "detail.look.label": "查看",
-  "detail.look.body": "列出工作区和普通会话，读取最近消息或按关键词搜索。",
-  "detail.delegate.label": "派发",
-  "detail.delegate.body": "把任务交给已有会话；目标忙时排队，完成后自动回传结果。",
-  "detail.limits.label": "边界",
-  "detail.limits.body": "可用工具取决于当前 DSH 配置。需要审批时由你决定。Bot 会话独立保存，不会出现在左侧工作区列表里。",
+  "detail.look.label": "独立工作",
+  "detail.look.body": "创建工作区，读写文件，运行命令并验证结果。",
+  "detail.delegate.label": "协同处理",
+  "detail.delegate.body": "召集子智能体并行工作，或跟进已有会话。",
+  "detail.limits.label": "长期跟进",
+  "detail.limits.body": "记住你的约定，按计划提醒，重要操作由你确认。",
 
   "loading.check": "正在检查 DSH Xixi Bot…",
   "opening.ensure": "正在创建 DSH Xixi Bot…",
@@ -1040,6 +1089,55 @@ const zh = Object.freeze({
 });
 
 const en = Object.freeze({
+  "cloud.browser": "Browser",
+  "cloud.files": "Files",
+  "cloud.terminal": "Terminal",
+  "cloud.wide": "Expand",
+  "cloud.narrow": "Restore split view",
+  "cloud.keyboard": "Keyboard",
+  "cloud.owner": "You have control",
+  "cloud.watching": "Viewing",
+  "cloud.interact": "Click in the desktop. Use the keyboard button for text.",
+  "cloud.switch": "Switching apps takes control.",
+  "cloud.title": "Cloud computer",
+  "cloud.close": "Close desktop",
+  "cloud.add": "Connect",
+  "cloud.edit": "Change",
+  "cloud.host": "Host",
+  "cloud.port": "Port",
+  "cloud.user": "Non-root user",
+  "cloud.key": "Key in ~/.ssh",
+  "cloud.hint": "Verify the host fingerprint with SSH first. Pairing generates a dedicated key and adds its public key to this account.",
+  "cloud.type": "Text for remote window",
+  "cloud.send": "Type",
+  "cloud.view": "Take control to click and type. Refreshes every 3 seconds.",
+  "cloud.wait": "Connecting…",
+  "cloud.intro": "Connect by SSH to view a desktop, run commands and take control.",
+  "cloud.missing": "SSH connected. Missing",
+  "cloud.connected": "SSH connected. Desktop components ready.",
+  "cloud.open": "Open desktop",
+  "cloud.save": "Verify & save",
+  "cloud.pair": "Pair automatically",
+  "cloud.manual": "Use existing key",
+  "cloud.test": "Test connection",
+  "cloud.live": "Resume",
+  "cloud.pause": "Pause updates",
+  "cloud.AUTH": "Authentication failed. Check the user and key.",
+  "cloud.HOST_KEY": "Verify the host fingerprint in the DSH host terminal first.",
+  "cloud.OFFLINE": "Check SSH, network access and remote Python 3.",
+  "cloud.TAKEOVER": "Take control first.",
+  "cloud.NOT_CONFIGURED": "Connect a cloud computer first.",
+  "cloud.DESKTOP": "Desktop unavailable. Check the graphics dependencies and refresh.",
+  "cloud.INVALID": "Check the address, port, non-root user and key name.",
+  "cloud.panel": "Workspace",
+  "cloud.device": "Device",
+  "cloud.timeline": "Activity log",
+  "cloud.observe": "Observe",
+  "cloud.result": "Result",
+  "cloud.commit": "Decision",
+  "cloud.approve": "Approved",
+  "cloud.resume": "Resumed",
+  "cloud.interrupt": "Interrupted",
   "feed.memory": "Personal memory",
   "feed.add": "Add memory",
   "feed.save": "Save memory",
@@ -1249,16 +1347,16 @@ const en = Object.freeze({
   "detail.empty.cta": "Ask Xixi to dispatch a task",
   "detail.empty.prompt": "I want to dispatch a task: ",
 
-  "hero.tagline": "Hmm… I'm Xixi, your whale-girl operator. I'll review sessions, hand off work, and bring the results back. Slacking off is a hobby; missing a deadline isn't.",
+  "hero.tagline": "I’m Xixi. Tell me what you want done. I’ll plan the work, carry it out and check the results.",
   "hero.cta": "Start chat",
-  "hero.hint": "First use creates a dedicated Bot session (kept out of the workspace list), and Xixi will say hello. Later visits reopen the same conversation.",
+  "hero.hint": "We’ll pick up here the next time you visit.",
 
-  "detail.look.label": "Look",
-  "detail.look.body": "List workspaces and regular sessions, then read recent messages or search them.",
-  "detail.delegate.label": "Delegate",
-  "detail.delegate.body": "Hand work to an existing session, queue it when the target is busy, and bring the result back.",
-  "detail.limits.label": "Limits",
-  "detail.limits.body": "Available tools depend on DSH. You stay in charge of approvals. The Bot session is kept on its own and stays out of the workspace list.",
+  "detail.look.label": "Work directly",
+  "detail.look.body": "Create a workspace, work on files, run commands and verify results.",
+  "detail.delegate.label": "Coordinate",
+  "detail.delegate.body": "Recruit subagents or follow up with existing sessions.",
+  "detail.limits.label": "Follow up",
+  "detail.limits.body": "Remember preferences, schedule follow-ups and ask before sensitive actions.",
 
   "loading.check": "Checking your DSH Xixi Bot…",
   "opening.ensure": "Setting up your DSH Xixi Bot…",
@@ -2425,6 +2523,374 @@ function createActivity(React) {
 
 module.exports = { createActivity };
     };
+    __modules["./cloud.cjs"] = function (module, exports, require) {
+"use strict";
+
+async function request(input, signal) {
+  const response = await window.fetch("/api/personal-bot/cloud", {
+    method: "POST", headers: { "content-type": "application/json", ...(input.type === "pair" ? { "x-xixi-pair": "owner" } : {}) },
+    credentials: "same-origin", cache: "no-store", body: JSON.stringify(input), signal,
+  });
+  if (!response.ok) throw new Error("OFFLINE");
+  const result = await response.json();
+  if (!result.ok) throw new Error(result.code);
+  return result;
+}
+
+function createCloud(React) {
+  const { useState, useRef, useEffect, createElement: h } = React;
+  const button = (label, onClick, disabled, primary = false) => h("button", {
+    type: "button", className: primary ? "dpb-personal__primary" : "wl-link", onClick, disabled,
+  }, label);
+  const icon = () => h("svg", { width: 18, height: 18, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.65, strokeLinecap: "round", "aria-hidden": true },
+    h("path", { d: "M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Zm7 14v3m-4 0h8M7 9l2 2-2 2m5 0h4" }));
+
+  function Viewer({ t, state, close, approvals }) {
+    const lock = useRef(false);
+    const viewing = useRef(null);
+    const controller = useRef(null);
+    const [frame, setFrame] = useState(null);
+    const [error, setError] = useState("");
+    const [text, setText] = useState("");
+    const [busy, setBusy] = useState(false);
+    const [live, setLive] = useState(true);
+    const [wide, setWide] = useState(false);
+    const [keyboard, setKeyboard] = useState(false);
+    const { takeover } = state.data;
+    const controls = {
+      browser: "M22 12A10 10 0 1 1 2 12a10 10 0 0 1 20 0ZM2 12h20M12 2q-9 10 0 20 9-10 0-20Z",
+      files: "M3 6q0-1 1-1h6l2 3h8q1 0 1 1v10H3ZM3 10h18",
+      terminal: "M4 4h16a1 1 0 0 1 1 1v14H3V5a1 1 0 0 1 1-1ZM7 9l3 3-3 3m6 0h4",
+      wide: "M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6",
+      narrow: "M10 4v6H4m16 0h-6V4m0 16v-6h6M4 14h6v6",
+      refresh: "M20 11a8 8 0 1 0-2 7M20 5v6h-6",
+      close: "m6 6 12 12M6 18 18 6",
+      keyboard: "M2 5h20v14H2zM6 9h.1m3.9 0h.1m3.9 0h.1m3.9 0h.1M6 12h.1m3.9 0h.1m3.9 0h.1m3.9 0h.1M8 16h8",
+    };
+    function action(name, go, disabled, active, label = false) {
+      const title = name === "refresh" ? t("plan.refresh") : t("cloud." + name);
+      return h("button", { type: "button", className: "xx-tool", key: name, title, "aria-label": title, disabled, "aria-pressed": active, onClick: go },
+        h("svg", { width: 17, height: 17, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.7,
+          strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true }, h("path", { d: controls[name] })), label ? h("span", null, title) : null);
+    }
+    const failure = e => {
+      setError(["AUTH", "DESKTOP", "HOST_KEY", "TAKEOVER", "INVALID"].includes(e.message) ? e.message : "OFFLINE");
+      setLive(false);
+    };
+    async function send(input) {
+      if (lock.current) return;
+      if (input.type === "observe") {
+        if (viewing.current) return;
+        const read = new AbortController();
+        viewing.current = read;
+        try {
+          const image = await request(input, read.signal);
+          if (!read.signal.aborted) { setFrame(image); setError(""); }
+        } catch (e) {
+          if (!read.signal.aborted) failure(e);
+        } finally { viewing.current = null; }
+        return;
+      }
+      viewing.current?.abort();
+      lock.current = true;
+      setBusy(true);
+      const abort = new AbortController();
+      controller.current = abort;
+      try {
+        const result = await request(input, abort.signal);
+        if (input.type === "type") setText("");
+        const image = result.image ? result : await request({ type: "observe" }, abort.signal);
+        if (!abort.signal.aborted) { setFrame(image); setError(""); }
+      } catch (e) {
+        if (!abort.signal.aborted) failure(e);
+      } finally {
+        if (controller.current === abort) { setBusy(false); lock.current = false; }
+      }
+    }
+    useEffect(() => {
+      void send({ type: "start" });
+      return () => { controller.current?.abort(); viewing.current?.abort(); lock.current = false; };
+    }, []);
+    useEffect(() => {
+      if (!live || error || !frame) return;
+      const timer = setInterval(() => {
+        if (!document.hidden) void send({ type: "observe" });
+      }, takeover ? 950 : 1900);
+      return () => clearInterval(timer);
+    }, [live, error, Boolean(frame), takeover]);
+    const blocked = busy || !takeover || !frame || Boolean(error);
+    const active = /Chrome|Chromium/i.test(frame?.window) ? "browser" : /@.*:|XTerm/i.test(frame?.window) ? "terminal" : null;
+    const control = () => state.request({ action: "takeover", value: !takeover });
+    async function launch(app) {
+      if (!takeover && !await control()) return;
+      await send({ type: "launch", app });
+    }
+    function click(e) {
+      if (!e.detail || blocked) return;
+      const r = e.currentTarget.getBoundingClientRect();
+      void send({ type: "click", x: Math.floor((e.clientX - r.left) * 1280 / r.width), y: Math.floor((e.clientY - r.top) * 800 / r.height) });
+    }
+    const submit = () => { if (text && !blocked) void send({ type: "type", text }); };
+    return h("aside", { className: "xx-screen dpb-personal" + (wide ? " xx-wide" : ""), "aria-label": t("cloud.title"),
+      onKeyDown: e => { if (wide && e.key === "Escape") setWide(false); } },
+      h("div", { className: "xx-bar" }, icon(), h("strong", null, t("cloud.title")),
+        h("span", { className: "xx-window" }, frame?.window),
+        action("refresh", () => send({ type: frame ? "observe" : "start" }), busy),
+        action(wide ? "narrow" : "wide", () => setWide(!wide)), action("close", close)),
+      h("div", { className: "xx-stage" },
+        error ? h("p", { role: "alert" }, t("cloud." + error)) : null,
+        frame ? h("div", { className: "xx-monitor" },
+          h("button", { type: "button", className: "xx-canvas", disabled: blocked, onClick: click,
+            onWheel: e => { if (!blocked && e.deltaY) void send({ type: "scroll", delta: e.deltaY > 0 ? 3 : -3 }); } },
+            h("img", { src: "data:image/jpeg;base64," + frame.image, alt: t("cloud.title"), draggable: false })),
+          h("nav", { className: "xx-dock", "aria-label": t("cloud.device") },
+            ...["browser", "files", "terminal"].map(app => action(app, () => launch(app), busy || state.busy, app === active, true)),
+            action("keyboard", () => setKeyboard(!keyboard), !takeover, keyboard && takeover))) :
+          !error ? h("p", { role: "status" }, t("cloud.wait")) : null,
+        takeover && keyboard ? h("div", { className: "xx-keys" },
+          h("input", { value: text, placeholder: t("cloud.type"), "aria-label": t("cloud.type"), maxLength: 2000,
+            disabled: !frame || busy, onChange: e => setText(e.target.value),
+            onKeyDown: e => { if (e.key === "Enter" && !e.nativeEvent?.isComposing) submit(); } }),
+          button(t("cloud.send"), submit, blocked || !text),
+          ...["ctrl+l", "Return", "Tab", "Escape", "BackSpace"].map(key => button(key, () => send({ type: "key", key }), blocked))) : null,
+        h("div", { className: "xx-control" },
+          h("span", { className: "xx-indicator", "data-live": Boolean(frame && !error && live) }),
+          h("span", null, t(takeover ? "cloud.owner" : "cloud.watching")),
+          button(t(takeover ? "plan.release" : "plan.take"), control, state.busy || busy, true)),
+        h("div", { className: "xx-foot" },
+          h("span", null, t(takeover ? "cloud.interact" : "cloud.switch")),
+          button(t(live ? "cloud.pause" : "cloud.live"), () => setLive(!live), Boolean(error)))),
+      state.data.requests?.length ? h("button", { type: "button", className: "dpb-personal__primary", onClick: approvals }, t("plan.confirm")) : null);
+  }
+
+  function Computer({ state, t, compact = false }) {
+    const target = state.data?.cloud;
+    const [auto, setAuto] = useState(true);
+    const [form, setForm] = useState(null);
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState("");
+    const [info, setInfo] = useState("");
+    const [remove, setRemove] = useState(false);
+    if (!state.data || (compact && !target)) return null;
+    const field = (key, label, placeholder) => h("label", null, t("cloud." + label),
+      h("input", { type: key === "port" ? "number" : "text", value: form[key], autoComplete: "off", spellCheck: false,
+        onChange: e => setForm({ ...form, [key]: e.target.value }), placeholder, disabled: busy }));
+    const probe = async () => {
+      setBusy(true); setError(""); setInfo("");
+      try {
+        const config = form ? { ...form, host: form.host.trim(), port: Number(form.port) } : target;
+        if (form && auto) config.key = "dsh-xixi-bot_ed25519";
+        const result = await request({ type: form && auto ? "pair" : "probe", target: config });
+        if (form) {
+          if (!await state.request({ action: "cloud", target: config })) throw new Error("INVALID");
+          setForm(null);
+        }
+        setInfo(result.missing.length ? t("cloud.missing") + " " + result.missing.join(", ") : t("cloud.connected"));
+      } catch (e) {
+        setError(t("cloud." + (["AUTH", "HOST_KEY", "OFFLINE", "DESKTOP", "INVALID"].includes(e.message) ? e.message : "OFFLINE")));
+      } finally { setBusy(false); }
+    };
+    const metrics = state.data.cloudActivity;
+    return h("section", { className: "xx-cloud dpb-personal", "data-cloud-computer": "" },
+      h("div", { className: "wl-head" }, icon(),
+        h("strong", null, t("cloud.title")),
+        !form && !compact ? button(t(target ? "cloud.edit" : "cloud.add"), () => {
+          setAuto(!target);
+          setForm(target || { host: "", port: "22", user: "dsh-xixi", key: "dsh-xixi-bot_ed25519" });
+          setError(""); setInfo(""); setRemove(false);
+        }, busy) : null),
+      form ? h("div", { className: "xx-form" },
+        h("div", { className: "xx-fields" }, field("host", "host", "server.example.org"), field("port", "port", "22")),
+        field("user", "user", "dsh-xixi"),
+        h("select", { value: auto ? "pair" : "manual", onChange: e => setAuto(e.target.value === "pair"), disabled: busy, "aria-label": "SSH" },
+          h("option", { value: "pair" }, t("cloud.pair")), h("option", { value: "manual" }, t("cloud.manual"))),
+        !auto ? field("key", "key", "id_ed25519") : null,
+        h("p", null, t("cloud.hint")),
+        h("div", { className: "wl-head" },
+          button(t("connectors.form.cancel"), () => { setForm(null); setError(""); }, busy),
+          button(t(busy ? "cloud.wait" : "cloud.save"), probe, busy || !form.host || !form.user || (!auto && !form.key) || !form.port, true))) :
+        target ? h(React.Fragment, null,
+          h("div", { className: "wl-head xx-host" }, h("span", null, target.user + "@" + target.host + ":" + target.port),
+            button(t("cloud.open"), state.openCloud, busy)),
+          !compact ? h("div", { className: "wl-head" }, button(t("cloud.test"), probe, busy),
+            button(t(remove ? "plan.confirmRemove" : "plan.remove"), async () => {
+              if (!remove) return setRemove(true);
+              await state.request({ action: "cloud", target: null }); setRemove(false); setInfo(""); setError("");
+            }, busy)) : null,
+          metrics?.latencyMs?.samples ? h("p", null, "P50 " + metrics.latencyMs.p50 + " ms · P95 " + metrics.latencyMs.p95 + " ms") : null,
+          metrics?.counts.observed > 0 && metrics.timeline.length ? h("details", { className: "xx-log" },
+            h("summary", null, t("cloud.timeline")),
+            metrics.timeline.map((entry, i) => h("p", { key: i }, new Date(entry.at).toLocaleTimeString(), " · ", t("cloud." + entry.kind)))) : null,
+          )
+          : h("p", null, t("cloud.intro")),
+      info ? h("p", { role: "status" }, info) : null,
+      error ? h("p", { role: "alert" }, error) : null);
+  }
+  return { Computer, Viewer };
+}
+module.exports = { createCloud };
+    };
+    __modules["./theme.cjs"] = function (module, exports, require) {
+"use strict";
+
+// Use the host's semantic colors for light, dark and high-contrast themes.
+module.exports = `
+.dpb-panel {
+  --xx-blue: var(--dsw-alias-state-business-primary);
+  --xx-ink: var(--dsw-alias-label-primary);
+  --xx-muted: var(--dsw-alias-label-secondary);
+  --xx-line: var(--dsw-alias-border-l1);
+  --xx-paper: var(--dsw-alias-bg-layer-1);
+  --xx-wash: color-mix(in srgb, var(--xx-blue) 5%, var(--xx-paper));
+  --xx-edge: color-mix(in srgb, var(--xx-blue) 12%, var(--xx-line));
+  --xx-surface: color-mix(in srgb, var(--xx-muted) 5%, var(--xx-paper));
+  --dpb-pet-avatar: 38;
+  --dpb-pet-lane: 63px;
+}
+.dpb-pet-layer {
+  inset: 0 0 auto; height: var(--dpb-pet-lane);
+  border-bottom: 1px solid var(--xx-line); background: var(--xx-paper);
+}
+.dpb-pet-layer .dpb-pet {
+  left: calc(18px + var(--dsh-frame-leading-clearance, 0px)); top: 12px; transform: none;
+  flex-direction: row; align-items: center; gap: 10px;
+}
+.dpb-pet-layer .dpb-pet__label { padding: 0; gap: 10px; background: none; }
+.dpb-pet-layer .dpb-pet__name { font-size: 15px; letter-spacing: .02em; }
+.dpb-pet-layer .dpb-pet__chevron { display: none; }
+.dpb-pet-layer .dpb-pet__pill { position: absolute; top: 48px; left: 0; }
+.xx-tabs { position: absolute; top: 15px; right: 18px; display: flex; gap: 6px; pointer-events: auto; }
+.xx-toggle {
+  cursor: pointer;
+  display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 12px;
+  background: var(--xx-surface); border: 1px solid var(--xx-line); color: var(--xx-ink);
+  font: inherit; font-size: 13px; border-radius: 9px;
+}
+.xx-toggle:hover, .xx-toggle[aria-expanded=true] { color: var(--xx-blue); background: var(--xx-wash); border-color: var(--xx-edge); }
+.dpb-panel:not(.dpb-panel--chat) {
+  background: radial-gradient(ellipse 58% 46% at 50% 12%, var(--xx-wash), transparent), var(--xx-paper);
+}
+.dpb-panel .dpb-hero__avatar { width: 108px; height: 108px; background: var(--xx-paper); box-shadow: 0 0 0 7px var(--xx-paper), 0 0 0 8px var(--xx-edge), 0 14px 32px var(--xx-edge); }
+.dpb-panel .dpb-tagline { max-width: 26em; font-size: 15px; text-wrap: balance; line-height: 1.8; }
+.dpb-panel .dpb-hint { max-width: 34em; text-wrap: balance; }
+.dpb-panel .dpb-cta { border-radius: 12px; min-width: 172px; background: var(--xx-blue); border-color: var(--xx-blue); box-shadow: 0 5px 18px var(--xx-edge); }
+.dpb-panel .dpb-cta:hover { filter: brightness(.94); }
+.dpb-panel .dpb-details { border-top: none; max-width: 450px; margin-top: 28px; }
+.dpb-panel .dpb-detail { gap: 16px; padding: 11px 4px; align-items: baseline; }
+.dpb-panel .dpb-detail dt { color: var(--xx-ink); font-size: 13px; }
+.dpb-panel .dpb-detail dd { font-size: 13px; }
+.dpb-char {
+  background: var(--xx-paper); box-shadow: -5px 0 24px color-mix(in srgb, var(--xx-ink) 2%, transparent);
+}
+.dpb-char__identity {
+  position: relative; isolation: isolate; min-height: 86px; padding: 16px 70px 22px 18px;
+  background: linear-gradient(122deg, var(--xx-wash), var(--xx-paper));
+}
+.xx-tide { pointer-events: none; color: var(--xx-blue); position: absolute; z-index: -1; width: 100%; height: 100%; inset: 0; }
+.dpb-char__avatar { width: 44px; height: 44px; background: var(--xx-paper); box-shadow: 0 0 0 3px var(--xx-paper), 0 0 0 4px var(--xx-edge); }
+.dpb-char__name { display: flex; align-items: center; gap: 8px; font-size: 17px; }
+.dpb-char__role { font-size: 10px; font-weight: 650; letter-spacing: .08em; padding: 2px 5px; border-radius: 5px; color: var(--xx-blue); background: var(--xx-paper); }
+.dpb-char__close, .dpb-char__corner { top: 25px; border-radius: 8px; }
+.dpb-char__pages { margin: 13px 15px 0; padding: 3px; gap: 1px; border: none; background: var(--xx-surface); border-radius: 11px; }
+.dpb-char__pages button { padding: 6px 2px; flex: 1; font-size: 13px; border: none; line-height: 18px; border-radius: 8px; }
+.dpb-char__pages button:hover { color: var(--xx-ink); }
+.dpb-char__pages button[aria-pressed=true] { background: var(--xx-paper); color: var(--xx-ink); box-shadow: 0 1px 4px var(--xx-line), 0 0 0 1px var(--xx-line); }
+.dpb-char__page { padding: 15px 16px 28px; gap: 17px; }
+.dpb-char__page .dpb-char__section-title, .wl-head h3 { font-size: 13px; color: var(--xx-ink); font-weight: 600; }
+.wl-group .wl-head h3 small { min-width: 18px; text-align: center; font-size: 11px; background: var(--xx-surface); border-radius: 5px; padding-inline: 4px; }
+.wl-group[data-activity=memory] {
+  border-radius: 13px; border: 1px solid var(--xx-edge);
+  padding: 9px 12px 10px; background: linear-gradient(140deg, var(--xx-wash), var(--xx-paper));
+}
+.wl-group .wl-note { gap: 5px; }
+.wl-group .wl-note span { order: -1; font-size: 13px; }
+.wl-group .wl-note small { font-size: 11px; }
+.wl-group .wl-hint { font-size: 12.5px; }
+.wl-group .wl-add { background: var(--xx-paper); border: 1px solid var(--xx-edge); color: var(--xx-blue); width: 23px; height: 23px; }
+.wl-row summary, .wl-group button.wl-blank { min-height: 36px; }
+.wl-icon { color: color-mix(in srgb, var(--xx-blue) 45%, var(--xx-muted)); background: var(--xx-wash); border-radius: 7px; }
+.wl-row[open] summary, .wl-group button.wl-blank:hover { background: var(--xx-wash); }
+.wl-head h3 button svg:last-child { margin-left: auto; color: var(--xx-muted); }
+.wl-group[data-activity=memory] h3 button svg:last-child { margin-left: 0; }
+.dpb-char__page .dpb-char__section-head { min-height: 23px; }
+.dpb-char__section .dpb-char__row-button, .dpb-char__refresh, .dpb-char__result-ask, .dpb-char__result-copy { font-weight: 500; min-height: 24px; }
+.dpb-personal .dpb-personal__primary { padding: 7px 13px; border-radius: 9px; font-size: 13px; background: var(--xx-blue); }
+.dpb-personal__primary:hover { filter: brightness(.95); }
+.dpb-personal__item { gap: 4px; }
+.dpb-personal__item strong { font-weight: 550; }
+.dpb-char__page .dpb-char__action { background: var(--xx-surface); }
+.dpb-personal textarea, .dpb-personal input, .dpb-personal select { background: var(--xx-paper); border-color: var(--dsw-alias-border-l2); color: var(--xx-ink); }
+.dpb-personal textarea:focus, .dpb-personal input:focus, .dpb-personal select:focus { outline: 2px solid var(--xx-edge); border-color: var(--xx-blue); }
+.xx-cloud { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--xx-line); border-radius: 13px; }
+.xx-cloud .wl-head > svg { color: var(--xx-blue); }
+.xx-cloud .wl-head > strong { flex: 1; font-weight: 600; }
+.xx-cloud .wl-link { padding: 0; background: none; border: 0; cursor: pointer; font: inherit; font-size: 12px; color: var(--xx-blue); }
+.xx-cloud .wl-link:hover { text-decoration: underline; }
+.xx-cloud p { color: var(--xx-muted); margin: 0; line-height: 1.65; font-size: 12px; }
+.xx-cloud p[role=alert] { color: var(--dsw-alias-state-error-primary); }
+.xx-host { justify-content: space-between; font-size: 12px; }
+.xx-host span, .xx-window { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; color: var(--xx-muted); }
+.xx-form, .xx-form label { display: grid; gap: 7px; font-size: 12px; min-width: 0; }
+.xx-fields { display: grid; grid-template-columns: minmax(0,1fr) 72px; gap: 8px; }
+.xx-form .wl-head { justify-content: space-between; }
+.xx-screen {
+  flex: 0 0 54%; min-width: 0; display: flex; flex-direction: column; color: var(--xx-ink);
+  background: var(--xx-paper); border-left: 1px solid var(--xx-line); container-type: inline-size;
+}
+.xx-screen.xx-wide { position: absolute; inset: 0; z-index: 32; }
+.xx-bar { display: flex; align-items: center; min-height: var(--dpb-pet-lane); padding: 0 16px; gap: 8px; border-bottom: 1px solid var(--xx-line); }
+.xx-bar > svg { color: var(--xx-blue); }
+.xx-window { margin-left: 10px; font-size: 12px; }
+.xx-screen .xx-tool {
+  background: none; font: inherit; padding: 8px; border: 0; display: flex; align-items: center; justify-content: center; gap: 7px;
+  border-radius: 8px; color: var(--xx-muted); cursor: pointer;
+}
+.xx-screen .xx-tool:hover { color: var(--xx-ink); background: var(--xx-surface); }
+.xx-screen .xx-tool[aria-pressed=true] { background: var(--xx-wash); color: var(--xx-blue); }
+.xx-stage {
+  flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; align-items: center;
+  gap: 20px; padding: 24px clamp(12px, 3cqw, 36px); background: linear-gradient(155deg, var(--xx-paper),var(--xx-surface));
+}
+.xx-stage::before, .xx-stage::after { content:""; margin: auto; }
+.xx-monitor {
+  flex: none; width: min(100%, calc(118vh - 236px)); overflow: hidden; border-radius: 13px; background: var(--xx-paper);
+  border: 1px solid var(--xx-line); box-shadow: 0 12px 42px color-mix(in srgb, var(--xx-ink) 7%, transparent), 0 1px 3px var(--xx-line);
+}
+.xx-dock { display:flex; align-items:center; justify-content: center; gap: 8px; padding: 7px; border-top: 1px solid var(--xx-line); }
+.xx-dock .xx-tool { padding: 7px 13px; font-size: 12px; }
+.xx-control { display:flex; flex: none; align-items:center; gap: 10px; background: var(--xx-paper); border: 1px solid var(--xx-line); border-radius: 28px; padding: 5px 5px 5px 15px; box-shadow:0 3px 9px var(--xx-line); }
+.xx-control .dpb-personal__primary { border-radius: 22px; min-width: 85px; }
+.xx-indicator { width: 7px; height: 7px; border-radius:50%; background: var(--xx-muted); }
+.xx-indicator[data-live=true] { background: var(--dsw-alias-state-success-primary); }
+.xx-foot,.xx-keys { display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:12px; font-size:12px; color: var(--xx-muted); }
+.xx-keys { width:min(100%,820px); }
+.xx-keys input { flex: 1 1 130px; }
+.xx-screen .wl-link { background:none; border:0; color:var(--xx-blue); padding:0; cursor:pointer; font:inherit; }
+.xx-canvas { display:block; background:transparent; border:0; padding:0; width:100%; }
+.xx-canvas img { display:block; width:100%; height:auto; }
+.xx-screen button.xx-canvas:disabled { opacity:1; cursor:default; }
+.xx-screen button.xx-canvas:enabled { cursor:crosshair; }
+.xx-screen [role=alert] { color:var(--dsw-alias-state-error-primary); }
+.dpb-chat { container-type:inline-size; }
+@container (max-width: 880px) {
+  .xx-screen { position:absolute; inset:0; z-index:31; }
+}
+@container (max-width: 450px) {
+  .xx-dock { gap: 0; }
+  .xx-dock .xx-tool { padding: 7px 6px; }
+  .xx-foot span { display:none; }
+  .xx-bar { gap:3px; }
+  .xx-toggle { padding:0 7px; font-size:12px; }
+  .xx-toggle svg { display:none; }
+}
+@media (max-width: 520px) {
+  .dpb-panel .dpb-detail { row-gap: 3px; }
+  .dpb-char__pages button { padding-block: 9px; }
+  .dpb-pet-layer .dpb-pet { left: 12px; }
+  .xx-tabs { right: 12px; }
+}
+`;
+    };
     __modules["./ui.cjs"] = function (module, exports, require) {
 "use strict";
 
@@ -2459,6 +2925,7 @@ const {
   PANEL_ID,
 } = require("./constants.cjs");
 
+const { Computer, Viewer } = require("./cloud.cjs").createCloud(React);
 const { Memory, Activity } = require("./activity.cjs").createActivity(React);
 const { Controls, usePersonal } = require("./personal.cjs").createPersonalControls(React);
 const h = React.createElement;
@@ -3766,6 +4233,7 @@ details.wl-row { display: block; }
     animation: none;
   }
 }
+${require("./theme.cjs")}
 `;
 
 function DetailList(props) {
@@ -4479,11 +4947,15 @@ function BotCharacterPane(props) {
     h(
       "div",
       { className: "dpb-char__identity" },
+      h("svg", { className: "xx-tide", viewBox: "0 0 340 86", preserveAspectRatio: "none", "aria-hidden": true },
+        h("path", { fill: "currentColor", opacity: 0.06, d: "M0 64Q62 92 128 64T252 45T340 40V86H0Z" }),
+        h("path", { fill: "currentColor", opacity: 0.07, d: "M0 82Q63 53 126 73T276 63T340 52V86H0Z" }),
+        h("path", { fill: "none", stroke: "currentColor", opacity: 0.18, d: "M0 79Q54 57 120 72T270 58T340 48" })) ,
       h("div", { className: "dpb-char__avatar" }, h(BotCharacterAvatar, { decorative: true })),
       h(
         "div",
         { className: "dpb-char__identity-text" },
-        h("p", { className: "dpb-char__name" }, t("character.name"), h("span", { className: "dpb-char__role" }, t("name"))),
+        h("p", { className: "dpb-char__name" }, t("character.name"), h("span", { className: "dpb-char__role" }, "DSH")),
         h(
           "p",
           { className: "dpb-char__active", "data-personal-bot-detail-active": "" },
@@ -4501,6 +4973,7 @@ function BotCharacterPane(props) {
     h("div", { className: "dpb-char__page", hidden: page !== "activity" },
     controls("activity"),
     h(Memory, { t, state: personal }),
+    h(Computer, { t, state: personal, compact: true }),
     active.length > 0
       ? h(
           "section",
@@ -4577,6 +5050,7 @@ function BotCharacterPane(props) {
     ),
     h("div", { className: "dpb-char__page", hidden: page !== "plans" }, controls("plans")),
     h("div", { className: "dpb-char__page", hidden: page !== "settings" },
+    h(Computer, { t, state: personal }),
     controls("settings"),
     h(BotConnectorsSection, { t, connectors }),
     h(
@@ -4677,7 +5151,12 @@ function createComponents(store) {
     const snapshot = useBot((value) => value);
     const active = usePanelInfo((info) => info.activePanelId === PANEL_ID);
     const [checked, setChecked] = useState(false);
-    const [detailOpen, setDetailOpen] = useState(false);
+    const [detailOpen, setDetails] = useState(false);
+    const [cloudOpen, setCloudOpen] = useState(false);
+    function setDetailOpen(value) {
+      setCloudOpen(false);
+      setDetails(value);
+    }
     const [activityRequest, setActivityRequest] = useState(0);
     const [readingActivity, setReadingActivity] = useState(true);
     const [seenResults, setSeenResults] = useState(() => readSeenResults());
@@ -4815,6 +5294,7 @@ function createComponents(store) {
       || (view.view === "error" && view.source === "attach")
     );
     const personal = usePersonal(active && chatMode);
+    personal.openCloud = () => { setDetails(false); setCloudOpen(true); };
     const sessionRunning = Boolean(attachForSession && attachForSession.snapshot && attachForSession.snapshot.running);
 
     // The Host moves a listed Bot Session to a hidden one as soon as it goes
@@ -5037,6 +5517,16 @@ function createComponents(store) {
               h(
                 "div",
                 { className: "dpb-pet-layer", "data-personal-bot-pet-layer": "" },
+                h("div", { className: "xx-tabs" },
+                personal.data?.cloud ? h("button", { type: "button", className: "xx-toggle", "aria-expanded": cloudOpen,
+                  onClick: cloudOpen ? () => setCloudOpen(false) : personal.openCloud },
+                  h("svg", { width: 16, height: 16, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.6, "aria-hidden": true },
+                    h("rect", { x: 3, y: 4, width: 18, height: 13, rx: 2 }), h("path", { d: "M12 17v4m-5 0h10" })), t("cloud.title")) : null,
+                h("button", { type: "button", className: "xx-toggle", "aria-expanded": detailOpen,
+                  onClick: () => setDetailOpen(open => !open) },
+                  h("svg", { width: 16, height: 16, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.7, "aria-hidden": true },
+                    h("rect", { x: 3, y: 4, width: 18, height: 16, rx: 3 }), h("path", { d: "M14 4v16" })),
+                  t("cloud.panel"))),
                 h(BotPet, {
                   status: petStatus,
                   statusLabel: t(petStatusLabel),
@@ -5055,6 +5545,10 @@ function createComponents(store) {
               ),
             ),
           ),
+          cloudOpen && personal.data?.cloud ? h(Viewer, {
+            key: JSON.stringify(personal.data.cloud), t, state: personal, close: () => setCloudOpen(false),
+            approvals: () => { setActivityRequest(value => value + 1); setDetailOpen(true); },
+          }) : null,
           detailOpen
             ? h(BotCharacterPane, {
                 personal,
