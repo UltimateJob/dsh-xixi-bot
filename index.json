@@ -1,0 +1,44 @@
+{
+  "format": 1,
+  "title": {
+    "en": "DSH Xixi Bot",
+    "zh": "DSH Xixi Bot"
+  },
+  "description": {
+    "en": "Xixi can create workspaces, do tasks, coordinate subagents and follow up on plans. Connect an SSH computer to view and take control of its private desktop alongside chat.",
+    "zh": "汐汐可以自己创建工作区、执行任务、安排子智能体并跟进计划。连接 SSH 云电脑后可在对话旁查看浏览器和接管桌面。"
+  },
+  "plugins": [
+    {
+      "name": "dsh-xixi-bot",
+      "title": {
+        "en": "DSH Xixi Bot",
+        "zh": "DSH Xixi Bot"
+      },
+      "description": {
+        "en": "Xixi can create workspaces, do tasks, coordinate subagents and follow up on plans. Connect an SSH computer to view and take control of its private desktop alongside chat.",
+        "zh": "汐汐可以自己创建工作区、执行任务、安排子智能体并跟进计划。连接 SSH 云电脑后可在对话旁查看浏览器和接管桌面。"
+      },
+      "author": "UltimateJob",
+      "homepage": "https://github.com/UltimateJob/dsh-xixi-bot",
+      "repository": {
+        "url": "https://github.com/UltimateJob/dsh-xixi-bot"
+      },
+      "icon": "https://raw.githubusercontent.com/UltimateJob/dsh-xixi-bot/3585ae6533cbdf2bafd054fc3e447c7ac2b66368/icon.png",
+      "versions": [
+        {
+          "version": "0.2.0",
+          "publishTimestamp": 1797497640,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/UltimateJob/dsh-xixi-bot",
+            "commit": "3585ae6533cbdf2bafd054fc3e447c7ac2b66368"
+          },
+          "engines": {
+            "dsh": ">=0.2.0-rc.1 <1.0.0-0"
+          }
+        }
+      ]
+    }
+  ]
+}
