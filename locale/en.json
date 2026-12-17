@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "DSH Xixi Bot",
-    "description": "Adds a DSH Xixi Bot entry at the top of the sidebar, featuring the licensed whale-girl character Xixi as an animated companion inside the conversation. It opens a dedicated Bot conversation with a small set of governed tools for listing sessions, dispatching work, and reporting results."
+    "description": "Xixi can create workspaces, do tasks, coordinate subagents and follow up on plans. Connect an SSH computer to view and take control of its private desktop alongside chat."
   }
 }
