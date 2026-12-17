@@ -1,0 +1,6 @@
+# Smoke-test bundle used to validate the isolated dev scripts before the real
+# Host and Client entries exist.
+- insert:
+    - id: personal-bot-smoke
+      name: whalumia-smoke
+      config: {}

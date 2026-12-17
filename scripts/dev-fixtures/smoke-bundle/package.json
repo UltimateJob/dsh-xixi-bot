@@ -1,0 +1,28 @@
+{
+  "name": "whalumia-smoke",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Temporary smoke-test bundle for scripts/dev-web.mjs (not the real Whalumia plugin).",
+  "icon": "icon.svg",
+  "main": "index.js",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./tools": "./tools.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "engines": {
+    "dsh": ">=0.3.0-rc.2 <0.4.0"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web"
+    }
+  }
+}
