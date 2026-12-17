@@ -138,7 +138,7 @@ function createPersonalControls(React) {
         note(t("plan.local").replace("{zone}", data.zone)),
       ), section(heading("list"),
         data.plans.length === 0 ? note(t("plan.empty")) : null,
-        data.plans.map(plan => h("div", { key: plan.id, className: "dpb-personal__item" },
+        data.plans.slice().sort((a, b) => Number(b.enabled) - Number(a.enabled) || a.due - b.due).map(plan => h("div", { key: plan.id, className: "dpb-personal__item" },
           h("strong", null, plan.text),
           !plan.enabled && plan.last !== "draft" && !(plan.lastAt && plan.repeat === "once") ? note(t("plan.paused")) : null,
           note(new Date(plan.due).toLocaleString() + " · " + t("plan." + plan.repeat)),

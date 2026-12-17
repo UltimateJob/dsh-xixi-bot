@@ -394,7 +394,15 @@ const PANEL_CSS = `
 .dpb-char__page .dpb-char__section-title { font-size: 13px; font-weight: 550; }
 .dpb-char__page .dpb-char__result-text { line-height: 1.6; }
 .dpb-char__page .dpb-char__row { flex-wrap: wrap; }
-.dpb-char__page .dpb-char__row-text { min-width: 90px; }
+.dpb-char__page .dpb-char__row-text { flex: 1 1 80px; min-width: 70px; }
+[data-personal-bot-connectors] .dpb-char__row {
+  display: grid; grid-template-columns: 16px minmax(0, 1fr) auto auto;
+  gap: 6px 9px; padding: 8px 3px;
+}
+[data-personal-bot-connectors] .dpb-char__row-text { min-width: 0; }
+[data-personal-bot-connectors] .dpb-char__tag { padding: 0; }
+.wl-connector-actions { display: flex; gap: 12px; justify-content: end; flex-wrap: wrap; }
+.wl-connector-actions:has(button + button) { grid-column: 2 / -1; }
 .dpb-char__page .dpb-char__section-head { flex-wrap: wrap; }
 .dpb-personal { font-size: 13px; overflow-wrap: anywhere; line-height: 1.5; }
 .dpb-personal textarea, .dpb-personal input, .dpb-personal select {
@@ -1638,7 +1646,7 @@ function connectorRow(props, children) {
       meta ? h("span", { className: "dpb-char__row-meta", title: meta }, meta) : null,
     ),
     h("span", { className: "dpb-char__tag", "data-tone": tone }, tag),
-    children,
+    h("span", { className: "wl-connector-actions" }, children),
   );
 }
 

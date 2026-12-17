@@ -6,7 +6,7 @@ window.__ModuleLoader__.load({
     var exports = module.exports;
     Object.defineProperty(exports, Symbol.toStringTag, { value: "Module" });
     const __react = require("react");
-    globalThis.__DPB_BUILT_AT__ = 1797491904407;
+    globalThis.__DPB_BUILT_AT__ = 1797492162914;
     const __modules = Object.create(null);
     __modules["./constants.cjs"] = function (module, exports, require) {
 "use strict";
@@ -2231,7 +2231,7 @@ function createPersonalControls(React) {
         note(t("plan.local").replace("{zone}", data.zone)),
       ), section(heading("list"),
         data.plans.length === 0 ? note(t("plan.empty")) : null,
-        data.plans.map(plan => h("div", { key: plan.id, className: "dpb-personal__item" },
+        data.plans.slice().sort((a, b) => Number(b.enabled) - Number(a.enabled) || a.due - b.due).map(plan => h("div", { key: plan.id, className: "dpb-personal__item" },
           h("strong", null, plan.text),
           !plan.enabled && plan.last !== "draft" && !(plan.lastAt && plan.repeat === "once") ? note(t("plan.paused")) : null,
           note(new Date(plan.due).toLocaleString() + " · " + t("plan." + plan.repeat)),
@@ -2822,7 +2822,15 @@ const PANEL_CSS = `
 .dpb-char__page .dpb-char__section-title { font-size: 13px; font-weight: 550; }
 .dpb-char__page .dpb-char__result-text { line-height: 1.6; }
 .dpb-char__page .dpb-char__row { flex-wrap: wrap; }
-.dpb-char__page .dpb-char__row-text { min-width: 90px; }
+.dpb-char__page .dpb-char__row-text { flex: 1 1 80px; min-width: 70px; }
+[data-personal-bot-connectors] .dpb-char__row {
+  display: grid; grid-template-columns: 16px minmax(0, 1fr) auto auto;
+  gap: 6px 9px; padding: 8px 3px;
+}
+[data-personal-bot-connectors] .dpb-char__row-text { min-width: 0; }
+[data-personal-bot-connectors] .dpb-char__tag { padding: 0; }
+.wl-connector-actions { display: flex; gap: 12px; justify-content: end; flex-wrap: wrap; }
+.wl-connector-actions:has(button + button) { grid-column: 2 / -1; }
 .dpb-char__page .dpb-char__section-head { flex-wrap: wrap; }
 .dpb-personal { font-size: 13px; overflow-wrap: anywhere; line-height: 1.5; }
 .dpb-personal textarea, .dpb-personal input, .dpb-personal select {
@@ -4066,7 +4074,7 @@ function connectorRow(props, children) {
       meta ? h("span", { className: "dpb-char__row-meta", title: meta }, meta) : null,
     ),
     h("span", { className: "dpb-char__tag", "data-tone": tone }, tag),
-    children,
+    h("span", { className: "wl-connector-actions" }, children),
   );
 }
 
