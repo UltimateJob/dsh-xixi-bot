@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { inputQueue, pointer, shortcut } from '../src/client/cloud-input.cjs'
+import { request } from '../src/client/cloud.cjs'
 import { setTimeout as wait } from 'node:timers/promises'
 
 test('the remote canvas maps resized and boundary clicks into the display', () => {
@@ -33,6 +34,39 @@ function build(overrides) {
   })
   return { q, events, complete }
 }
+
+test('a stalled cloud response stops queued input without replay, including a stalled image body', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  for (const atBody of [false, true]) {
+    const started = Promise.withResolvers()
+    const sent = []
+    const fetch = async (path, { signal, body }) => {
+      sent.push(JSON.parse(body).type)
+      const stall = () => new Promise((resolve, reject) => {
+        signal.addEventListener('abort', () => reject(signal.reason), { once: true })
+        started.resolve()
+      })
+      return atBody ? { ok: true, json: stall } : stall()
+    }
+    const { q, complete, events } = build({ dispatch: (input, signal) => request(input, signal, fetch) })
+    q.push({ type: 'click', x: 8, y: 12 }, true)
+    q.push({ type: 'key', key: 'Return' }, true)
+    await started.promise
+    t.mock.timers.tick(22000)
+    await complete
+    assert.equal(q.active(), false)
+    assert.deepEqual(sent, ['click'])
+    assert.deepEqual(events, ['TIMEOUT'])
+  }
+})
+
+test('closing the viewer cancels its request without reporting a timeout', async () => {
+  const controller = new AbortController()
+  const result = request({ type: 'observe' }, controller.signal, async (path, { signal }) =>
+    new Promise((resolve, reject) => signal.addEventListener('abort', () => reject(signal.reason))))
+  controller.abort()
+  await assert.rejects(result, { name: 'AbortError' })
+})
 
 test('click takes control first and serializes text, paste and keys received before the first frame', async () => {
   const owner = Promise.withResolvers()

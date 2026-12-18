@@ -165,6 +165,24 @@ test('timeout and cancellation remove pending confirmations', async t => {
   assert.deepEqual(confirmations.list(), [])
 })
 
+test('expired approvals are refused on wake even when timers have not run', async t => {
+  let now = 1000
+  t.mock.method(Date, 'now', () => now)
+  const confirmations = new Confirmations()
+  const late = confirmations.ask({})
+  const stale = confirmations.ask({})
+  const [first] = confirmations.list()
+  now += 120000
+  assert.throws(() => confirmations.settle(first.id, true), /expired/)
+  assert.deepEqual(confirmations.list(), [])
+  await assert.rejects(late, /expired/)
+  await assert.rejects(stale, /expired/)
+  const fresh = confirmations.ask({})
+  now += 119999
+  confirmations.settle(confirmations.list()[0].id, true)
+  await fresh
+})
+
 test('an approval invalidated by a new screen is never released', async () => {
   const { service, tools } = fixture()
   const run = args => tools.get('personal_bot_desktop')(args, exec)

@@ -260,6 +260,8 @@ export class PersonalAgenda {
 
 // Only the owner's UI can settle these short-lived requests. Do not persist
 // secrets, message bodies or a reusable approval token.
+const approvalLifetimeMs = 120000
+
 export class Confirmations {
   pending = new Map()
 
@@ -267,6 +269,7 @@ export class Confirmations {
     signal?.throwIfAborted?.()
     if (this.pending.size >= 10) throw new Error('Too many pending requests')
     const id = randomUUID()
+    const expiresAt = Date.now() + approvalLifetimeMs
     return new Promise((resolve, reject) => {
       const finish = allowed => {
         if (!this.pending.delete(id)) return
@@ -276,17 +279,29 @@ export class Confirmations {
         else reject(new Error('Action declined, expired or interrupted'))
       }
       const cancel = () => finish(false)
-      const timer = setTimeout(cancel, 120000)
+      const timer = setTimeout(cancel, approvalLifetimeMs)
       timer.unref?.()
-      this.pending.set(id, { view: { id, ...summary }, finish })
+      this.pending.set(id, { view: { ...summary, id }, expiresAt, finish })
       signal?.addEventListener('abort', cancel, { once: true })
     })
   }
 
-  list() { return Array.from(this.pending.values(), entry => entry.view) }
+  list() {
+    const now = Date.now()
+    const active = []
+    for (const entry of this.pending.values()) {
+      if (now >= entry.expiresAt) entry.finish(false)
+      else active.push(entry.view)
+    }
+    return active
+  }
   settle(id, allowed) {
     const request = this.pending.get(id)
-    if (!request) throw new Error('This request expired')
+    // On wake, a queued HTTP request can run before the expiry timer.
+    if (!request || Date.now() >= request.expiresAt) {
+      request?.finish(false)
+      throw new Error('This request expired')
+    }
     request.finish(allowed === true)
   }
   close() {

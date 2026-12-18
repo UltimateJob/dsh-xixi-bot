@@ -29,7 +29,7 @@ function createPersonalControls(React) {
     const epoch = useRef(0);
     const installing = useRef(false);
 
-    async function request(change) {
+    async function request(change, background = false) {
       if (pending.current || typeof window === "undefined" || !window.fetch) return false;
       if (change && ["takeover", "cloud"].includes(change.action)) {
         change = { cloudSession: data?.cloudSession, ...change };
@@ -47,10 +47,11 @@ function createPersonalControls(React) {
         const job = payload.cloudSetup?.job;
         installing.current = job && !["done", "error"].includes(job.stage);
         setData(payload);
-        setError(false);
+        // A healthy background read says nothing about the last write.
+        setError(previous => background && previous === "change" ? previous : false);
         return true;
       } catch {
-        if (id === epoch.current) setError(true);
+        if (id === epoch.current) setError(previous => change || previous === "change" ? "change" : "read");
         return false;
       } finally {
         if (change) {
@@ -65,7 +66,7 @@ function createPersonalControls(React) {
       let closed = false;
       let timer;
       async function refresh() {
-        await request();
+        await request(null, true);
         if (!closed) timer = window.setTimeout(refresh, installing.current ? 1200 : 5000);
       }
       void refresh();
@@ -90,7 +91,7 @@ function createPersonalControls(React) {
     const heading = key => h("h3", { className: "dpb-char__section-title" }, t("plan." + key));
     const section = (...children) => h("section", { className: "dpb-char__section dpb-personal" }, ...children);
     const alert = error ? h("p", { role: "alert", className: "dpb-char__note dpb-char__note--error" },
-      t("plan.error"), " ", action("refresh", () => request())) : null;
+      t(error === "change" ? "plan.unconfirmed" : "plan.error"), " ", action("refresh", () => request())) : null;
     if (!data) return alert || note(t("detail.results.loading"));
     if (page === "settings") {
       const changed = draft !== null && draft !== data.preferences;

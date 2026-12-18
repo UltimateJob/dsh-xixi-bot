@@ -6,7 +6,7 @@ window.__ModuleLoader__.load({
     var exports = module.exports;
     Object.defineProperty(exports, Symbol.toStringTag, { value: "Module" });
     const __react = require("react");
-    globalThis.__DPB_BUILT_AT__ = 1797570932618;
+    globalThis.__DPB_BUILT_AT__ = 1797571601051;
     const __modules = Object.create(null);
     __modules["./constants.cjs"] = function (module, exports, require) {
 "use strict";
@@ -821,6 +821,7 @@ const zh = Object.freeze({
   "cloud.AUTH": "登录失败，请核对用户名和密钥。",
   "cloud.HOST_KEY": "请先在 DSH 主机的终端用 SSH 核对并信任该服务器的指纹。",
   "cloud.OFFLINE": "连接失败，请检查 SSH、网络和远程 Python 3。",
+  "cloud.TIMEOUT": "云电脑响应超时。请先刷新确认当前状态，再继续操作。",
   "cloud.TAKEOVER": "请先接管桌面。",
   "cloud.CHANGED": "云电脑连接已更换，请重新打开桌面。",
   "cloud.NOT_CONFIGURED": "请先连接云电脑。",
@@ -928,7 +929,8 @@ const zh = Object.freeze({
   "plan.release": "交还汐汐",
   "plan.take": "我来接管",
   "plan.taken": "已暂停新的桌面操作，正在执行的步骤可能仍会完成。",
-  "plan.error": "操作未完成，请检查数据或刷新重试。",
+  "plan.error": "暂时无法刷新，显示的内容可能已过期。",
+  "plan.unconfirmed": "未能确认操作结果。请刷新核对，避免重复提交。",
   "plan.refresh": "刷新",
   "plan.retry": "补发回执",
   "panel.activity": "动态",
@@ -1136,6 +1138,7 @@ const en = Object.freeze({
   "cloud.AUTH": "Authentication failed. Check the user and key.",
   "cloud.HOST_KEY": "Verify the host fingerprint in the DSH host terminal first.",
   "cloud.OFFLINE": "Check SSH, network access and remote Python 3.",
+  "cloud.TIMEOUT": "The cloud computer timed out. Refresh to check its current state before continuing.",
   "cloud.TAKEOVER": "Take control first.",
   "cloud.CHANGED": "The connection changed. Reopen the cloud desktop.",
   "cloud.NOT_CONFIGURED": "Connect a cloud computer first.",
@@ -1243,7 +1246,8 @@ const en = Object.freeze({
   "plan.release": "Hand back",
   "plan.take": "Take control",
   "plan.taken": "New desktop actions are paused. Steps in progress may still finish.",
-  "plan.error": "Could not complete the request. Check your input or refresh.",
+  "plan.error": "Unable to refresh. The information shown may be out of date.",
+  "plan.unconfirmed": "The result is unknown. Refresh and check before submitting again.",
   "plan.refresh": "Refresh",
   "plan.retry": "Resend receipt",
   "panel.activity": "Activity",
@@ -2634,7 +2638,7 @@ function createPersonalControls(React) {
     const epoch = useRef(0);
     const installing = useRef(false);
 
-    async function request(change) {
+    async function request(change, background = false) {
       if (pending.current || typeof window === "undefined" || !window.fetch) return false;
       if (change && ["takeover", "cloud"].includes(change.action)) {
         change = { cloudSession: data?.cloudSession, ...change };
@@ -2652,10 +2656,11 @@ function createPersonalControls(React) {
         const job = payload.cloudSetup?.job;
         installing.current = job && !["done", "error"].includes(job.stage);
         setData(payload);
-        setError(false);
+        // A healthy background read says nothing about the last write.
+        setError(previous => background && previous === "change" ? previous : false);
         return true;
       } catch {
-        if (id === epoch.current) setError(true);
+        if (id === epoch.current) setError(previous => change || previous === "change" ? "change" : "read");
         return false;
       } finally {
         if (change) {
@@ -2670,7 +2675,7 @@ function createPersonalControls(React) {
       let closed = false;
       let timer;
       async function refresh() {
-        await request();
+        await request(null, true);
         if (!closed) timer = window.setTimeout(refresh, installing.current ? 1200 : 5000);
       }
       void refresh();
@@ -2695,7 +2700,7 @@ function createPersonalControls(React) {
     const heading = key => h("h3", { className: "dpb-char__section-title" }, t("plan." + key));
     const section = (...children) => h("section", { className: "dpb-char__section dpb-personal" }, ...children);
     const alert = error ? h("p", { role: "alert", className: "dpb-char__note dpb-char__note--error" },
-      t("plan.error"), " ", action("refresh", () => request())) : null;
+      t(error === "change" ? "plan.unconfirmed" : "plan.error"), " ", action("refresh", () => request())) : null;
     if (!data) return alert || note(t("detail.results.loading"));
     if (page === "settings") {
       const changed = draft !== null && draft !== data.preferences;
@@ -3242,16 +3247,32 @@ module.exports = { inputQueue, shortcut, pointer };
 
 const { shortcut, pointer, inputQueue } = require("./cloud-input.cjs");
 
-async function request(input, signal) {
-  const response = await window.fetch("/api/personal-bot/cloud", {
-    method: "POST", headers: { "content-type": "application/json", ...(["pair", "trust", "cancel"].includes(input.type) ? { "x-xixi-pair": "owner" } : {}) },
-    credentials: "same-origin", cache: "no-store", body: JSON.stringify(input), signal,
-  });
-  if (response.status === 403) throw new Error("SECURE");
-  if (!response.ok) throw new Error("OFFLINE");
-  const result = await response.json();
-  if (!result.ok) throw new Error(result.code);
-  return result;
+async function request(input, signal, fetchImpl = window.fetch.bind(window)) {
+  // The SSH bridge has a 16s limit. Also bound the HTTP round trip, including
+  // the streamed image body. Never retry an input whose result is unknown.
+  if (signal?.aborted) throw signal.reason;
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  signal?.addEventListener("abort", abort, { once: true });
+  const timer = setTimeout(abort, 22000);
+  try {
+    const response = await fetchImpl("/api/personal-bot/cloud", {
+      method: "POST", headers: { "content-type": "application/json", ...(["pair", "trust", "cancel"].includes(input.type) ? { "x-xixi-pair": "owner" } : {}) },
+      credentials: "same-origin", cache: "no-store", body: JSON.stringify(input), signal: controller.signal,
+    });
+    if (response.status === 403) throw new Error("SECURE");
+    if (!response.ok) throw new Error("OFFLINE");
+    const result = await response.json();
+    if (controller.signal.aborted) throw controller.signal.reason;
+    if (!result.ok) throw new Error(result.code);
+    return result;
+  } catch (error) {
+    if (controller.signal.aborted && !signal?.aborted) throw new Error("TIMEOUT");
+    throw error;
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener("abort", abort);
+  }
 }
 
 function createCloud(React) {
@@ -3301,7 +3322,7 @@ function createCloud(React) {
       // will start the display if needed, without replaying any input.
       // The error already suspends polling; preserve the owner's live choice.
       setFrame(null);
-      setError(["AUTH", "DESKTOP", "HOST_KEY", "TAKEOVER", "INVALID", "LIMIT", "CHANGED"].includes(e.message) ? e.message : "OFFLINE");
+      setError(["AUTH", "DESKTOP", "HOST_KEY", "TAKEOVER", "INVALID", "LIMIT", "CHANGED", "TIMEOUT"].includes(e.message) ? e.message : "OFFLINE");
       sink.current?.blur();
       composing.current = false;
       setKeyboard(false);
@@ -3576,7 +3597,8 @@ function createCloud(React) {
             button(t("cloud.test"), probe, busy), button(t("cloud.edit"), () => edit(target), busy),
             button(t(remove ? "plan.confirmRemove" : "plan.remove"), async () => {
               if (!remove) return setRemove(true);
-              await state.request({ action: "cloud", target: null }); setManage(false); setRemove(false); setInfo(""); setError("");
+              if (!await state.request({ action: "cloud", target: null })) return;
+              setManage(false); setRemove(false); setInfo(""); setError("");
             }, busy)) : null,
           metrics?.latencyMs?.samples ? h("p", null, "P50 " + metrics.latencyMs.p50 + " ms · P95 " + metrics.latencyMs.p95 + " ms") : null,
           metrics?.counts.observed > 0 && metrics.timeline.length ? h("details", { className: "xx-log" },
@@ -3590,7 +3612,7 @@ function createCloud(React) {
   }
   return { Computer, Viewer };
 }
-module.exports = { createCloud };
+module.exports = { createCloud, request };
     };
     __modules["./theme.cjs"] = function (module, exports, require) {
 "use strict";

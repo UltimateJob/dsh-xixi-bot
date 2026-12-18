@@ -2,16 +2,32 @@
 
 const { shortcut, pointer, inputQueue } = require("./cloud-input.cjs");
 
-async function request(input, signal) {
-  const response = await window.fetch("/api/personal-bot/cloud", {
-    method: "POST", headers: { "content-type": "application/json", ...(["pair", "trust", "cancel"].includes(input.type) ? { "x-xixi-pair": "owner" } : {}) },
-    credentials: "same-origin", cache: "no-store", body: JSON.stringify(input), signal,
-  });
-  if (response.status === 403) throw new Error("SECURE");
-  if (!response.ok) throw new Error("OFFLINE");
-  const result = await response.json();
-  if (!result.ok) throw new Error(result.code);
-  return result;
+async function request(input, signal, fetchImpl = window.fetch.bind(window)) {
+  // The SSH bridge has a 16s limit. Also bound the HTTP round trip, including
+  // the streamed image body. Never retry an input whose result is unknown.
+  if (signal?.aborted) throw signal.reason;
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  signal?.addEventListener("abort", abort, { once: true });
+  const timer = setTimeout(abort, 22000);
+  try {
+    const response = await fetchImpl("/api/personal-bot/cloud", {
+      method: "POST", headers: { "content-type": "application/json", ...(["pair", "trust", "cancel"].includes(input.type) ? { "x-xixi-pair": "owner" } : {}) },
+      credentials: "same-origin", cache: "no-store", body: JSON.stringify(input), signal: controller.signal,
+    });
+    if (response.status === 403) throw new Error("SECURE");
+    if (!response.ok) throw new Error("OFFLINE");
+    const result = await response.json();
+    if (controller.signal.aborted) throw controller.signal.reason;
+    if (!result.ok) throw new Error(result.code);
+    return result;
+  } catch (error) {
+    if (controller.signal.aborted && !signal?.aborted) throw new Error("TIMEOUT");
+    throw error;
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener("abort", abort);
+  }
 }
 
 function createCloud(React) {
@@ -61,7 +77,7 @@ function createCloud(React) {
       // will start the display if needed, without replaying any input.
       // The error already suspends polling; preserve the owner's live choice.
       setFrame(null);
-      setError(["AUTH", "DESKTOP", "HOST_KEY", "TAKEOVER", "INVALID", "LIMIT", "CHANGED"].includes(e.message) ? e.message : "OFFLINE");
+      setError(["AUTH", "DESKTOP", "HOST_KEY", "TAKEOVER", "INVALID", "LIMIT", "CHANGED", "TIMEOUT"].includes(e.message) ? e.message : "OFFLINE");
       sink.current?.blur();
       composing.current = false;
       setKeyboard(false);
@@ -336,7 +352,8 @@ function createCloud(React) {
             button(t("cloud.test"), probe, busy), button(t("cloud.edit"), () => edit(target), busy),
             button(t(remove ? "plan.confirmRemove" : "plan.remove"), async () => {
               if (!remove) return setRemove(true);
-              await state.request({ action: "cloud", target: null }); setManage(false); setRemove(false); setInfo(""); setError("");
+              if (!await state.request({ action: "cloud", target: null })) return;
+              setManage(false); setRemove(false); setInfo(""); setError("");
             }, busy)) : null,
           metrics?.latencyMs?.samples ? h("p", null, "P50 " + metrics.latencyMs.p50 + " ms · P95 " + metrics.latencyMs.p95 + " ms") : null,
           metrics?.counts.observed > 0 && metrics.timeline.length ? h("details", { className: "xx-log" },
@@ -350,4 +367,4 @@ function createCloud(React) {
   }
   return { Computer, Viewer };
 }
-module.exports = { createCloud };
+module.exports = { createCloud, request };

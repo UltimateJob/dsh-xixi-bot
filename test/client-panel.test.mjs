@@ -1284,6 +1284,42 @@ test("a new cloud draft opens settings once and waits for the user to close an a
   renderer.unmount();
 });
 
+test("a background refresh cannot silently clear or replay an unconfirmed action", async () => {
+  let poll;
+  let writes = 0;
+  let online = true;
+  const { renderer } = mountPanel(async url => response(200, url.endsWith("/status")
+    ? { ok: true, counts: {}, results: [], active: [] }
+    : { ok: true, state: "ready", bot: bot() }), {
+    window: {
+      fetch: async (url, options) => {
+        if (options.method === "POST") {
+          writes++;
+          throw new Error("response lost");
+        }
+        return response(online ? 200 : 503, { requests: [], cloudSetup: { draft: { id: "test" } } });
+      },
+      setTimeout: callback => { poll = callback; }, clearTimeout: () => {},
+      addEventListener: () => {}, removeEventListener: () => {},
+      clearInterval: () => {}, setInterval: () => {},
+    },
+  });
+  const state = () => findComponent(renderer, "BotCharacterPane")?.props.personal;
+  renderer.render();
+  await waitFor(() => state()?.data, renderer);
+  assert.equal(await state().request({ action: "preferences", text: "test" }), false);
+  for (online of [false, true]) {
+    await poll();
+    renderer.flush();
+    assert.equal(state().error, "change");
+  }
+  assert.equal(await state().request(), true);
+  renderer.flush();
+  assert.equal(state().error, false);
+  assert.equal(writes, 1);
+  renderer.unmount();
+});
+
 test("switching connections closes the previous viewer without opening the replacement desktop", async () => {
   let poll;
   let cloudSession = "first";
@@ -1330,7 +1366,7 @@ test("cloud refresh restores a disconnected display without replaying input or c
     };
     vm.runInNewContext(source, {
       module, require: createRequire(path.join(ROOT, "src/client/cloud.cjs")),
-      AbortController, window: { fetch }, document: { hidden: false },
+      AbortController, setTimeout, clearTimeout, window: { fetch }, document: { hidden: false },
       setInterval: callback => { poll = callback; return callback; },
       clearInterval: callback => { if (poll === callback) poll = null; },
     });
