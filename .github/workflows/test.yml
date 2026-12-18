@@ -27,7 +27,7 @@ jobs:
       - run: npx --yes pnpm@10.28.2 install --frozen-lockfile --ignore-scripts
       - run: node scripts/build-client.mjs --check
       - run: node --test
-      - run: npm pack --ignore-scripts --dry-run
+      - run: node scripts/stage-release.mjs
 
   compatibility:
     runs-on: ubuntu-latest
@@ -48,6 +48,8 @@ jobs:
       - run: npm install --prefix "$RUNNER_TEMP/harness" --no-audit --no-fund --ignore-scripts pnpm@10.28.2 "@deepseek-ai/dsh@${{ matrix.dsh }}"
       - run: |
           export PATH="$RUNNER_TEMP/harness/node_modules/.bin:$PATH"
+          XIXI_TEST_PACKAGE="$(node scripts/stage-release.mjs)"
+          export XIXI_TEST_PACKAGE
           node scripts/check-compat.mjs "$(command -v dsh)"
       - if: matrix.dsh != 'latest'
         run: node scripts/check-inbox.mjs "$RUNNER_TEMP/harness"

@@ -1,5 +1,17 @@
 # 汐汐功能验收
 
+## 发行包验收
+
+在已提交的目标版本执行以下命令。脚本从当前 Git 提交导出源码，检查客户端构建结果，离线打包并核对归档内的运行文件和许可。临时目录内的 `index.json` 指向同一个提交，`SHA256SUMS` 覆盖安装包和索引。命令不会更新仓库索引或发布到远程。
+
+```sh
+package_path="$(node scripts/stage-release.mjs)" || exit 1
+(cd "$(dirname "$package_path")" && shasum -a 256 -c SHA256SUMS) || exit 1
+XIXI_TEST_PACKAGE="$package_path" node scripts/check-compat.mjs /path/to/dsh
+```
+
+GitHub Actions 的各个 DSH 兼容性任务也从对应提交打包，在临时配置中安装生成的 tgz。直接运行 `check-compat.mjs` 时若未提供 `XIXI_TEST_PACKAGE`，会链接本地开发目录，适合验证尚未提交的改动。
+
 ## 队列与中断恢复
 
 - 复测命令为 `node scripts/check-inbox.mjs /path/to/dsh-install`。请指定可信的 DSH 安装目录。脚本在独立 Node 进程中通过加载钩子访问已安装的 DSH 队列实现，使用内存中的会话日志和插件存储，不修改安装文件，不连接日常会话，不请求模型。
