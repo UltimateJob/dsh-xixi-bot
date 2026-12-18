@@ -1,35 +1,11 @@
 // Opt-in, billable smoke test. Use DSH's Messages adapter, synthetic events
 // and ephemeral storage. Never access the owner's DSH Home or live sessions.
 import assert from 'node:assert/strict'
-import { randomUUID } from 'node:crypto'
-import { createRequire } from 'node:module'
-import { resolve } from 'node:path'
+import { adapter, route } from './live-adapter.mjs'
 import { ConversationMemory } from '../src/host/memory.js'
 import { PersonalAgenda } from '../src/host/personal.js'
 import { PersonalBotService } from '../src/host/service.js'
 import { apply } from '../tools.js'
-
-if (!process.argv[2] || !process.env.DEEPSEEK_API_KEY) {
-  console.error('Set DEEPSEEK_API_KEY and run node scripts/check-live-memory.mjs /path/to/dsh-install')
-  process.exit(2)
-}
-
-const require = createRequire(resolve(process.argv[2], 'package.json'))
-const { DeepSeekAdapter, resolveAdapterOptions } = require('@deepseek-ai/dsh-llm-deepseek')
-const config = resolveAdapterOptions({ thinking: 'disabled' })
-const endpoint = 'https://api.deepseek.com/anthropic'
-assert.ok(config.baseURL === endpoint, 'Only the official endpoint is supported')
-const user = randomUUID()
-const route = { provider: 'deepseek-official', model: 'deepseek-flash' }
-const adapter = new DeepSeekAdapter({
-  options: () => config,
-  resolveUserId: () => user,
-  prepareExtensions: async () => ({ fields: {}, accept: async () => {} }),
-  async resolveAuth(connection, url) {
-    assert.ok(url === endpoint && connection.baseURL === endpoint)
-    return { headers: { 'x-api-key': process.env.DEEPSEEK_API_KEY } }
-  },
-})
 
 const existing = [
   '周报以项目风险开头，下一部分说明进展。', '评审记录里附上测试样例。', '阅读偏爱散文。',
