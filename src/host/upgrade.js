@@ -22,6 +22,14 @@ function needsUpgrade(ctx, service, agent, step) {
   const last = new Set(previous.tools.map(tool => tool.name))
   if (additions.some(name => !last.has(name) && has(name) === true)) return true
 
+  const cloud = 'personal_bot_cloud'
+  const oldGestures = previous.tools.find(tool => tool.name === cloud)?.parameters?.properties?.type?.enum
+  if (Array.isArray(oldGestures) && !oldGestures.includes('right_click') && has(cloud) === true) {
+    const live = step?.declarations ?? ctx.tools.getAll?.(agent)
+    const gestures = live?.find(tool => tool.name === cloud)?.parameters?.properties?.type?.enum
+    if (Array.isArray(gestures) && gestures.includes('right_click')) return true
+  }
+
   // A resumed session can have the agenda tool by name but still reject its
   // new parameter. Require evidence of both schemas to avoid repeated resets.
   const agenda = 'personal_bot_agenda'

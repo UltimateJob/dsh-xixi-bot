@@ -6,11 +6,16 @@ const { requestJson } = require("./store.cjs");
 // unknown fields, without letting message content create HTML controls.
 const labels = new Set(["window", "type", "key", "target", "text", "title", "to", "subject", "receive_id", "touser", "project", "description", "body", "repo", "owner", "send_mail", "send_message", "create_issue", "save", "remove"]);
 
-function confirmationFields(item) {
+function confirmationFields(item, t) {
   try {
-    return Object.entries(JSON.parse(item.body)).map(([key, value]) => [
-      key, typeof value === "string" ? value : JSON.stringify(value),
-    ]);
+    const body = JSON.parse(item.body);
+    return Object.entries(body).map(([key, value]) => {
+      if (t && body.type === "scroll" && key === "delta" && Number.isInteger(value) && value !== 0) {
+        const detail = t(value > 0 ? "cloud.down" : "cloud.up").replace("{n}", String(Math.abs(value)));
+        return [t("cloud.wheel"), detail + " (" + value + ")"];
+      }
+      return [key, typeof value === "string" ? value : JSON.stringify(value)];
+    });
   } catch {
     return [["text", item.body]];
   }
@@ -33,6 +38,7 @@ function createPersonalControls(React) {
       if (pending.current || typeof window === "undefined" || !window.fetch) return false;
       if (change && ["takeover", "cloud"].includes(change.action)) {
         change = { cloudSession: data?.cloudSession, ...change };
+        if (change.action === "takeover") change = { cloudControl: data?.cloudControl, ...change };
       }
       const id = ++epoch.current;
       if (change) {
@@ -125,7 +131,7 @@ function createPersonalControls(React) {
           h("strong", null, item.title.split(" · ").map(part => labels.has(part) ? t("field." + part) : part).join(" · ")),
           note(item.sessionId === "personal-bot-default" ? t("character.name") : item.sessionId),
           h("dl", { className: "dpb-personal__fields" },
-            confirmationFields(item).map(([key, value]) => h("div", { key },
+            confirmationFields(item, t).map(([key, value]) => h("div", { key },
               h("dt", null, labels.has(key) ? t("field." + key) : key),
               h("dd", null, value)))),
 

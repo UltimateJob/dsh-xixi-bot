@@ -107,7 +107,9 @@ For an already prepared desktop, verify the host key using OpenSSH on the DSH ho
 
 ### View, take control and disconnect
 
-- The desktop opens in viewing mode. **Clicking the screen takes control and sends that click**. You can also choose **Take control** first. Switching apps takes control. Click a remote field to type or paste directly. Click chat to move keyboard focus and **Hand back** to resume assistant actions.
+- **Clicking the screen takes control and sends that click**. You can also choose **Take control** first. Switching apps takes control. Click a remote field to type or paste directly. Click chat to move keyboard focus and **Hand back** to resume assistant actions.
+- The main branch supports double-click and right-click. After taking control, use the wheel over the pane you want to scroll. Keyboard input is bound to the remote window. If focus changes, refresh and click the intended field again. A window ID cannot distinguish tabs or fields in the same window.
+- Live viewing retries up to three times after a transient network failure. Check the screen before repeating an uncertain action. Handing back invalidates queued input. Actions already received by the remote computer may continue.
 - Unicode and long input use a temporary `xclip` selection on the server. This replaces the remote clipboard or terminal primary selection. Local clipboard content is used only for explicit paste events. Install `xclip` on older hosts for reliable Unicode support. Paste up to 2,000 characters at once.
 - Xixi’s remote commands, app launches and gestures need approval in **Activity**. Each gesture uses a single observation and requires a fresh one if the window changes. Commands time out after 28 seconds. Use a separate job manager for longer tasks and check interrupted work before retrying.
 - The virtual display uses `:87`. Browser data and the start page live in `~/.local/state/dsh-xixi/` on the server. The start page sends non-URL search terms to Bing when submitted. Closing the view stops image polling. Remote processes may keep running.

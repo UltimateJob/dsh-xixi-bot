@@ -2364,3 +2364,133 @@ test("only native deliveries get a delivered badge and the copy button uses the 
   await findNode(file.tree, node => node.type === "button").props.onClick();
   assert.deepEqual(copied, [outputs[0].label]);
 });
+
+function cloudViewerFixture(respond) {
+  const source = readFileSync(path.join(ROOT, "src/client/cloud.cjs"), "utf8");
+  let poll;
+  const calls = [];
+  const timers = new Map();
+  const module = { exports: {} };
+  const state = { data: { takeover: true, cloudSession: "bound", cloudControl: "epoch" }, request: () => assert.fail("unexpected control change") };
+  const fetch = async (_url, options) => {
+    const action = JSON.parse(options.body);
+    calls.push(action);
+    return { ok: true, json: async () => respond(action) };
+  };
+  const document = { hidden: false, addEventListener(_name, listener) { this.listener = listener; },
+    removeEventListener() { this.listener = null; } };
+  vm.runInNewContext(source, {
+    module, require: createRequire(path.join(ROOT, "src/client/cloud.cjs")),
+    AbortController, queueMicrotask, window: { fetch }, document,
+    setTimeout(callback, ms) { timers.set(callback, ms); return callback; },
+    clearTimeout(callback) { timers.delete(callback); },
+    setInterval(callback) { poll = callback; return callback; },
+    clearInterval(callback) { if (poll === callback) poll = null; },
+  });
+  const { Viewer } = module.exports.createCloud(fakeReact);
+  const view = renderPaneComponent(Viewer, { state, t: paneT });
+  const find = type => findNode(view.tree, node => node.type === type);
+  const key = value => find("textarea").props.onKeyDown({ key: value, stopPropagation() {}, preventDefault() {} });
+  async function next(ms) {
+    assert.deepEqual([...timers.values()], [ms]);
+    const [callback] = timers.keys();
+    timers.delete(callback);
+    callback();
+    await settle(view, 1);
+  }
+  return { calls, timers, next, view, find, document, key, state, poll: () => poll() };
+}
+
+test("viewer retries only observations with backoff, pauses when hidden and stops after three attempts", async () => {
+  const frame = { ok: true, windowId: "21", image: "qa" };
+  for (const recover of [false, true]) {
+    let attempts = 0;
+    const f = cloudViewerFixture(({ type }) => {
+      if (type === "start" || (recover && ++attempts === 3)) return frame;
+      return { ok: false, code: "OFFLINE" };
+    });
+    await settle(f.view, 1);
+    f.poll();
+    await settle(f.view, 1);
+    assert.equal(f.find("img"), null);
+    f.document.hidden = true;
+    f.document.listener();
+    assert.equal(f.timers.size, 0);
+    f.document.hidden = false;
+    f.document.listener();
+    await f.next(1500);
+    await f.next(3000);
+    if (!recover) await f.next(6000);
+    assert.deepEqual(f.calls.map(item => item.type), ["start", ...Array(recover ? 3 : 4).fill("observe")]);
+    assert.equal(Boolean(f.find("img")), recover);
+    assert.equal(f.timers.size, 0);
+    assert.equal(f.document.listener, null);
+    f.view.unmount();
+  }
+});
+
+test("viewer keeps the clicked window pinned across polls and drops a queued Enter on focus refusal", async () => {
+  const f = cloudViewerFixture(({ type }) => {
+    if (type === "key") return { ok: false, code: "FOCUS" };
+    return { ok: true, windowId: type === "start" ? "12" : type === "right_click" ? "22" : "33", image: "frame" };
+  });
+  await settle(f.view, 1);
+  const canvas = findNode(f.view.tree, node => node.props.className === "xx-canvas");
+  canvas.props.onContextMenu({ preventDefault() {}, clientX: 110, clientY: 120,
+    currentTarget: { getBoundingClientRect: () => ({ left: 10, top: 20, width: 640, height: 400 }) } });
+  await settle(f.view, 1);
+  f.poll();
+  await settle(f.view, 1);
+  f.key("Tab");
+  f.key("Enter");
+  await settle(f.view, 1);
+  assert.deepEqual(f.calls.map(item => item.type), ["start", "right_click", "observe", "key"]);
+  assert.deepEqual([f.calls[1].x, f.calls[1].y], [200, 200]);
+  assert.equal(f.calls.at(-1).ownerWindow, "22");
+  assert.equal(f.calls.at(-1).cloudControl, "epoch");
+  assert.equal(f.timers.size, 0);
+  assert.match(collectText(f.view.tree), /cloud.FOCUS/);
+  assert.equal(f.find("img"), null);
+  f.view.unmount();
+});
+
+test("network loss after a write or a host identity error never triggers a polling retry", async () => {
+  for (const code of ["HOST_KEY", "AUTH", "OFFLINE", "TIMEOUT"]) {
+    const write = ["OFFLINE", "TIMEOUT"].includes(code);
+    const f = cloudViewerFixture(({ type }) => type === "start" ? { ok: true, windowId: "12", image: "frame" } : { ok: false, code });
+    await settle(f.view, 1);
+    if (write) f.key("Enter");
+    else f.poll();
+    await settle(f.view, 1);
+    assert.deepEqual(f.calls.map(item => item.type), ["start", write ? "key" : "observe"]);
+    assert.equal(f.timers.size, 0);
+    assert.equal(f.find("img"), null);
+    f.view.unmount();
+  }
+});
+
+test("the approval shows a localized wheel direction while keeping the raw number and other fields", () => {
+  const { confirmationFields } = requireCjs("../src/client/personal.cjs");
+  const { zh, en } = requireCjs("../src/client/locales.cjs");
+  const fields = (delta, locale) => confirmationFields({ body: JSON.stringify({ type: "scroll", x: 80, y: 124, delta }) }, key => locale[key]);
+  assert.deepEqual(fields(3, zh), [["type", "scroll"], ["x", "80"], ["y", "124"], ["滚轮", "向下 3 格 (3)"]]);
+  assert.deepEqual(fields(-2, en).at(-1), ["Wheel", "Up 2 ticks (-2)"]);
+});
+
+test("the viewer stops sending gestures the moment handback starts, before the host replies", async () => {
+  const f = cloudViewerFixture(() => ({ ok: true, windowId: "12", image: "frame" }));
+  await settle(f.view, 1);
+  const gate = Promise.withResolvers();
+  f.state.request = async action => {
+    assert.equal(action.cloudControl, "epoch");
+    assert.equal(action.value, false);
+    return gate.promise;
+  };
+  const button = findNode(f.view.tree, node => node.type === "button" && collectText(node) === "plan.release");
+  const releasing = button.props.onClick();
+  f.key("Enter");
+  gate.resolve(true);
+  await releasing;
+  assert.deepEqual(f.calls.map(item => item.type), ["start"]);
+  f.view.unmount();
+});

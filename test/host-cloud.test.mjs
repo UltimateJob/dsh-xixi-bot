@@ -123,3 +123,70 @@ test('an interrupted observation cannot save an obsolete screenshot as a model a
   assert.equal(saved, false)
   assert.equal(cloud.frame, null)
 })
+
+test('owner keystrokes need a pinned window and cannot overlap another viewer write', async () => {
+  const { cloud, state } = setup()
+  state.takeover = true
+  const sent = []
+  const gate = Promise.withResolvers()
+  cloud.run = async (_, action) => { sent.push(action); return gate.promise }
+  const input = { type: 'key', key: 'Return' }
+  for (const ownerWindow of [undefined, 0, '', '0', '-2', '1+1', '12345678901234567']) {
+    await assert.rejects(cloud.owner({ ...input, ownerWindow }), /FOCUS/)
+  }
+  const pending = cloud.owner({ ...input, ownerWindow: '123' })
+  await assert.rejects(cloud.owner({ type: 'click', x: 1, y: 3 }), /BUSY/)
+  assert.deepEqual(sent, [{ ...input, ownerFrame: true, ownerWindow: '123' }])
+  gate.resolve({ dispatched: false })
+  await assert.rejects(pending, /FOCUS/)
+  await assert.rejects(cloud.owner({ type: 'type', text: 'sample', ownerWindow: '123' }), /FOCUS/)
+  assert.equal(sent.length, 2)
+})
+
+test('owner scroll accepts either both coordinates or neither and right click uses validated pixels', async () => {
+  const { cloud, state, writes } = setup()
+  state.takeover = true
+  for (const point of [{ x: 35 }, { y: 30 }, { x: 1280, y: 300 }, { x: 10, y: -1 }]) {
+    await assert.rejects(cloud.owner({ type: 'scroll', delta: 1, ...point }))
+  }
+  await assert.rejects(cloud.owner({ type: 'right_click', x: 120, y: 900 }))
+  const actions = [{ type: 'scroll', x: 640, y: 300, delta: -3 }, { type: 'scroll', delta: 6 },
+    { type: 'right_click', x: 300, y: 650 }]
+  for (const action of actions) await cloud.owner(action)
+  assert.deepEqual(writes, actions.map(action => ({ ...action, ownerFrame: true })))
+})
+
+test('agent right click and positioned scroll still require fresh observations and individual approval', async () => {
+  const { cloud, writes, observe, confirmations } = setup()
+  for (const gesture of [{ type: 'right_click', x: 3, y: 5 }, { type: 'scroll', x: 420, y: 721, delta: 3 }]) {
+    const { frame_id } = await observe()
+    const input = { ...gesture, frame_id, ownerWindow: '99' }
+    const result = cloud.bot(agent, input)
+    const [request] = confirmations.list()
+    assert.deepEqual(JSON.parse(request.body), gesture)
+    confirmations.settle(request.id, true)
+    assert.equal((await result).decision, 'DISPATCHED')
+    assert.deepEqual(writes.at(-1), { ...gesture, window: 'Editor', windowId: '15' })
+    await assert.rejects(cloud.bot(agent, input), /STALE_FRAME/)
+  }
+})
+
+test('agent wheel direction uses positive ticks, rejects conflicting formats and preserves signed legacy inputs', async () => {
+  const { cloud, writes, observe, confirmations } = setup()
+  const { frame_id } = await observe()
+  const input = { type: 'scroll', x: 950, y: 580, direction: 'down', ticks: 3, frame_id }
+  for (const invalid of [{ ticks: undefined }, { direction: undefined }, { direction: 'left' }, { ticks: -3 }, { ticks: 11 },
+    { ticks: 0 }, { ticks: 2.5 }, { x: undefined }, { y: undefined }, { delta: 3 }]) {
+    await assert.rejects(cloud.bot(agent, { ...input, ...invalid }), /INVALID_SCROLL/)
+    assert.equal(confirmations.list().length, 0)
+    assert.equal(writes.length, 0)
+  }
+  for (const direction of ['down', 'up']) {
+    const task = cloud.bot(agent, { ...input, direction, frame_id: (await observe()).frame_id })
+    const [prompt] = confirmations.list()
+    assert.equal(JSON.parse(prompt.body).delta, direction === 'down' ? 3 : -3)
+    confirmations.settle(prompt.id, true)
+    await task
+  }
+  assert.deepEqual(writes.map(entry => entry.delta), [3, -3])
+})

@@ -27,10 +27,25 @@ const operation = z.discriminatedUnion('type', [
   z.object({ type: z.literal('run'), command: z.string().trim().min(1).max(4000) }),
   z.object({ type: z.literal('click'), ...point }),
   z.object({ type: z.literal('double_click'), ...point }),
+  z.object({ type: z.literal('right_click'), ...point }),
   z.object({ type: z.literal('type'), text: z.string().min(1).max(2000).refine(value => !value.includes('\0')) }),
   z.object({ type: z.literal('key'), key: z.string().regex(/^(?:(?:ctrl|alt|shift|super)\+){0,3}[A-Za-z0-9_]{1,24}$/) }),
-  z.object({ type: z.literal('scroll'), delta: z.number().int().min(-10).max(10).refine(value => value !== 0) }),
-])
+  z.object({ type: z.literal('scroll'), delta: z.number().int().min(-10).max(10).refine(value => value !== 0),
+    x: point.x.optional(), y: point.y.optional() }),
+]).refine(action => action.type !== 'scroll' || (action.x == null) === (action.y == null))
+
+// The owner UI and legacy declarations use signed wheel deltas. New model
+// calls use an explicit direction, so the model never needs to guess the sign.
+function botAction(input) {
+  if (input.type === 'check') return { type: 'check' }
+  if (input.type !== 'scroll' || (input.direction === undefined && input.ticks === undefined)) return operation.parse(input)
+  const { direction, ticks, x, y } = input
+  if (input.delta !== undefined || !['up', 'down'].includes(direction) ||
+      !Number.isInteger(ticks) || ticks < 1 || ticks > 10 || x === undefined || y === undefined) {
+    throw new Error('INVALID_SCROLL')
+  }
+  return operation.parse({ type: 'scroll', x, y, delta: direction === 'down' ? ticks : -ticks })
+}
 
 export function sshArgs(target) {
   const { user, host, port, key } = cloudSchema.parse(target)
@@ -81,6 +96,7 @@ export class CloudComputer {
     this.desktop = createDesktopSession()
     this.stop = new AbortController()
     this.busy = false
+    this.ownerWrite = false
     this.frame = null
   }
 
@@ -94,17 +110,31 @@ export class CloudComputer {
   async owner(input, signal) {
     const action = operation.parse(input)
     if (action.type === 'probe') return this.run(cloudSchema.parse(input.target), action, signal)
-    const { cloud, takeover, cloudSession } = this.agenda.read()
+    const { cloud, takeover, cloudSession, cloudControl } = this.agenda.read()
     if (cloudSession !== input.cloudSession) throw new Error('CHANGED')
     if (!cloud || action.type === 'run') throw new Error('NOT_CONFIGURED')
-    if (!['observe', 'start'].includes(action.type) && !takeover) throw new Error('TAKEOVER')
+    const writing = !['observe', 'start'].includes(action.type)
+    if (writing && (!takeover || cloudControl !== input.cloudControl)) throw new Error('TAKEOVER')
+    if (writing && this.ownerWrite) throw new Error('BUSY')
+    if (action.type === 'key' || action.type === 'type') {
+      if (typeof input.ownerWindow !== 'string' || !/^[1-9]\d{0,15}$/.test(input.ownerWindow)) throw new Error('FOCUS')
+      action.ownerWindow = input.ownerWindow
+    }
     const observing = action.type === 'observe'
     if (!observing) this.frame = null
     const abort = observing ? signal : AbortSignal.any([this.stop.signal, ...(signal ? [signal] : [])])
-    const result = await this.run(cloud, observing ? action : { ...action, ownerFrame: true }, abort)
-    if (this.agenda.read().cloudSession !== cloudSession) throw new Error('CHANGED')
-    abort?.throwIfAborted()
-    return result
+    if (writing) this.ownerWrite = true
+    try {
+      const result = await this.run(cloud, observing ? action : { ...action, ownerFrame: true }, abort)
+      const latest = this.agenda.read()
+      if (latest.cloudSession !== cloudSession) throw new Error('CHANGED')
+      if (writing && (!latest.takeover || latest.cloudControl !== cloudControl)) throw new Error('TAKEOVER')
+      abort?.throwIfAborted()
+      if (action.ownerWindow && result.dispatched === false) throw new Error('FOCUS')
+      return result
+    } finally {
+      if (writing) this.ownerWrite = false
+    }
   }
 
   async bot(agent, input, signal, attachments) {
@@ -113,8 +143,8 @@ export class CloudComputer {
       const { counts, latencyMs } = this.desktop.report()
       return { configured: Boolean(cloud), takeover, counts, latencyMs }
     }
-    if (!cloud || takeover || this.busy) throw new Error('Cloud computer unavailable or in owner control')
-    const action = input.type === 'check' ? { type: 'check' } : operation.parse(input)
+    if (!cloud || takeover || this.busy || this.ownerWrite) throw new Error('Cloud computer unavailable or in owner control')
+    const action = botAction(input)
     if (['start', 'probe'].includes(action.type)) throw new Error('Start the desktop from Settings')
     const abort = AbortSignal.any([this.stop.signal, ...(signal ? [signal] : [])])
     const ask = () => this.confirmations.ask({
@@ -156,7 +186,7 @@ export class CloudComputer {
         this.frame = { id: frame.id, windowId, window }
         return {
           frame_id: frame.id, window, area, attachment,
-          next: 'Pass this frame_id with exactly one click, double_click, type, key or scroll. Then observe again.',
+          next: 'Pass this frame_id with exactly one click, double_click, right_click, type, key or scroll. Then observe again.',
         }
       }
       const frame = this.frame

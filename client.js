@@ -6,7 +6,7 @@ window.__ModuleLoader__.load({
     var exports = module.exports;
     Object.defineProperty(exports, Symbol.toStringTag, { value: "Module" });
     const __react = require("react");
-    globalThis.__DPB_BUILT_AT__ = 1797574445309;
+    globalThis.__DPB_BUILT_AT__ = 1797575862150;
     const __modules = Object.create(null);
     __modules["./constants.cjs"] = function (module, exports, require) {
 "use strict";
@@ -794,6 +794,9 @@ const zh = Object.freeze({
   "cloud.interact": "点击画面后可直接打字或粘贴。",
   "cloud.switch": "点击画面即可接管并操作。",
   "cloud.title": "云电脑",
+  "cloud.wheel": "滚轮",
+  "cloud.up": "向上 {n} 格",
+  "cloud.down": "向下 {n} 格",
   "cloud.reloadTools": "当前会话还没加载云电脑工具。请在任务结束后完全退出并重新打开 DSH。",
   "cloud.close": "关闭桌面",
   "cloud.add": "连接",
@@ -808,6 +811,9 @@ const zh = Object.freeze({
   "cloud.send": "输入",
   "cloud.view": "接管后可以点击和输入。画面每 3 秒刷新。",
   "cloud.wait": "正在连接…",
+  "cloud.reconnecting": "连接中断，正在重新获取画面（{n}/{max}）",
+  "cloud.FOCUS": "远端窗口已改变，已停止输入。刷新后请重新点击目标输入框。",
+  "cloud.BUSY": "已有操作正在执行。请稍后刷新，核对画面再继续。",
   "cloud.intro": "通过 SSH 连接你的服务器，查看桌面、执行命令，随时接管。",
   "cloud.missing": "SSH 已连接。桌面缺少",
   "cloud.connected": "SSH 连接正常，桌面组件已就绪",
@@ -822,7 +828,7 @@ const zh = Object.freeze({
   "cloud.HOST_KEY": "请先在 DSH 主机的终端用 SSH 核对并信任该服务器的指纹。",
   "cloud.OFFLINE": "连接失败，请检查 SSH、网络和远程 Python 3。",
   "cloud.TIMEOUT": "云电脑响应超时。请先刷新确认当前状态，再继续操作。",
-  "cloud.TAKEOVER": "请先接管桌面。",
+  "cloud.TAKEOVER": "控制权已变化或未能确认，请刷新后核对接管状态。",
   "cloud.CHANGED": "云电脑连接已更换，请重新打开桌面。",
   "cloud.NOT_CONFIGURED": "请先连接云电脑。",
   "cloud.DESKTOP": "暂时无法获取桌面。请核对图形组件，稍后刷新。",
@@ -1121,6 +1127,9 @@ const en = Object.freeze({
   "cloud.interact": "Click in the desktop to type or paste.",
   "cloud.switch": "Click the desktop to take control.",
   "cloud.title": "Cloud computer",
+  "cloud.wheel": "Wheel",
+  "cloud.up": "Up {n} ticks",
+  "cloud.down": "Down {n} ticks",
   "cloud.reloadTools": "This session has not loaded the cloud tools yet. After your tasks finish, quit and reopen DSH.",
   "cloud.close": "Close desktop",
   "cloud.add": "Connect",
@@ -1135,6 +1144,9 @@ const en = Object.freeze({
   "cloud.send": "Type",
   "cloud.view": "Take control to click and type. Refreshes every 3 seconds.",
   "cloud.wait": "Connecting…",
+  "cloud.reconnecting": "Reconnecting to the display ({n}/{max})",
+  "cloud.FOCUS": "Input stopped because the remote window changed. Refresh and click the intended field again.",
+  "cloud.BUSY": "Another action is in progress. Refresh and check the screen before continuing.",
   "cloud.intro": "Connect by SSH to view a desktop, run commands and take control.",
   "cloud.missing": "SSH connected. Missing",
   "cloud.connected": "SSH connected. Desktop components ready.",
@@ -1149,7 +1161,7 @@ const en = Object.freeze({
   "cloud.HOST_KEY": "Verify the host fingerprint in the DSH host terminal first.",
   "cloud.OFFLINE": "Check SSH, network access and remote Python 3.",
   "cloud.TIMEOUT": "The cloud computer timed out. Refresh to check its current state before continuing.",
-  "cloud.TAKEOVER": "Take control first.",
+  "cloud.TAKEOVER": "Control changed or could not be confirmed. Refresh and check who has control.",
   "cloud.CHANGED": "The connection changed. Reopen the cloud desktop.",
   "cloud.NOT_CONFIGURED": "Connect a cloud computer first.",
   "cloud.DESKTOP": "Desktop unavailable. Check the graphics dependencies and refresh.",
@@ -2635,11 +2647,16 @@ const { requestJson } = require("./store.cjs");
 // unknown fields, without letting message content create HTML controls.
 const labels = new Set(["window", "type", "key", "target", "text", "title", "to", "subject", "receive_id", "touser", "project", "description", "body", "repo", "owner", "send_mail", "send_message", "create_issue", "save", "remove"]);
 
-function confirmationFields(item) {
+function confirmationFields(item, t) {
   try {
-    return Object.entries(JSON.parse(item.body)).map(([key, value]) => [
-      key, typeof value === "string" ? value : JSON.stringify(value),
-    ]);
+    const body = JSON.parse(item.body);
+    return Object.entries(body).map(([key, value]) => {
+      if (t && body.type === "scroll" && key === "delta" && Number.isInteger(value) && value !== 0) {
+        const detail = t(value > 0 ? "cloud.down" : "cloud.up").replace("{n}", String(Math.abs(value)));
+        return [t("cloud.wheel"), detail + " (" + value + ")"];
+      }
+      return [key, typeof value === "string" ? value : JSON.stringify(value)];
+    });
   } catch {
     return [["text", item.body]];
   }
@@ -2662,6 +2679,7 @@ function createPersonalControls(React) {
       if (pending.current || typeof window === "undefined" || !window.fetch) return false;
       if (change && ["takeover", "cloud"].includes(change.action)) {
         change = { cloudSession: data?.cloudSession, ...change };
+        if (change.action === "takeover") change = { cloudControl: data?.cloudControl, ...change };
       }
       const id = ++epoch.current;
       if (change) {
@@ -2754,7 +2772,7 @@ function createPersonalControls(React) {
           h("strong", null, item.title.split(" · ").map(part => labels.has(part) ? t("field." + part) : part).join(" · ")),
           note(item.sessionId === "personal-bot-default" ? t("character.name") : item.sessionId),
           h("dl", { className: "dpb-personal__fields" },
-            confirmationFields(item).map(([key, value]) => h("div", { key },
+            confirmationFields(item, t).map(([key, value]) => h("div", { key },
               h("dt", null, labels.has(key) ? t("field." + key) : key),
               h("dd", null, value)))),
 
@@ -3242,7 +3260,7 @@ function shortcut(event) {
 }
 
 function pointer(event, rect) {
-  if (!rect.width || !rect.height) return;
+  if (!rect.width || !rect.height || !Number.isFinite(event.clientX) || !Number.isFinite(event.clientY)) return;
   const scale = (offset, extent, pixels) => Math.max(0, Math.min(pixels - 1, Math.floor(offset * pixels / extent)));
   return { type: "click", x: scale(event.clientX - rect.left, rect.width, 1280), y: scale(event.clientY - rect.top, rect.height, 800) };
 }
@@ -3250,10 +3268,17 @@ function pointer(event, rect) {
 // One owner request at a time. Text can follow a click while the SSH round
 // trip is still pending. A refusal or uncertain result discards the tail.
 function inputQueue({ claim, dispatch, frame, busy, fail }) {
-  let current, timer;
+  let current, timer, click;
   const queue = [];
+  function flushClick() {
+    if (!click) return;
+    clearTimeout(click.timer);
+    click.resolve();
+    click = null;
+  }
   function clear() {
     clearTimeout(timer);
+    flushClick();
     queue.length = 0;
     current?.abort();
     current = null;
@@ -3263,23 +3288,36 @@ function inputQueue({ claim, dispatch, frame, busy, fail }) {
     try {
       if (acquire && !await claim()) throw new Error("TAKEOVER");
       while (!signal.aborted && queue.length) {
+        if (click && queue[0] === click.item) {
+          await click.ready;
+          if (signal.aborted) return;
+        }
         const input = queue.shift();
         if (input.type === "focus") continue;
         const result = await dispatch(input, signal);
         if (!signal.aborted && result.image) frame(result);
       }
     } catch (err) {
-      if (!signal.aborted) { queue.length = 0; fail(err); }
+      if (!signal.aborted) { flushClick(); queue.length = 0; fail(err); }
     } finally {
       if (current === controller) { current = null; busy(false); }
     }
   }
-  function push(input, hasControl) {
-    if (!input || (!hasControl && !current && !["click", "launch", "focus"].includes(input.type))) return false;
+  function push(input, hasControl, count) {
+    if (!input || (!hasControl && !current && !["click", "double_click", "right_click", "launch", "focus"].includes(input.type))) return false;
     const tail = queue.at(-1);
+    // A double-click must be a single remote gesture. Two SSH round trips
+    // can outlast the remote double-click interval. Typing flushes immediately.
+    if (click) {
+      const paired = count === 2 && input.type === "click" && tail === click.item &&
+        Math.abs(input.x - tail.x) <= 8 && Math.abs(input.y - tail.y) <= 8;
+      if (paired) tail.type = "double_click";
+      flushClick();
+      if (paired) return true;
+    }
     if (input.type === "type" && tail?.type === "type" && tail.text.length + input.text.length <= 2000) {
       tail.text += input.text;
-    } else if (input.type === "scroll" && tail?.type === "scroll") {
+    } else if (input.type === "scroll" && tail?.type === "scroll" && input.x === tail.x && input.y === tail.y) {
       tail.delta = Math.max(-10, Math.min(10, tail.delta + input.delta));
       if (!tail.delta) queue.pop();
     } else {
@@ -3287,6 +3325,11 @@ function inputQueue({ claim, dispatch, frame, busy, fail }) {
         clear(); busy(false); fail(new Error("LIMIT")); return false;
       }
       queue.push({ ...input });
+      if (input.type === "click" && count === 1) {
+        let resolve;
+        const ready = new Promise(done => { resolve = done; });
+        click = { item: queue.at(-1), ready, resolve, timer: setTimeout(flushClick, 260) };
+      }
     }
     if (!current) {
       const controller = current = new AbortController();
@@ -3305,6 +3348,7 @@ module.exports = { inputQueue, shortcut, pointer };
 "use strict";
 
 const { shortcut, pointer, inputQueue } = require("./cloud-input.cjs");
+const reconnectAfter = [1500, 3000, 6000];
 
 async function request(input, signal, fetchImpl = window.fetch.bind(window)) {
   // The SSH bridge has a 16s limit. Also bound the HTTP round trip, including
@@ -3351,7 +3395,8 @@ function createCloud(React) {
     const [live, setLive] = useState(true);
     const [wide, setWide] = useState(false);
     const [keyboard, setKeyboard] = useState(false);
-    const { takeover, cloudSession } = state.data;
+    const [retry, setRetry] = useState(0);
+    const { takeover, cloudSession, cloudControl } = state.data;
     const controls = {
       browser: "M22 12A10 10 0 1 1 2 12a10 10 0 0 1 20 0ZM2 12h20M12 2q-9 10 0 20 9-10 0-20Z",
       files: "M3 6q0-1 1-1h6l2 3h8q1 0 1 1v10H3ZM3 10h18",
@@ -3375,13 +3420,22 @@ function createCloud(React) {
     const canvas = useRef(null);
     const composing = useRef(false);
     const writes = useRef(null);
-    const display = image => { setFrame(image); setError(""); };
-    const failure = e => {
+    const releasing = useRef(false);
+    const inputWindow = useRef(null);
+    const display = image => {
+      setFrame(image); setError(""); setRetry(0);
+      // Polls may see an unrelated window. Only a deliberate interaction
+      // can move a focused keyboard to a different application.
+      if (inputWindow.current == null) inputWindow.current = image.windowId;
+    };
+    const failure = (e, attempt = 0) => {
       // An old frame cannot be used after a disconnect. Explicit refresh
       // will start the display if needed, without replaying any input.
       // The error already suspends polling; preserve the owner's live choice.
       setFrame(null);
-      setError(["AUTH", "DESKTOP", "HOST_KEY", "TAKEOVER", "INVALID", "LIMIT", "CHANGED", "TIMEOUT"].includes(e.message) ? e.message : "OFFLINE");
+      setRetry(attempt);
+      setError(["AUTH", "DESKTOP", "HOST_KEY", "TAKEOVER", "INVALID", "LIMIT", "CHANGED", "TIMEOUT", "BUSY", "FOCUS"].includes(e.message) ? e.message : "OFFLINE");
+      inputWindow.current = null;
       sink.current?.blur();
       composing.current = false;
       setKeyboard(false);
@@ -3395,14 +3449,19 @@ function createCloud(React) {
     if (!writes.current) writes.current = inputQueue({
       claim: () => current.current.request({ action: "takeover", value: true, cloudSession }),
       dispatch: async (input, signal) => {
-        const result = await request({ ...input, cloudSession }, signal);
+        const typing = input.type === "key" || input.type === "type";
+        const result = await request({ ...input, cloudSession, ownerWindow: typing ? inputWindow.current : undefined }, signal);
         if (result.dispatched === false) throw new Error("DESKTOP");
         // Older hosts acknowledge input without returning a screenshot.
-        return result.image ? result : capture("observe", signal);
+        const next = result.image ? result : await capture("observe", signal);
+        if (!signal.aborted && ["click", "double_click", "right_click", "launch"].includes(input.type)) {
+          inputWindow.current = next.windowId;
+        }
+        return next;
       },
       frame: display, busy: setBusy, fail: failure,
     });
-    async function read(type = "observe") {
+    async function read(type = "observe", attempt = 0) {
       if (viewing.current || writes.current.active()) return;
       const controller = new AbortController();
       viewing.current = controller;
@@ -3410,7 +3469,12 @@ function createCloud(React) {
         const image = await capture(type, controller.signal);
         if (!controller.signal.aborted) display(image);
       } catch (e) {
-        if (!controller.signal.aborted) failure(e);
+        if (!controller.signal.aborted) {
+          // Only retry read-only polling after transport failures. Never
+          // repeat start, app launch, a gesture or a failed write's capture.
+          const transient = e.message === "OFFLINE" || e.message === "TIMEOUT" || e.name === "TypeError";
+          failure(e, live && type === "observe" && transient && attempt < reconnectAfter.length ? attempt + 1 : 0);
+        }
       } finally { if (viewing.current === controller) viewing.current = null; }
     }
     useEffect(() => {
@@ -3428,12 +3492,26 @@ function createCloud(React) {
       }, takeover ? 850 : 1900);
       return () => clearInterval(timer);
     }, [live, error, Boolean(frame), takeover]);
+    useEffect(() => {
+      if (!retry || !live) return;
+      let timer;
+      const schedule = () => {
+        clearTimeout(timer);
+        if (!document.hidden) timer = setTimeout(() => void read("observe", retry), reconnectAfter[retry - 1]);
+      };
+      schedule();
+      document.addEventListener?.("visibilitychange", schedule);
+      return () => {
+        clearTimeout(timer);
+        document.removeEventListener?.("visibilitychange", schedule);
+      };
+    }, [retry, live]);
     const blocked = !frame || Boolean(error);
     const active = /Chrome|Chromium/i.test(frame?.window) ? "browser" : /@.*:|XTerm/i.test(frame?.window) ? "terminal" : null;
-    function send(input) {
-      if (blocked || !input) return false;
+    function send(input, count) {
+      if (blocked || !input || releasing.current) return false;
       viewing.current?.abort();
-      return writes.current.push(input, Boolean(current.current.data?.takeover));
+      return writes.current.push({ ...input, cloudControl }, Boolean(current.current.data?.takeover), count);
     }
     function resetInput() {
       writes.current.clear();
@@ -3443,33 +3521,46 @@ function createCloud(React) {
       if (sink.current) sink.current.value = "";
     }
     useEffect(() => { if (!takeover) resetInput(); }, [takeover]);
+    useEffect(() => { resetInput(); }, [cloudControl]);
     useEffect(() => {
       const target = canvas.current;
       if (!target || blocked || !takeover) return;
       const wheel = event => {
         if (!event.deltaY || event.ctrlKey) return;
         event.preventDefault();
-        send({ type: "scroll", delta: event.deltaY > 0 ? 3 : -3 });
+        const point = pointer(event, target.getBoundingClientRect());
+        if (point) send({ ...point, type: "scroll", delta: event.deltaY > 0 ? 3 : -3 });
       };
       target.addEventListener("wheel", wheel, { passive: false });
       return () => target.removeEventListener("wheel", wheel);
-    }, [takeover, blocked]);
-    function control() {
+    }, [takeover, blocked, cloudControl]);
+    async function control() {
       if (takeover) {
+        if (releasing.current) return;
+        releasing.current = true;
         resetInput();
-        void state.request({ action: "takeover", value: false, cloudSession });
+        try {
+          const released = await state.request({ action: "takeover", value: false, cloudSession, cloudControl });
+          if (!released) failure(new Error("TAKEOVER"));
+        } finally {
+          releasing.current = false;
+        }
       } else if (frame) {
+        inputWindow.current = frame.windowId;
         sink.current?.focus({ preventScroll: true });
         send({ type: "focus" });
       }
     }
-    function click(e) {
-      if (blocked) return;
-      const action = e.detail ? pointer(e, e.currentTarget.getBoundingClientRect()) : { type: "focus" };
+    function click(e, right = false) {
+      if (blocked || releasing.current) return;
+      const action = e.detail || right ? pointer(e, e.currentTarget.getBoundingClientRect()) : { type: "focus" };
+      if (!action) return;
+      if (right) action.type = "right_click";
+      if (action.type === "focus" && !writes.current.active()) inputWindow.current = frame.windowId;
       // Focus synchronously while the click is still a user gesture, so
       // IME input can follow immediately, even on a high-latency SSH link.
       sink.current?.focus({ preventScroll: true });
-      send(action);
+      send(action, e.detail);
     }
     function commitText(value) {
       if (value) send({ type: "type", text: value });
@@ -3490,9 +3581,12 @@ function createCloud(React) {
         action("refresh", () => read(frame ? "observe" : "start"), busy),
         action(wide ? "narrow" : "wide", () => setWide(!wide)), action("close", close)),
       h("div", { className: "xx-stage" },
-        error ? h("p", { role: "alert" }, t("cloud." + error)) : null,
-        frame ? h("div", { className: "xx-monitor", "data-focused": focused && takeover },
+        error ? h("div", { className: "xx-reconnect", role: retry ? "status" : "alert" },
+          h("p", null, retry ? t("cloud.reconnecting").replace("{n}", String(retry)).replace("{max}", String(reconnectAfter.length)) : t("cloud." + error)),
+          button(t("plan.refresh"), () => read("start"), busy)) : null,
+        frame ? h("div", { className: "xx-monitor", "data-focused": focused && takeover, "aria-busy": busy },
           h("button", { type: "button", className: "xx-canvas", ref: canvas, disabled: blocked, onClick: click,
+            onContextMenu: e => { e.preventDefault(); click(e, true); },
             "aria-label": t(takeover ? "cloud.interact" : "cloud.switch") },
             h("img", { src: "data:image/jpeg;base64," + frame.image, alt: t("cloud.title"), draggable: false })),
           h("textarea", { ref: sink, className: "xx-remote-input", tabIndex: -1, "aria-label": t("cloud.type"),
@@ -3524,9 +3618,10 @@ function createCloud(React) {
           h("nav", { className: "xx-dock", "aria-label": t("cloud.device") },
             ...["browser", "files", "terminal"].map(app => action(app, () => send({ type: "launch", app }), blocked || busy || state.busy, app === active, true)),
             action("keyboard", () => {
+              if (!keyboard) inputWindow.current = frame.windowId;
               if (!takeover) send({ type: "focus" });
               setKeyboard(!keyboard);
-            }, blocked || state.busy, keyboard))) :
+            }, blocked || busy || state.busy, keyboard))) :
           !error ? h("p", { role: "status" }, t("cloud.wait")) : null,
         takeover && keyboard ? h("div", { className: "xx-keys" },
           h("input", { value: text, placeholder: t("cloud.type"), "aria-label": t("cloud.type"), maxLength: 2000,
@@ -3534,11 +3629,11 @@ function createCloud(React) {
             onKeyDown: e => { if (e.key === "Enter" && !e.nativeEvent?.isComposing) submit(); } }),
           button(t("cloud.send"), submit, blocked || !text),
           ...["ctrl+l", "Return", "Tab", "Escape", "BackSpace"].map(key => button(key, () => send({ type: "key", key }), blocked))) : null,
-        h("div", { className: "xx-control" },
-          h("span", { className: "xx-indicator", "data-live": Boolean(frame && !error && live) }),
+        frame || takeover ? h("div", { className: "xx-control" },
+          h("span", { className: "xx-indicator", "data-busy": busy, "data-live": Boolean(frame && !error && live) }),
           h("span", null, t(takeover ? "cloud.owner" : "cloud.watching")),
-          button(t(takeover ? "plan.release" : "plan.take"), control, state.busy || (!takeover && (busy || blocked)), true)),
-        h("div", { className: "xx-foot" },
+          button(t(takeover ? "plan.release" : "plan.take"), control, state.busy || (!takeover && (busy || blocked)), true)) : null,
+        error ? null : h("div", { className: "xx-foot" },
           h("span", null, t(takeover ? focused ? "cloud.focus" : "cloud.interact" : "cloud.switch")),
           button(t(live ? "cloud.pause" : "cloud.live"), () => setLive(!live), Boolean(error)))),
       state.data.requests?.length ? h("button", { type: "button", className: "dpb-personal__primary", onClick: approvals }, t("plan.confirm")) : null);
@@ -3945,6 +4040,7 @@ module.exports = `
 .xx-control .dpb-personal__primary { border-radius: 22px; min-width: 85px; }
 .xx-indicator { width: 7px; height: 7px; border-radius:50%; background: var(--xx-muted); }
 .xx-indicator[data-live=true] { background: var(--dsw-alias-state-success-primary); }
+.xx-indicator[data-busy=true] { background: var(--xx-blue); box-shadow: 0 0 0 4px var(--xx-edge); }
 .xx-foot,.xx-keys { display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:12px; font-size:12px; color: var(--xx-muted); }
 .xx-keys { width:min(100%,820px); }
 .xx-keys input { flex: 1 1 130px; }
@@ -3957,6 +4053,12 @@ module.exports = `
 .xx-screen button.xx-canvas:disabled { opacity:1; cursor:default; }
 .xx-screen button.xx-canvas:enabled { cursor:pointer; }
 .xx-screen [role=alert] { color:var(--dsw-alias-state-error-primary); }
+.xx-reconnect { text-align: center; color: var(--xx-muted); max-width: 34em; font-size: 13px; line-height: 1.6; }
+.xx-reconnect p { margin: 0 0 8px; }
+@container (max-width: 330px) {
+  .xx-dock .xx-tool span, .xx-window { display: none; }
+  .xx-bar strong { margin-right: auto; }
+}
 .dpb-chat { container-type:inline-size; }
 @container (max-width: 880px) {
   .xx-screen { position:absolute; inset:0; z-index:31; }

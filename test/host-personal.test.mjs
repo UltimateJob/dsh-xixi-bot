@@ -466,3 +466,30 @@ test('a stalled activity log cannot block owner confirmations, and a Bot switch 
   gate.resolve({ events: [{ type: 'subagent/catalog', data: { childId: 'previous' } }] })
   assert.equal((await second).activity, null)
 })
+
+test('release invalidates earlier same-machine input and control changes across a host restart', async t => {
+  const table = new Table()
+  const { service } = fixture(table)
+  t.after(() => service.dispose())
+  const target = { host: 'test.invalid', port: 22, user: 'test', key: 'test' }
+  await service.ownerAction({ action: 'cloud', target })
+  const { cloudSession } = service.personalState()
+  const claim = { action: 'takeover', cloudSession, value: true }
+  await service.ownerAction(claim)
+  await service.ownerAction({ ...claim, value: false })
+  const { cloudControl } = service.personalState()
+  assert.ok(cloudControl)
+  const { service: restored } = fixture(table)
+  t.after(() => restored.dispose())
+  const sent = []
+  restored.cloud.run = async (_, input) => { sent.push(input); return { dispatched: true } }
+  await assert.rejects(restored.ownerAction(claim), /control changed/)
+  await restored.ownerAction({ ...claim, cloudControl })
+  await assert.rejects(restored.ownerAction({ ...claim, value: false }), /control changed/)
+  const click = { type: 'click', x: 300, y: 321, cloudSession }
+  await assert.rejects(restored.cloud.owner(click), /TAKEOVER/)
+  await restored.cloud.owner({ ...click, cloudControl })
+  assert.equal(sent.length, 1)
+  await restored.ownerAction({ ...claim, cloudControl, value: false })
+  assert.notEqual(restored.personalState().cloudControl, cloudControl)
+})

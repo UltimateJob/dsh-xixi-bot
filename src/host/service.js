@@ -310,6 +310,9 @@ export class PersonalBotService {
       if (error?.message === 'STALE_FRAME') {
         throw invalidArgument('No input was sent. Missing or stale frame_id. Observe again, verify the target, then include the new frame_id with the gesture.')
       }
+      if (error?.message === 'INVALID_SCROLL') {
+        throw invalidArgument('No scroll was sent. Include x, y, direction (up or down) and ticks (1 to 10) without a signed delta.')
+      }
       if (input.type === 'check' && ['AUTH', 'HOST_KEY', 'OFFLINE', 'DESKTOP'].includes(error?.message)) {
         return { online: null, error: error.message }
       }

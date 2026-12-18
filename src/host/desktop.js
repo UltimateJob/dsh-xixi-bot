@@ -18,7 +18,7 @@
  */
 import { randomUUID } from 'node:crypto'
 
-export const DESKTOP_ACTION_TYPES = Object.freeze(['click', 'double_click', 'type', 'key', 'scroll', 'drag', 'wait'])
+export const DESKTOP_ACTION_TYPES = Object.freeze(['click', 'double_click', 'right_click', 'type', 'key', 'scroll', 'drag', 'wait'])
 
 /** Apps no action may target: credentials and system settings. */
 const DENIED_APPS = Object.freeze([/keychain/i, /钥匙串/, /1password/i, /bitwarden/i, /system settings/i, /系统设置/])
@@ -145,10 +145,11 @@ export function createDesktopSession({ now = () => Date.now(), id = () => random
       counts.duplicates += 1
       return { ...base, decision: 'DUPLICATE', reason: 'already dispatched' }
     }
-    const mapped = type === 'click' || type === 'double_click' || type === 'drag'
+    const positioned = ['click', 'double_click', 'right_click', 'drag'].includes(type)
+    const mapped = positioned
       ? mapImagePoint({ x: action?.x, y: action?.y }, frame.area)
       : null
-    if ((type === 'click' || type === 'double_click' || type === 'drag') && !mapped) {
+    if (positioned && !mapped) {
       counts.blocked += 1
       return { ...base, decision: 'BLOCK', reason: 'no usable point or frame geometry' }
     }

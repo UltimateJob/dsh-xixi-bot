@@ -154,7 +154,7 @@ export async function apply(ctx, config) {
           }
           return Response.json(await service.cloud.owner(input, request.signal), { headers })
         } catch (error) {
-          const code = ['AUTH', 'HOST_KEY', 'OFFLINE', 'DESKTOP', 'TAKEOVER', 'NOT_CONFIGURED', 'BUSY', 'CHANGED'].includes(error.message) ? error.message : 'INVALID'
+          const code = ['AUTH', 'HOST_KEY', 'OFFLINE', 'DESKTOP', 'TAKEOVER', 'NOT_CONFIGURED', 'BUSY', 'CHANGED', 'FOCUS'].includes(error.message) ? error.message : 'INVALID'
           return Response.json({ ok: false, code }, { headers })
         }
       },

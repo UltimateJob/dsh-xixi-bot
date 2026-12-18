@@ -269,6 +269,7 @@ module.exports = `
 .xx-control .dpb-personal__primary { border-radius: 22px; min-width: 85px; }
 .xx-indicator { width: 7px; height: 7px; border-radius:50%; background: var(--xx-muted); }
 .xx-indicator[data-live=true] { background: var(--dsw-alias-state-success-primary); }
+.xx-indicator[data-busy=true] { background: var(--xx-blue); box-shadow: 0 0 0 4px var(--xx-edge); }
 .xx-foot,.xx-keys { display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:12px; font-size:12px; color: var(--xx-muted); }
 .xx-keys { width:min(100%,820px); }
 .xx-keys input { flex: 1 1 130px; }
@@ -281,6 +282,12 @@ module.exports = `
 .xx-screen button.xx-canvas:disabled { opacity:1; cursor:default; }
 .xx-screen button.xx-canvas:enabled { cursor:pointer; }
 .xx-screen [role=alert] { color:var(--dsw-alias-state-error-primary); }
+.xx-reconnect { text-align: center; color: var(--xx-muted); max-width: 34em; font-size: 13px; line-height: 1.6; }
+.xx-reconnect p { margin: 0 0 8px; }
+@container (max-width: 330px) {
+  .xx-dock .xx-tool span, .xx-window { display: none; }
+  .xx-bar strong { margin-right: auto; }
+}
 .dpb-chat { container-type:inline-size; }
 @container (max-width: 880px) {
   .xx-screen { position:absolute; inset:0; z-index:31; }

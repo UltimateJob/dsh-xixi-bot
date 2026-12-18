@@ -1,6 +1,7 @@
 "use strict";
 
 const { shortcut, pointer, inputQueue } = require("./cloud-input.cjs");
+const reconnectAfter = [1500, 3000, 6000];
 
 async function request(input, signal, fetchImpl = window.fetch.bind(window)) {
   // The SSH bridge has a 16s limit. Also bound the HTTP round trip, including
@@ -47,7 +48,8 @@ function createCloud(React) {
     const [live, setLive] = useState(true);
     const [wide, setWide] = useState(false);
     const [keyboard, setKeyboard] = useState(false);
-    const { takeover, cloudSession } = state.data;
+    const [retry, setRetry] = useState(0);
+    const { takeover, cloudSession, cloudControl } = state.data;
     const controls = {
       browser: "M22 12A10 10 0 1 1 2 12a10 10 0 0 1 20 0ZM2 12h20M12 2q-9 10 0 20 9-10 0-20Z",
       files: "M3 6q0-1 1-1h6l2 3h8q1 0 1 1v10H3ZM3 10h18",
@@ -71,13 +73,22 @@ function createCloud(React) {
     const canvas = useRef(null);
     const composing = useRef(false);
     const writes = useRef(null);
-    const display = image => { setFrame(image); setError(""); };
-    const failure = e => {
+    const releasing = useRef(false);
+    const inputWindow = useRef(null);
+    const display = image => {
+      setFrame(image); setError(""); setRetry(0);
+      // Polls may see an unrelated window. Only a deliberate interaction
+      // can move a focused keyboard to a different application.
+      if (inputWindow.current == null) inputWindow.current = image.windowId;
+    };
+    const failure = (e, attempt = 0) => {
       // An old frame cannot be used after a disconnect. Explicit refresh
       // will start the display if needed, without replaying any input.
       // The error already suspends polling; preserve the owner's live choice.
       setFrame(null);
-      setError(["AUTH", "DESKTOP", "HOST_KEY", "TAKEOVER", "INVALID", "LIMIT", "CHANGED", "TIMEOUT"].includes(e.message) ? e.message : "OFFLINE");
+      setRetry(attempt);
+      setError(["AUTH", "DESKTOP", "HOST_KEY", "TAKEOVER", "INVALID", "LIMIT", "CHANGED", "TIMEOUT", "BUSY", "FOCUS"].includes(e.message) ? e.message : "OFFLINE");
+      inputWindow.current = null;
       sink.current?.blur();
       composing.current = false;
       setKeyboard(false);
@@ -91,14 +102,19 @@ function createCloud(React) {
     if (!writes.current) writes.current = inputQueue({
       claim: () => current.current.request({ action: "takeover", value: true, cloudSession }),
       dispatch: async (input, signal) => {
-        const result = await request({ ...input, cloudSession }, signal);
+        const typing = input.type === "key" || input.type === "type";
+        const result = await request({ ...input, cloudSession, ownerWindow: typing ? inputWindow.current : undefined }, signal);
         if (result.dispatched === false) throw new Error("DESKTOP");
         // Older hosts acknowledge input without returning a screenshot.
-        return result.image ? result : capture("observe", signal);
+        const next = result.image ? result : await capture("observe", signal);
+        if (!signal.aborted && ["click", "double_click", "right_click", "launch"].includes(input.type)) {
+          inputWindow.current = next.windowId;
+        }
+        return next;
       },
       frame: display, busy: setBusy, fail: failure,
     });
-    async function read(type = "observe") {
+    async function read(type = "observe", attempt = 0) {
       if (viewing.current || writes.current.active()) return;
       const controller = new AbortController();
       viewing.current = controller;
@@ -106,7 +122,12 @@ function createCloud(React) {
         const image = await capture(type, controller.signal);
         if (!controller.signal.aborted) display(image);
       } catch (e) {
-        if (!controller.signal.aborted) failure(e);
+        if (!controller.signal.aborted) {
+          // Only retry read-only polling after transport failures. Never
+          // repeat start, app launch, a gesture or a failed write's capture.
+          const transient = e.message === "OFFLINE" || e.message === "TIMEOUT" || e.name === "TypeError";
+          failure(e, live && type === "observe" && transient && attempt < reconnectAfter.length ? attempt + 1 : 0);
+        }
       } finally { if (viewing.current === controller) viewing.current = null; }
     }
     useEffect(() => {
@@ -124,12 +145,26 @@ function createCloud(React) {
       }, takeover ? 850 : 1900);
       return () => clearInterval(timer);
     }, [live, error, Boolean(frame), takeover]);
+    useEffect(() => {
+      if (!retry || !live) return;
+      let timer;
+      const schedule = () => {
+        clearTimeout(timer);
+        if (!document.hidden) timer = setTimeout(() => void read("observe", retry), reconnectAfter[retry - 1]);
+      };
+      schedule();
+      document.addEventListener?.("visibilitychange", schedule);
+      return () => {
+        clearTimeout(timer);
+        document.removeEventListener?.("visibilitychange", schedule);
+      };
+    }, [retry, live]);
     const blocked = !frame || Boolean(error);
     const active = /Chrome|Chromium/i.test(frame?.window) ? "browser" : /@.*:|XTerm/i.test(frame?.window) ? "terminal" : null;
-    function send(input) {
-      if (blocked || !input) return false;
+    function send(input, count) {
+      if (blocked || !input || releasing.current) return false;
       viewing.current?.abort();
-      return writes.current.push(input, Boolean(current.current.data?.takeover));
+      return writes.current.push({ ...input, cloudControl }, Boolean(current.current.data?.takeover), count);
     }
     function resetInput() {
       writes.current.clear();
@@ -139,33 +174,46 @@ function createCloud(React) {
       if (sink.current) sink.current.value = "";
     }
     useEffect(() => { if (!takeover) resetInput(); }, [takeover]);
+    useEffect(() => { resetInput(); }, [cloudControl]);
     useEffect(() => {
       const target = canvas.current;
       if (!target || blocked || !takeover) return;
       const wheel = event => {
         if (!event.deltaY || event.ctrlKey) return;
         event.preventDefault();
-        send({ type: "scroll", delta: event.deltaY > 0 ? 3 : -3 });
+        const point = pointer(event, target.getBoundingClientRect());
+        if (point) send({ ...point, type: "scroll", delta: event.deltaY > 0 ? 3 : -3 });
       };
       target.addEventListener("wheel", wheel, { passive: false });
       return () => target.removeEventListener("wheel", wheel);
-    }, [takeover, blocked]);
-    function control() {
+    }, [takeover, blocked, cloudControl]);
+    async function control() {
       if (takeover) {
+        if (releasing.current) return;
+        releasing.current = true;
         resetInput();
-        void state.request({ action: "takeover", value: false, cloudSession });
+        try {
+          const released = await state.request({ action: "takeover", value: false, cloudSession, cloudControl });
+          if (!released) failure(new Error("TAKEOVER"));
+        } finally {
+          releasing.current = false;
+        }
       } else if (frame) {
+        inputWindow.current = frame.windowId;
         sink.current?.focus({ preventScroll: true });
         send({ type: "focus" });
       }
     }
-    function click(e) {
-      if (blocked) return;
-      const action = e.detail ? pointer(e, e.currentTarget.getBoundingClientRect()) : { type: "focus" };
+    function click(e, right = false) {
+      if (blocked || releasing.current) return;
+      const action = e.detail || right ? pointer(e, e.currentTarget.getBoundingClientRect()) : { type: "focus" };
+      if (!action) return;
+      if (right) action.type = "right_click";
+      if (action.type === "focus" && !writes.current.active()) inputWindow.current = frame.windowId;
       // Focus synchronously while the click is still a user gesture, so
       // IME input can follow immediately, even on a high-latency SSH link.
       sink.current?.focus({ preventScroll: true });
-      send(action);
+      send(action, e.detail);
     }
     function commitText(value) {
       if (value) send({ type: "type", text: value });
@@ -186,9 +234,12 @@ function createCloud(React) {
         action("refresh", () => read(frame ? "observe" : "start"), busy),
         action(wide ? "narrow" : "wide", () => setWide(!wide)), action("close", close)),
       h("div", { className: "xx-stage" },
-        error ? h("p", { role: "alert" }, t("cloud." + error)) : null,
-        frame ? h("div", { className: "xx-monitor", "data-focused": focused && takeover },
+        error ? h("div", { className: "xx-reconnect", role: retry ? "status" : "alert" },
+          h("p", null, retry ? t("cloud.reconnecting").replace("{n}", String(retry)).replace("{max}", String(reconnectAfter.length)) : t("cloud." + error)),
+          button(t("plan.refresh"), () => read("start"), busy)) : null,
+        frame ? h("div", { className: "xx-monitor", "data-focused": focused && takeover, "aria-busy": busy },
           h("button", { type: "button", className: "xx-canvas", ref: canvas, disabled: blocked, onClick: click,
+            onContextMenu: e => { e.preventDefault(); click(e, true); },
             "aria-label": t(takeover ? "cloud.interact" : "cloud.switch") },
             h("img", { src: "data:image/jpeg;base64," + frame.image, alt: t("cloud.title"), draggable: false })),
           h("textarea", { ref: sink, className: "xx-remote-input", tabIndex: -1, "aria-label": t("cloud.type"),
@@ -220,9 +271,10 @@ function createCloud(React) {
           h("nav", { className: "xx-dock", "aria-label": t("cloud.device") },
             ...["browser", "files", "terminal"].map(app => action(app, () => send({ type: "launch", app }), blocked || busy || state.busy, app === active, true)),
             action("keyboard", () => {
+              if (!keyboard) inputWindow.current = frame.windowId;
               if (!takeover) send({ type: "focus" });
               setKeyboard(!keyboard);
-            }, blocked || state.busy, keyboard))) :
+            }, blocked || busy || state.busy, keyboard))) :
           !error ? h("p", { role: "status" }, t("cloud.wait")) : null,
         takeover && keyboard ? h("div", { className: "xx-keys" },
           h("input", { value: text, placeholder: t("cloud.type"), "aria-label": t("cloud.type"), maxLength: 2000,
@@ -230,11 +282,11 @@ function createCloud(React) {
             onKeyDown: e => { if (e.key === "Enter" && !e.nativeEvent?.isComposing) submit(); } }),
           button(t("cloud.send"), submit, blocked || !text),
           ...["ctrl+l", "Return", "Tab", "Escape", "BackSpace"].map(key => button(key, () => send({ type: "key", key }), blocked))) : null,
-        h("div", { className: "xx-control" },
-          h("span", { className: "xx-indicator", "data-live": Boolean(frame && !error && live) }),
+        frame || takeover ? h("div", { className: "xx-control" },
+          h("span", { className: "xx-indicator", "data-busy": busy, "data-live": Boolean(frame && !error && live) }),
           h("span", null, t(takeover ? "cloud.owner" : "cloud.watching")),
-          button(t(takeover ? "plan.release" : "plan.take"), control, state.busy || (!takeover && (busy || blocked)), true)),
-        h("div", { className: "xx-foot" },
+          button(t(takeover ? "plan.release" : "plan.take"), control, state.busy || (!takeover && (busy || blocked)), true)) : null,
+        error ? null : h("div", { className: "xx-foot" },
           h("span", null, t(takeover ? focused ? "cloud.focus" : "cloud.interact" : "cloud.switch")),
           button(t(live ? "cloud.pause" : "cloud.live"), () => setLive(!live), Boolean(error)))),
       state.data.requests?.length ? h("button", { type: "button", className: "dpb-personal__primary", onClick: approvals }, t("plan.confirm")) : null);

@@ -50,6 +50,7 @@ def window():
 def type_text(text):
     # OpenSSH and remote process listings must not contain the text itself.
     # Chrome can drop characters when xdotool repeatedly remaps Unicode keys.
+    expected = request.get('ownerWindow') or request.get('windowId')
     if text.isascii() and len(text) <= 64 and not any(c in text for c in '\r\n\t'):
         sp.run(['xdotool', 'type', '--clearmodifiers', '--delay', '4', '--file', '-'],
                input=text.encode(), check=True, timeout=6, stdout=sp.DEVNULL, stderr=sp.DEVNULL)
@@ -59,10 +60,14 @@ def type_text(text):
         if len(text) > 160:
             raise ValueError('Install xclip for long text')
         for char in text:
+            if expected and window()[0] != expected:
+                raise ValueError('Focus changed during input')
             sp.run(['xdotool', 'type', '--clearmodifiers', '--delay', '25', '--file', '-'],
                    input=char.encode(), check=True, timeout=2, stdout=sp.DEVNULL, stderr=sp.DEVNULL)
         return
     wid = window()[0]
+    if expected and wid != expected:
+        respond(dispatched=False)
     terminal = any(int(x, 16) == int(wid) for x in app_windows('terminal'))
     selection = 'primary' if terminal else 'clipboard'
     # Keep the selection private to this X display. Stop serving text once
@@ -199,16 +204,19 @@ try:
         capture()
     if 'windowId' in request and (not request['windowId'] or window() != (request['windowId'], request['window'])):
         respond(dispatched=False)
-    if kind in ('click', 'double_click'):
+    if 'ownerWindow' in request and window()[0] != request['ownerWindow']:
+        respond(dispatched=False)
+    if kind in ('click', 'double_click', 'right_click'):
         run('xdotool', 'mousemove', str(request['x']), str(request['y']), 'click',
-            '--repeat', '2' if kind == 'double_click' else '1', '1')
+            '--repeat', '2' if kind == 'double_click' else '1', '3' if kind == 'right_click' else '1')
     elif kind == 'key':
         run('xdotool', 'key', '--clearmodifiers', request['key'])
     elif kind == 'type':
         type_text(request['text'])
     elif kind == 'scroll':
         delta = request['delta']
-        run('xdotool', 'click', '--repeat', str(abs(delta)), '4' if delta < 0 else '5')
+        move = ['mousemove', str(request['x']), str(request['y'])] if 'x' in request else []
+        run('xdotool', *move, 'click', '--repeat', str(abs(delta)), '4' if delta < 0 else '5')
     else:
         raise ValueError('Unsupported input')
     if request.get('ownerFrame'):

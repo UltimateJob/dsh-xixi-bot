@@ -34,6 +34,7 @@ function schedule(input, now) {
 export const personalSchema = z.object({
   cloud: cloudSchema.nullable().optional(),
   cloudSession: z.string().uuid().optional(),
+  cloudControl: z.string().uuid().optional(),
   ...memoryFields,
   preferences: z.string().max(2000),
   plans: z.array(planSchema).max(50),
@@ -134,8 +135,15 @@ export class PersonalAgenda {
         case 'preferences':
           state.preferences = input.text.trim()
           return
-        case 'autoMemory':
         case 'takeover':
+          // An old tab must not release a later takeover or inject keys
+          // queued before the previous release, even on the same machine.
+          if (input.cloudControl !== state.cloudControl) throw new Error('Desktop control changed')
+          if (typeof input.value !== 'boolean') throw new Error('Invalid switch')
+          if (state.takeover && !input.value) state.cloudControl = randomUUID()
+          state.takeover = input.value
+          return
+        case 'autoMemory':
         case 'shared':
           if (typeof input.value !== 'boolean') throw new Error('Invalid switch')
           state[input.action] = input.value

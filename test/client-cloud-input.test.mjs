@@ -109,3 +109,41 @@ test('rapid local keystrokes are coalesced without replay after an uncertain dis
   assert.deepEqual(sent, [{ type: 'type', text: '汐汐 42' }])
   assert.deepEqual(events, ['OFFLINE'])
 })
+
+test('double-click is sent once and a following key flushes a pending single click', async () => {
+  const click = { type: 'click', x: 230, y: 90 }
+  const { q, events, complete } = build()
+  q.push(click, false, 1)
+  q.push({ ...click, x: 232 }, false, 2)
+  q.push(click, false, 1)
+  q.push({ type: 'key', key: 'Tab' }, false)
+  await complete
+  assert.deepEqual(events, [{ ...click, type: 'double_click' }, click, { type: 'key', key: 'Tab' }])
+})
+
+test('a single click is cancellable, and a late second click cannot replay the first', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const click = { type: 'click', x: 90, y: 120 }
+  const { q, events, complete } = build()
+  q.push(click, true, 1)
+  q.clear()
+  q.push(click, true, 1)
+  t.mock.timers.tick(259)
+  await Promise.resolve()
+  assert.deepEqual(events, [])
+  t.mock.timers.tick(1)
+  await complete
+  q.push(click, true, 2)
+  assert.deepEqual(events, [click, click])
+})
+
+test('scrolls only coalesce over the same position and a context click can take control', async () => {
+  const first = { type: 'scroll', delta: 3, x: 95, y: 630 }
+  const second = { ...first, x: 810 }
+  const context = { type: 'right_click', x: 107, y: 139 }
+  const { q, events, complete } = build()
+  assert.ok(q.push(context, false))
+  for (const action of [first, first, second]) q.push(action, false)
+  await complete
+  assert.deepEqual(events, [context, { ...first, delta: 6 }, second])
+})

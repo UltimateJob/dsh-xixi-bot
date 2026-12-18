@@ -237,16 +237,18 @@ function defineTools(service) {
     }),
     tool({
       name: 'personal_bot_cloud',
-      description: 'Your own cloud computer (汐汐的云电脑). When asked whether you have a computer, check type=status first. Use this tool for remote tasks, never local bash/ssh. Configured does not mean online. For connection checks use type=check to verify SSH and desktop readiness without capturing the screen. Only observe returns a desktop image. Stop while the owner has control. For setup, open the secure panel using only the requested address (host or host:port) and user. Never request a password in chat or copy it into tools. Use launch with app browser, files or terminal to switch applications. Run one shell command or observe the remote desktop. Observe returns an image and a one-use frame_id. Always pass frame_id from the latest observe for every click, double_click, type, key or scroll, including typing after a click. Coordinates are 1280 × 800. Commands and gestures require confirmation in Activity. Verify outcomes by observing again. Never retry an uncertain command.',
+      description: 'Your own cloud computer (汐汐的云电脑). When asked whether you have a computer, check type=status first. Use this tool for remote tasks, never local bash/ssh. Configured does not mean online. For connection checks use type=check to verify SSH and desktop readiness without capturing the screen. Only observe returns a desktop image. Stop while the owner has control. For setup, open the secure panel using only the requested address (host or host:port) and user. Never request a password in chat or copy it into tools. Use launch with app browser, files or terminal to switch applications. Run one shell command or observe the remote desktop. Observe returns an image and a one-use frame_id. Always pass frame_id from the latest observe for every click, double_click, right_click, type, key or scroll, including typing after a click. Coordinates are 1280 × 800. For scroll supply x, y over the desired pane, direction (up or down), and ticks (1 to 10). Commands and gestures require confirmation in Activity. Verify outcomes by observing again. Never retry an uncertain command.',
       parameters: {
         type: 'object', additionalProperties: false, required: ['type'],
         properties: {
-          type: { type: 'string', enum: ['status', 'check', 'setup', 'run', 'launch', 'observe', 'click', 'double_click', 'key', 'type', 'scroll'] },
+          type: { type: 'string', enum: ['status', 'check', 'setup', 'run', 'launch', 'observe', 'click', 'double_click', 'right_click', 'key', 'type', 'scroll'] },
           address: { type: 'string' }, user: { type: 'string' },
           app: { type: 'string', enum: ['browser', 'files', 'terminal'] },
-          frame_id: { type: 'string', description: 'Required for click, double_click, type, key and scroll. Copy the exact frame_id from the last observe, once.' }, command: { type: 'string' },
+          frame_id: { type: 'string', description: 'Required for click, double_click, right_click, type, key and scroll. Copy the exact frame_id from the last observe, once.' }, command: { type: 'string' },
           x: { type: 'integer' }, y: { type: 'integer' }, key: { type: 'string' },
-          text: { type: 'string' }, delta: { type: 'integer' },
+          text: { type: 'string' },
+          direction: { type: 'string', enum: ['up', 'down'], description: 'Required for scroll. Use down to see content further below.' },
+          ticks: { type: 'integer', minimum: 1, maximum: 10, description: 'Required for scroll. Number of wheel ticks, always positive.' },
         },
       },
       render: (args, { attachment, ...value }) => [
@@ -298,8 +300,8 @@ function defineTools(service) {
               properties: {
                 id: { type: 'string', description: 'A unique id for this action; a repeated id never runs twice.' },
                 type: { type: 'string', enum: [...DESKTOP_ACTION_TYPES] },
-                x: { type: 'number', description: 'Image x for click, double_click, drag.' },
-                y: { type: 'number', description: 'Image y for click, double_click, drag.' },
+                x: { type: 'number', description: 'Image x for click, double_click, right_click, drag.' },
+                y: { type: 'number', description: 'Image y for click, double_click, right_click, drag.' },
                 text: { type: 'string', description: 'The text for type.' },
                 key: { type: 'string', description: 'The key for key.' },
                 target: { type: 'string', description: 'The control the action targets.' },
