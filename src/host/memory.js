@@ -5,6 +5,8 @@ import { candidates, canonical, distill, safeInput, terms } from './memory-model
 const source = z.enum(['bot', 'local', 'model'])
 export const memoryFields = {
   autoMemory: z.boolean().optional(),
+  memoryRevision: z.number().int().nonnegative().optional(),
+  recentNoteIds: z.array(z.string()).max(3).optional(),
   memoryCursor: z.object({ id: z.string(), turn: z.number().int().nonnegative() }).optional(),
   recentMemory: z.object({
     text: z.string().trim().min(1).max(400),
@@ -19,12 +21,21 @@ export const memoryFields = {
 // Legacy automatic notes remain available for owner review in storage. They
 // must not re-enter the assistant's context or become model input.
 export function cleanMemoryState(state) {
-  const { memoryCursor, memories = [], recentMemory, ...rest } = state
+  const { memoryCursor, memoryRevision, recentNoteIds, memories = [], recentMemory, ...rest } = state
   return {
     ...rest,
     memories: memories.filter(note => !note.source || note.source === 'model'),
     ...(recentMemory && recentMemory.source !== 'local' ? { recentMemory } : {}),
   }
+}
+
+export function clearSummary(state) {
+  delete state.recentMemory
+  delete state.recentNoteIds
+}
+
+export function advanceMemory(state) {
+  state.memoryRevision = (state.memoryRevision ?? 0) + 1
 }
 
 function directText(content) {
@@ -67,7 +78,7 @@ function duplicate(a, b) {
   return common >= 2 && common >= 0.75 * Math.min(left.size, right.size)
 }
 
-function saveLong(state, previous, items, now) {
+function saveLong(state, previous, items, now, linked) {
   if (!items.length) return false
   const notes = state.memories ??= []
   const live = cleanMemoryState(state).memories
@@ -84,6 +95,7 @@ function saveLong(state, previous, items, now) {
     if (canonical(note.text) === canonical(text) || live.some(other => other !== note && duplicate(other.text, text))) return false
     note.text = text
     note.updatedAt = Math.max(note.updatedAt + 1, now)
+    linked.push(note.id)
     return true
   }
   let added = false
@@ -93,6 +105,7 @@ function saveLong(state, previous, items, now) {
     const note = { id: randomUUID(), text, updatedAt: now, source: 'model' }
     notes.unshift(note)
     live.push(note)
+    linked.push(note.id)
     added = true
   }
   return added
@@ -100,9 +113,17 @@ function saveLong(state, previous, items, now) {
 
 function commit(state, turn, result, previous) {
   const now = Math.max(Date.now(), (state.recentMemory?.updatedAt ?? 0) + 1)
-  if (result.recent) state.recentMemory = { text: result.recent, updatedAt: now, source: 'model' }
-  const changed = saveLong(state, previous, result.long, now)
+  const linked = []
+  const changed = saveLong(state, previous, result.long, now, linked)
   if (!result.recent && !changed) return false
+  // Only associate notes written by this exact extraction. Never infer
+  // deletion targets from shared keywords or neighboring timestamps.
+  if (result.recent || linked.some(id => state.recentNoteIds?.includes(id))) clearSummary(state)
+  if (result.recent) {
+    state.recentMemory = { text: result.recent, updatedAt: now, source: 'model' }
+    if (linked.length) state.recentNoteIds = linked
+  }
+  advanceMemory(state)
   state.memoryCursor = { id: turn.id, turn: turn.number }
   return true
 }
@@ -189,6 +210,8 @@ export class ConversationMemory {
   }
 
   async run(turn) {
+    // A pending owner edit may erase the comparison set or cancel this turn.
+    await this.agenda.tail
     const current = state => turn.epoch === this.epoch && this.isCurrent(turn.id) &&
       state.autoMemory !== false && !alreadySaved(state, turn)
     const state = this.agenda.read()

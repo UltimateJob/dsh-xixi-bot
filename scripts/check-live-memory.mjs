@@ -29,7 +29,8 @@ const llm = {
         assert.equal(options.tools.length, 0)
         const input = JSON.parse(options.messages[0].content[0].text)
         assert.ok(input.known.length <= 6)
-        if (calls === 1) assert.equal(input.known[0].text, existing[0])
+        if (calls === 1) assert.deepEqual(input.known, [{ index: 1, text: existing[0] }])
+        if (calls === 3) assert.deepEqual(input.known, [])
         yield* call.stream(options)
       },
     }
@@ -94,7 +95,12 @@ try {
   assert.match(args.topic, /周报/)
   const result = await tools.find(item => item.name === requests[0].name).execute(args, { agent, signal })
   assert.deepEqual(result, { memories: [{ text: first }], more: false })
-  console.log('Passed correction, temporary exception, casual question, opt-out, new note and scoped recall.')
+  const panel = service.personalState()
+  await service.ownerAction({ action: 'clearMemories', memoryRevision: panel.memoryRevision })
+  const after = await tools.find(item => item.name === requests[0].name).execute(args, { agent, signal })
+  assert.deepEqual(after, { memories: [], more: false })
+  assert.equal(service.personalState().recentMemory, undefined)
+  console.log('Passed relevant-only comparison, correction, temporary exception, casual question, opt-out, new note, scoped recall and erasure.')
 } catch (error) {
   if (error.code === 'ERR_ASSERTION') throw error
   throw new Error('Live recall failed. Check provider availability and your DSH version.')

@@ -33,6 +33,12 @@ const style = `
 .xx-memory .xm-item small { display: block; font-size: 11px; margin-top: 4px; }
 .xx-memory .xm-legacy summary { font-size: 12px; color: var(--xx-muted); cursor: pointer; padding-block: 6px; }
 .xx-memory .xm-list { max-height: 300px; overflow: auto; }
+.xx-memory .xm-search { display: flex; gap: 7px; align-items: center; color: var(--xx-muted); background: var(--xx-surface); border-radius: 8px; padding: 0 9px; margin: 4px 0; }
+.xx-memory .xm-search:focus-within { box-shadow: 0 0 0 1px var(--xx-blue); }
+.xx-memory .xm-search input { background: transparent; border: 0; outline: none; margin: 0; min-width: 0; flex: 1; color: var(--xx-ink); font: inherit; font-size: 12.5px; padding: 7px 0; }
+.xx-memory .xm-confirm { border-top: 1px solid var(--xx-line); margin-top: 8px; padding-top: 3px; }
+.xx-memory .xm-actions { display: flex; justify-content: end; align-items: center; gap: 14px; flex-wrap: wrap; }
+.xx-memory .xm-actions .wl-danger { padding: 3px 9px; border-radius: 7px; background: color-mix(in srgb, currentColor 8%, transparent); }
 .xx-memory button:focus-visible { outline: 2px solid var(--xx-blue); outline-offset: 1px; }
 .xx-memory button:disabled { opacity: .55; cursor: default; }
 `;
@@ -52,6 +58,7 @@ function createMemory(React, stamp) {
         arrow: "m6 9 6 6 6-6",
         book: "M6 3h13v18H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm-2 16a2 2 0 0 1 2-2h13M10 3v8l2.5-2 2.5 2V3",
         add: "M12 4v16M4 12h16",
+        search: "M17 10.5a6.5 6.5 0 1 1-13 0 6.5 6.5 0 0 1 13 0ZM15 15l5 5",
         options: "M4 12h.2M12 12h.2M20 12h.2",
       }[name], strokeWidth: name === "options" ? 3.2 : undefined }));
   }
@@ -63,6 +70,8 @@ function createMemory(React, stamp) {
     const [draft, setDraft] = useState(null);
     const [removing, setRemoving] = useState(false);
     const [clearAt, setClearAt] = useState(null);
+    const [purge, setPurge] = useState(null);
+    const [query, setQuery] = useState("");
     const [failed, setFailed] = useState(false);
     if (!state.data) return null;
     const { memories = [], recentMemory, memoryStatus, autoMemory = true } = state.data;
@@ -70,6 +79,11 @@ function createMemory(React, stamp) {
     const isLegacy = note => note.source === "local" || note.source === "bot";
     const items = memories.filter(note => !isLegacy(note));
     const legacy = state.data.legacyMemories ?? memories.filter(isLegacy);
+    const { memoryRevision, recentNoteIds = [], hasHiddenSummary } = state.data;
+    const canClear = Number.isSafeInteger(memoryRevision) && (recentMemory || hasHiddenSummary || items.length || legacy.length);
+    const normalize = value => value.normalize("NFKC").toLowerCase().trim();
+    const words = normalize(query).split(/\s+/u);
+    const matches = items.filter(item => words.every(word => normalize(item.text).includes(word)));
     const recent = recentMemory?.source === "local" ? null : recentMemory;
     const fullList = items.length + legacy.length >= 50;
     const phase = memoryStatus?.phase;
@@ -92,19 +106,24 @@ function createMemory(React, stamp) {
       setRemoving(false);
     }
     async function submit(action) {
-      if (await state.request({ ...draft, action })) edit(null);
+      const { id, updatedAt, requestId, text } = draft;
+      const target = id ? { id, updatedAt } : { requestId, memoryRevision: draft.memoryRevision };
+      if (await state.request({ ...target, action, ...(action === "remember" ? { text } : {}) })) edit(null);
       else setFailed(true);
     }
     async function change(input) {
       dismiss();
       setFailed(!await state.request(input));
     }
-    const add = () => edit({ text: "", requestId: globalThis.crypto?.randomUUID?.() });
+    const add = () => edit({ text: "", requestId: globalThis.crypto?.randomUUID?.(), memoryRevision });
     const control = (label, onClick, disabled, className = "wl-link") =>
       h("button", { type: "button", className, onClick, disabled: state.busy || disabled }, t(label));
     const entry = note => h("button", { type: "button", key: note.id, className: "xm-item", onClick: () => edit(note), title: t("feed.edit") },
-      note.text, h("small", null, (note.source ? t("memory." + note.source) + " · " : "") + stamp(note.updatedAt)));
-    const editor = draft ? h("div", { className: "dpb-personal wl-editor" },
+      note.text, h("small", null, t("memory." + (note.source || "manual")) + " · " + stamp(note.updatedAt)));
+    const missing = draft?.id && ![...items, ...legacy].some(note => note.id === draft.id);
+    const editor = missing ? h("div", { role: "status" },
+      h("p", { className: "xm-empty" }, t("memory.removed")),
+      control("connectors.form.cancel", () => edit(null))) : draft ? h("div", { className: "dpb-personal wl-editor" },
       h("textarea", { autoFocus: true, rows: 4, value: draft.text, maxLength: 600, disabled: state.busy,
         "aria-label": t("feed.memory"), placeholder: t("feed.example"),
         onChange: e => { setDraft({ ...draft, text: e.target.value }); setRemoving(false); },
@@ -114,6 +133,7 @@ function createMemory(React, stamp) {
           if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && draft.text.trim()) { e.preventDefault(); submit("remember"); }
         } }),
       h("small", null, t("feed.privacy")),
+      recentNoteIds.includes(draft.id) ? h("small", null, t("memory.linked")) : null,
       h("div", { className: "wl-head" },
         draft.id ? control(removing ? "plan.confirmRemove" : "plan.remove", () => removing ? submit("forget") : setRemoving(true), false, "wl-link wl-danger") : null,
         h("span", { style: { flex: 1 } }),
@@ -124,7 +144,7 @@ function createMemory(React, stamp) {
       h("style", null, style),
       h("div", { className: "xm-header" },
         icon("feather"), t("memory.recent"), autoMemory ? null : h("small", null, t("memory.paused")),
-        h("div", { className: "xm-btns",
+        purge !== null ? null : h("div", { className: "xm-btns",
           onKeyDown: e => { if (e.key === "Escape") { dismiss(); e.currentTarget.firstElementChild?.focus(); } },
           onBlur: e => { if (!e.currentTarget.contains(e.relatedTarget)) dismiss(); } },
           h("button", { type: "button", className: "xm-square", "aria-expanded": menu, title: t("memory.options"),
@@ -134,7 +154,25 @@ function createMemory(React, stamp) {
             !draft && !fullList ? control("memory.add", add, false, "") : null,
             recent ? control(clearAt === recent.updatedAt ? "memory.confirm" : "memory.clear",
               () => clearAt === recent.updatedAt ? change({ action: "clearRecent", updatedAt: clearAt }) : setClearAt(recent.updatedAt),
-              false, "wl-danger") : null) : null)),
+              false, "wl-danger") : null,
+            canClear && !draft ? control("memory.clearAll", () => {
+              dismiss(); setFailed(false); setPurge(memoryRevision);
+            }, false, "wl-danger") : null) : null)),
+      purge !== null ? h("div", { className: "xm-confirm", role: "group", "aria-label": t("memory.clearAll"),
+        onKeyDown: e => { if (e.key === "Escape") setPurge(null); } },
+        h("strong", null, t("memory.clearAll")),
+        h("p", { className: "xm-empty", role: "status" }, purge === memoryRevision
+          ? t("memory.scope").replace("{n}", String(items.length)) : t("memory.changed")),
+        h("div", { className: "xm-actions" },
+          h("button", { type: "button", autoFocus: true, className: "wl-link", disabled: state.busy,
+            onClick: () => setPurge(null) }, t("connectors.form.cancel")),
+          control("memory.confirm", async () => {
+            if (purge !== memoryRevision) return;
+            const ok = await state.request({ action: "clearMemories", memoryRevision: purge });
+            setPurge(null); setFailed(!ok);
+            if (ok) { setQuery(""); setLongOpen(false); setExpanded(null); }
+          }, purge !== memoryRevision, "wl-link wl-danger"))) :
+      h(React.Fragment, null,
       recent ? h(React.Fragment, null,
         h("small", { className: "xm-date", title: t("memory." + recent.source) }, t("feed.updated") + " " + stamp(recent.updatedAt)),
         h("p", { className: "xm-text" }, truncated && !full ? preview + "…" : text),
@@ -146,12 +184,18 @@ function createMemory(React, stamp) {
           icon("book"), t("memory.long"), items.length ? h("small", null, items.length) : null, icon("arrow")),
         !draft && !fullList ? h("button", { type: "button", className: "xm-square", title: t("memory.add"),
           "aria-label": t("memory.add"), onClick: add }, icon("add")) : null),
-      open ? editor || h("div", { className: "xm-list" },
+      open ? editor || h(React.Fragment, null,
+        items.length >= 5 || query ? h("label", { className: "xm-search" }, icon("search"),
+          h("input", { type: "search", value: query, "aria-label": t("memory.search"), placeholder: t("memory.search"),
+            autoComplete: "off", spellCheck: false, onChange: e => setQuery(e.target.value) }),
+          query ? h("small", { role: "status" }, matches.length + " / " + items.length) : null) : null,
+        h("div", { className: "xm-list" },
         fullList || (!items.length && !legacy.length) ? h("p", { className: "xm-empty" }, t(fullList ? "memory.full" : "memory.emptyLong")) : null,
-        items.map(entry),
+        query && !matches.length ? h("p", { className: "xm-empty" }, t("memory.noMatch")) : null,
+        matches.map(entry),
         legacy.length ? h("details", { className: "xm-legacy" },
           h("summary", null, t("memory.legacy") + " · " + legacy.length),
-          h("p", { className: "xm-empty" }, t("memory.review")), legacy.map(entry)) : null) : null,
+          h("p", { className: "xm-empty" }, t("memory.review")), legacy.map(entry)) : null)) : null),
       failed ? h("small", { role: "alert", className: "wl-danger" }, t("feed.conflict")) : null);
   };
 }

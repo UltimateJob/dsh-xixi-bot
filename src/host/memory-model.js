@@ -44,7 +44,7 @@ export function terms(text) {
 
 // Prefer distinctive terms over words common to many notes. Ranking is
 // local. Only candidates() may select comparison notes for the model.
-export function rankedNotes(notes, query, includeUnmatched = false) {
+export function rankedNotes(notes, query) {
   const wanted = terms(query)
   const frequency = new Map()
   const rows = notes.map(note => {
@@ -55,14 +55,14 @@ export function rankedNotes(notes, query, includeUnmatched = false) {
   for (const row of rows) {
     row.score = row.shared.reduce((sum, word) => sum + 1 / frequency.get(word), 0)
   }
-  return rows.filter(row => includeUnmatched || row.score > 0)
+  return rows.filter(row => row.score > 0)
     .sort((a, b) => b.score - a.score || b.note.updatedAt - a.note.updatedAt)
     .map(row => row.note)
 }
 
 export function candidates(state, human = []) {
   const safe = (state.memories || []).filter(note => note.source === 'model' && note.text.length <= 240 && safeNote(note.text))
-  return rankedNotes(safe, human.join(' '), true).slice(0, 6).map(({ id, text, updatedAt }) => ({ id, text, updatedAt }))
+  return rankedNotes(safe, human.join(' ')).slice(0, 6).map(({ id, text, updatedAt }) => ({ id, text, updatedAt }))
 }
 
 const proposal = z.object({

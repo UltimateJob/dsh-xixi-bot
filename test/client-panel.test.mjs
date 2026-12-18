@@ -2296,7 +2296,7 @@ test("memory changes preserve revision and require a second click for deletion",
   renderer.flush();
   assert.equal(writes.length, 1);
   await click("plan.confirmRemove");
-  assert.deepEqual(writes[1], { ...note, action: "forget" });
+  assert.deepEqual(writes[1], { id: note.id, updatedAt: note.updatedAt, action: "forget" });
 });
 
 test("activity groups disclose more than four outputs and preserve full file paths", () => {

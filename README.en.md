@@ -76,11 +76,14 @@ The main branch also checks DSH’s durable queues. A pending task remains deliv
 
 ## Automatic memory
 
-Automatic memory is on by default. Each eligible conversation turn triggers one extra call to the same model, which may incur additional charges. The request includes your text for that turn, Xixi’s final public reply and up to six screened, model-generated notes for comparison. Local ranking favors notes related to the current topic, with newer notes winning ties. It omits tools, reasoning, images and raw tool results. The public reply can still contain information from tools.
+Automatic memory is on by default. Each eligible conversation turn triggers one extra call to the same model, which may incur additional charges. The request includes your text for that turn, Xixi’s final public reply and up to six screened, model-generated notes for comparison. Only local keyword matches are included, with newer notes winning ties. A turn with no matches includes no past notes. It omits tools, reasoning, images and raw tool results. The public reply can still contain information from tools.
 
 For specific questions Xixi can retrieve up to six matching long-term notes by keyword. Different wording can miss a match. General agenda reads still include all available notes and plans.
 
-Long-term notes need supporting text from your message. Xixi can skip greetings, one-off requests, sensitive turns or failed summaries. Existing notes remain available. Legacy automatic excerpts are excluded from recall. You can review and resave legacy long-term entries. Automatic updates leave manual entries untouched. Use **Activity → Memory options** to pause updates or clear recent memory. Clearing memory leaves chat history intact.
+Long-term notes need supporting text from your message. Xixi can skip greetings, one-off requests, sensitive turns or failed summaries. Existing notes remain available. Legacy automatic excerpts are excluded from recall. You can review and resave legacy long-term entries. Automatic updates leave manual entries untouched.
+
+- **Find and correct notes** in **Activity → Long-term memory**. With five or more available entries, you can search locally using space-separated keywords. Editing or deleting a note also clears the recent summary when both were saved together and linked. Older versions did not record these links.
+- **Memory options** lets you pause automatic updates, clear just the recent summary or confirm removal of all notes including legacy records. Clearing leaves chats, preferences, plans, the automatic memory setting, backups and any data already sent to your model provider unchanged. Pause updates to prevent future automatic notes.
 
 ## Optional cloud computer
 

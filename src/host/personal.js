@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { inboxEvidence } from './inbox.js'
-import { memoryFields } from './memory.js'
+import { advanceMemory, clearSummary, memoryFields } from './memory.js'
 import { cloudSchema } from './cloud.js'
 import { z } from 'zod'
 
@@ -98,7 +98,7 @@ export class PersonalAgenda {
     return pending
   }
 
-  edit(input, now = Date.now()) {
+  edit(input, now = Date.now(), seen) {
     return this.change(state => {
       if ((input.action === 'cloud' || input.action === 'takeover') && input.cloudSession !== state.cloudSession) {
         throw new Error('Cloud connection changed')
@@ -111,7 +111,18 @@ export class PersonalAgenda {
           return
         case 'clearRecent':
           if (!state.recentMemory || state.recentMemory.updatedAt !== input.updatedAt) throw new Error('Memory changed')
-          delete state.recentMemory
+          clearSummary(state)
+          advanceMemory(state)
+          return
+        case 'clearMemories':
+          if (input.memoryRevision !== (state.memoryRevision ?? 0)) throw new Error('Memory changed')
+          clearSummary(state)
+          delete state.memories
+          // Include queued turns, even when the provider has not returned yet.
+          if (seen && (state.memoryCursor?.id !== seen.id || seen.number > state.memoryCursor.turn)) {
+            state.memoryCursor = { id: seen.id, turn: seen.number }
+          }
+          advanceMemory(state)
           return
         case 'remember':
         case 'forget': {
@@ -125,13 +136,18 @@ export class PersonalAgenda {
               if (prior.source || prior.text !== input.text.trim()) throw new Error('Memory changed')
               return false
             }
+            if (input.memoryRevision !== undefined && input.memoryRevision !== (state.memoryRevision ?? 0)) {
+              throw new Error('Memory changed')
+            }
           } else {
             const index = notes.findIndex(note => note.id === input.id)
             if (index < 0 || notes[index].updatedAt !== input.updatedAt) throw new Error('Memory changed')
             updatedAt = Math.max(updatedAt, notes[index].updatedAt + 1)
             notes.splice(index, 1)
+            if (state.recentNoteIds?.includes(id)) clearSummary(state)
           }
           if (input.action === 'remember') notes.unshift({ id, text: input.text, updatedAt })
+          advanceMemory(state)
           return
         }
         case 'preferences':

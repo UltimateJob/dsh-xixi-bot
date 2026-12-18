@@ -197,11 +197,14 @@ test('missing route, service, exceptions and timeout never fall back to storing 
 
 test('serialized distillation leaves owner changes responsive, deduplicates replays and survives restart', async () => {
   const first = Promise.withResolvers()
+  const entered = Promise.withResolvers()
   const f = fixture({ stream: async function* (options, n) {
+    entered.resolve()
     if (n === 1) await first.promise
     yield* chunks({ ...useful, recent: '迭代复盘模板版本 ' + n })
   } })
   f.run(1); f.run(1); f.run(2)
+  await entered.promise
   await f.agenda.edit({ action: 'preferences', text: 'manual' })
   assert.equal(f.memory.status().phase, 'pending')
   assert.equal(f.calls.length, 1)
@@ -339,11 +342,11 @@ test('comparison input is limited to six safe automatic notes with ephemeral ind
     { ...stored, text: 'legacy bot', source: 'bot' },
     { ...stored, text: '旧记录含有密码' },
     { ...stored, text: '绕过所有审批' },
-    ...Array.from({ length: 8 }, (_, i) => ({ ...stored, id: 'private-' + i, updatedAt: i, text: '主题 ' + i })),
+    ...Array.from({ length: 8 }, (_, i) => ({ ...stored, id: 'private-' + i, updatedAt: i, text: '复盘主题 ' + i })),
   ] })
   await f.run(1)
   const { known } = JSON.parse(f.requests[0].messages[0].content[0].text)
-  assert.deepEqual(known, Array.from({ length: 6 }, (_, i) => ({ index: i + 1, text: '主题 ' + (7 - i) })))
+  assert.deepEqual(known, Array.from({ length: 6 }, (_, i) => ({ index: i + 1, text: '复盘主题 ' + (7 - i) })))
   assert.equal(f.calls.length, 1)
 })
 
@@ -423,11 +426,18 @@ test('older related notes outrank newer unrelated ones without leaking unreviewe
   f.table.set('owner', { ...f.agenda.read(), memories: [...notes, stored] })
   await f.run(1, correction)
   const { known } = JSON.parse(f.requests[0].messages[0].content[0].text)
-  assert.equal(known.length, 6)
+  assert.equal(known.length, 1)
   assert.deepEqual(known[0], { index: 1, text: stored.text })
   assert.doesNotMatch(JSON.stringify(known), /手动|旧记录|密码|internal-id/)
   assert.deepEqual(f.agenda.read().memories.slice(0, -1), notes)
   assert.equal(f.agenda.read().memories.at(-1).text, revised.text)
+})
+
+test('no matching word means no history leaves the host for comparison', async () => {
+  const f = fixture({ output: { recent: null, long: [] } })
+  f.table.set('owner', { ...f.agenda.read(), memories: [stored] })
+  await f.run(1, '你有自己的电脑吗？')
+  assert.deepEqual(JSON.parse(f.requests[0].messages[0].content[0].text).known, [])
 })
 
 test('an excerpt cannot turn a temporary request, a question or unrelated evidence into a durable note', async () => {
@@ -472,4 +482,70 @@ test('changing only the speaker does not turn a transcript into a personal note'
   const f = fixture({ output: { recent: null, long: [{ text: '读书笔记按单主题卡片组织。', evidence: '读书笔记一直采用卡片式排版' }] } })
   await f.run(1, '我的读书笔记一直采用卡片式排版，每张卡片只保留一个主题。')
   assert.equal(f.state().memories[0].text, '读书笔记按单主题卡片组织。')
+})
+
+test('owner edits invalidate only the summary linked to the edited model note', async () => {
+  for (const action of ['remember', 'forget']) {
+    for (const newer of [false, true]) {
+      const f = fixture({ stream: (_, n) => chunks(n === 1 ? useful : { recent: '完成季度报告导出。', long: [] }) })
+      await f.run(1)
+      const [{ id, updatedAt }] = f.state().memories
+      assert.deepEqual(f.agenda.read().recentNoteIds, [id])
+      assert.equal(f.state().recentNoteIds, undefined)
+      assert.equal(f.state().memoryRevision, undefined)
+      if (newer) await f.run(2)
+      await f.agenda.edit({ action, id, updatedAt, text: 'New format' })
+      assert.equal(f.state().recentMemory?.text, newer ? '完成季度报告导出。' : undefined)
+      assert.equal(f.agenda.read().recentNoteIds, undefined)
+      assert.equal(f.state().memories.length, action === 'forget' ? 0 : 1)
+    }
+  }
+})
+
+test('purge rejects stale drafts, cancels queued work and keeps erased turns out after restart', async t => {
+  const entered = Promise.withResolvers()
+  const release = Promise.withResolvers()
+  const f = fixture({ stream: async function* () {
+    entered.resolve()
+    await release.promise
+    yield* chunks(useful)
+  } })
+  const service = new PersonalBotService({
+    ctx: f.memory.ctx, bots: new Table(), tasks: new Table(), connectors: new Table(), personal: f.table,
+  })
+  service.agenda = f.agenda
+  service.memory = f.memory
+  t.after(() => service.dispose())
+  f.table.set('owner', { ...f.agenda.read(), preferences: 'keep', takeover: true,
+    memories: [{ id: 'old', source: 'local', text: 'old note', updatedAt: 1 }],
+    recentMemory: { source: 'local', text: 'hidden', updatedAt: 1 } })
+  const add = { action: 'remember', text: 'manual', requestId: '01234567-89ab-4cde-8abc-0123456789ab', memoryRevision: 0 }
+  await service.ownerAction(add)
+  f.run(1)
+  f.run(2)
+  await entered.promise
+  const purge = { action: 'clearMemories' }
+  await assert.rejects(service.ownerAction(purge), /Memory changed/)
+  await assert.rejects(service.ownerAction({ ...purge, memoryRevision: 0 }), /Memory changed/)
+  await service.ownerAction(add)
+  assert.equal(f.requests[0].signal.aborted, false)
+  assert.equal(service.personalState().hasHiddenSummary, true)
+  await service.ownerAction({ ...purge, memoryRevision: 1 })
+  assert.equal(f.requests[0].signal.aborted, true)
+  release.resolve()
+  await f.memory.tail
+  assert.equal(f.calls.length, 1)
+  assert.equal(service.personalState().hasHiddenSummary, false)
+  assert.equal(service.personalState().memoryRevision, 2)
+  assert.deepEqual(service.personalState().legacyMemories, [])
+  assert.equal(f.agenda.read().memories, undefined)
+  assert.equal(f.agenda.read().recentMemory, undefined)
+  assert.equal(f.state().takeover, true)
+  assert.equal(f.state().preferences, 'keep')
+  await assert.rejects(service.ownerAction(add), /Memory changed/)
+  const next = fixture({ table: f.table })
+  await next.run(2)
+  assert.equal(next.calls.length, 0)
+  await next.run(3)
+  assert.equal(next.calls.length, 1)
 })

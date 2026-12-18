@@ -266,6 +266,9 @@ export class PersonalBotService {
         ...plan, runs: plan.runs.map(run => ({ ...run, noticeId: noticeId(run.messageId) })),
       } : plan),
       legacyMemories: state.memories?.filter(note => note.source === 'local' || note.source === 'bot') ?? [],
+      memoryRevision: state.memoryRevision ?? 0,
+      recentNoteIds: state.recentNoteIds ?? [],
+      hasHiddenSummary: state.recentMemory?.source === 'local',
       memoryStatus: this.memory.status(),
       planEditing: true,
       runtime: {
@@ -309,8 +312,10 @@ export class PersonalBotService {
       if (!accepted) this._scheduleNotification(input.id)
       return
     }
-    if (['autoMemory', 'clearRecent', 'forget', 'remember'].includes(input.action)) this.memory.reset()
-    await this.agenda.edit(input)
+    const changed = await this.agenda.edit(input, Date.now(), this.memory.seen)
+    if (changed !== false && ['autoMemory', 'clearRecent', 'clearMemories', 'forget', 'remember'].includes(input.action)) {
+      this.memory.reset()
+    }
     if (input.action === 'cloud') this.cloudSetup.cancel()
     if (input.action === 'cloud' || input.action === 'takeover') this.cloud.interrupt()
     if (input.action === 'takeover') {

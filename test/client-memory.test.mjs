@@ -34,7 +34,12 @@ function render(data) {
   }
   draw()
   return {
-    find, writes,
+    find, writes, draw,
+    search(value) {
+      const input = [...nodes(tree)].find(node => node['aria-label'] === 'memory.search')
+      input.onChange({ target: { value } })
+      draw()
+    },
     async click(label) { await find(label).onClick(); draw() },
     visible: text => [...nodes(tree)].includes(text),
   }
@@ -94,4 +99,49 @@ test('legacy excerpts stay outside the summary and unreviewed notes have a separ
   await view.click('memory.long')
   assert.equal(view.visible('memory.legacy · 1'), true)
   assert.equal(view.visible('memory.review'), true)
+})
+
+test('local long-term search normalizes width, case and word order without sending queries', async () => {
+  const texts = ['API 周报', 'API only', '周报 only', '日志', '偏好']
+  const data = { memories: texts.map((text, i) => ({ id: String(i), text, updatedAt: 1 })), recentNoteIds: ['0'] }
+  const ui = render(data)
+  ui.search('  周报   ａｐＩ ')
+  assert.ok(ui.visible('API 周报'))
+  assert.ok(ui.visible('1 / 5'))
+  assert.ok(!ui.visible('周报 only'))
+  ui.search('hidden')
+  assert.ok(ui.visible('memory.noMatch'))
+  ui.search('')
+  await ui.click('API 周报')
+  assert.ok(ui.visible('memory.linked'))
+  data.memories = []
+  ui.draw()
+  assert.ok(ui.visible('memory.removed'))
+  assert.equal(ui.find('feed.save'), undefined)
+  assert.deepEqual(ui.writes, [])
+})
+
+test('clear all requires a supported host, explicit confirmation and an unchanged revision including zero', async () => {
+  const data = { hasHiddenSummary: true }
+  const ui = render(data)
+  await ui.click('memory.options')
+  assert.equal(ui.find('memory.clearAll'), undefined)
+  data.memoryRevision = 0
+  ui.draw()
+  await ui.click('memory.clearAll')
+  assert.ok(ui.find('connectors.form.cancel').autoFocus)
+  await ui.click('connectors.form.cancel')
+  await ui.click('memory.options')
+  await ui.click('memory.clearAll')
+  data.memoryRevision++
+  ui.draw()
+  assert.ok(ui.visible('memory.changed'))
+  assert.ok(ui.find('memory.confirm').disabled)
+  await ui.click('memory.confirm')
+  assert.deepEqual(ui.writes, [])
+  await ui.click('connectors.form.cancel')
+  await ui.click('memory.options')
+  await ui.click('memory.clearAll')
+  await ui.click('memory.confirm')
+  assert.deepEqual(ui.writes, [{ action: 'clearMemories', memoryRevision: 1 }])
 })
