@@ -72,7 +72,9 @@ Plans use the DSH host’s time zone. If the host sleeps or DSH stops, each over
 
 ## Automatic memory
 
-Automatic memory is on by default. Each eligible conversation turn triggers one extra call to the same model, which may incur additional charges. The request includes your text for that turn, Xixi’s final public reply and up to six screened, model-generated notes for comparison. It omits tools, reasoning, images and raw tool results. The public reply can still contain information from tools.
+Automatic memory is on by default. Each eligible conversation turn triggers one extra call to the same model, which may incur additional charges. The request includes your text for that turn, Xixi’s final public reply and up to six screened, model-generated notes for comparison. Local ranking favors notes related to the current topic, with newer notes winning ties. It omits tools, reasoning, images and raw tool results. The public reply can still contain information from tools.
+
+For specific questions Xixi can retrieve up to six matching long-term notes by keyword. Different wording can miss a match. General agenda reads still include all available notes and plans.
 
 Long-term notes need supporting text from your message. Xixi can skip greetings, one-off requests, sensitive turns or failed summaries. Existing notes remain available. Legacy automatic excerpts are excluded from recall. You can review and resave legacy long-term entries. Automatic updates leave manual entries untouched. Use **Activity → Memory options** to pause updates or clear recent memory. Clearing memory leaves chat history intact.
 

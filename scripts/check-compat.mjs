@@ -19,11 +19,16 @@ async function smoke(cli) {
   const home = await mkdtemp(join(tmpdir(), 'xixi-compat-'))
   const options = { cwd: home, env: { PATH: process.env.PATH, HOME: home, DSH_HOME: home } }
   let web
-  try {
-    const version = (await execute(cli, ['--version'], options)).stdout.trim()
-    console.log('Testing DSH', version)
-    const source = process.env.XIXI_TEST_PACKAGE || 'link:' + root
-    await execute(cli, ['plugin', '--profile', 'web', 'add', source], { ...options, timeout: 120000 })
+  async function stop() {
+    if (web?.pid && web.exitCode === null && !web.signalCode) {
+      const stopped = once(web, 'close')
+      const timeout = setTimeout(() => web.kill('SIGKILL'), 5000)
+      web.kill('SIGTERM')
+      await stopped
+      clearTimeout(timeout)
+    }
+  }
+  async function start() {
     web = spawn(cli, ['web', '--no-open', '--port', '0'], options)
     let output = ''
     for (const stream of [web.stdout, web.stderr]) stream.on('data', chunk => { output += chunk })
@@ -50,6 +55,14 @@ async function smoke(cli) {
     }
     assert.ok((await (await request(entry.url)).text()).includes('我的汐汐'), 'Unexpected client bundle')
     const api = async (path, change) => (await request('/api/personal-bot/' + path, change)).json()
+    return api
+  }
+  try {
+    const version = (await execute(cli, ['--version'], options)).stdout.trim()
+    console.log('Testing DSH', version)
+    const source = process.env.XIXI_TEST_PACKAGE || 'link:' + root
+    await execute(cli, ['plugin', '--profile', 'web', 'add', source], { ...options, timeout: 120000 })
+    let api = await start()
     assert.equal((await api('bot')).state, 'none')
     assert.ok((await api('status')).ok)
     assert.ok(Array.isArray((await api('connectors')).connectors))
@@ -62,10 +75,10 @@ async function smoke(cli) {
     const panel = await api('personal')
     assert.equal(panel.preferences, 'compatibility test')
     assert.deepEqual(panel.cloudSetup, { draft: null, job: null })
-    const memory = await api('personal', { action: 'remember', text: 'A temporary preference' })
-    assert.equal(memory.memories[0].text, 'A temporary preference')
-    await api('personal', { action: 'forget', id: memory.memories[0].id, updatedAt: memory.memories[0].updatedAt })
-    assert.equal((await api('personal')).memories.length, 0)
+    const note = { action: 'remember', requestId: crypto.randomUUID(), text: 'A temporary preference' }
+    const memory = await api('personal', note)
+    assert.equal(memory.memories[0].text, note.text)
+    assert.equal(memory.memories[0].id, note.requestId)
     assert.ok(panel.tools?.files && panel.tools?.shell, 'Bot tools unavailable')
     assert.equal(panel.runtime?.cloud, true, 'Cloud tool missing in this session')
     assert.equal(panel.runtime?.capabilities, true, 'Capability discovery missing in this session')
@@ -82,27 +95,41 @@ async function smoke(cli) {
     assert.equal(updated.plans[0].enabled, false)
     assert.equal(updated.plans[0].repeat, 'weekly')
     assert.equal(updated.plans[0].text, 'Updated schedule')
-    const removed = await api('personal', { action: 'remove', id: plan.id, revision: updated.plans[0].revision })
-    assert.equal(removed.plans.length, 0)
     // Configuration only. No SSH endpoint, key or network access is needed.
     const target = { user: 'test', host: 'test.invalid', port: 22, key: 'unused' }
     const first = await api('personal', { action: 'cloud', target })
     assert.ok(first.cloudSession)
+    await api('personal', { action: 'autoMemory', value: false })
+    await api('personal', { action: 'takeover', value: true, cloudSession: first.cloudSession })
+    // Restart the actual Web host, reauthenticate, and inspect durable state
+    // before changing it. A second ensure on a running host is insufficient.
+    await stop()
+    api = await start()
+    const restored = await api('bot/ensure', {})
+    assert.equal(restored.created, false)
+    assert.equal(restored.bot.sessionId, bot.bot.sessionId)
+    const after = await api('personal')
+    assert.deepEqual(after.memories, memory.memories)
+    assert.equal(after.memoryStatus.phase, 'paused')
+    assert.equal(after.preferences, panel.preferences)
+    assert.deepEqual(after.plans, updated.plans)
+    assert.equal(after.cloudSession, first.cloudSession)
+    assert.equal(after.takeover, true)
+    const replay = await api('personal', note)
+    assert.deepEqual(replay.memories, memory.memories)
+    await api('personal', { action: 'forget', id: note.requestId, updatedAt: memory.memories[0].updatedAt })
+    assert.equal((await api('personal')).memories.length, 0)
+    const removed = await api('personal', { action: 'remove', id: plan.id, revision: updated.plans[0].revision })
+    assert.equal(removed.plans.length, 0)
     const next = await api('personal', { action: 'cloud', target, cloudSession: first.cloudSession })
     assert.notEqual(next.cloudSession, first.cloudSession)
     const stale = await api('cloud', { type: 'key', key: 'Tab', cloudSession: first.cloudSession })
     assert.deepEqual(stale, { ok: false, code: 'CHANGED' })
     const disconnected = await api('personal', { action: 'cloud', target: null, cloudSession: next.cloudSession })
     assert.equal(disconnected.cloud, null)
-    console.log('Passed Web bundle, session creation, identity, status, connectors, preferences, memory, schedule and tool checks')
+    console.log('Passed Web, tool visibility, process restart, session identity, memory, schedule and cloud checks')
   } finally {
-    if (web?.pid && web.exitCode === null && !web.signalCode) {
-      const stopped = once(web, 'close')
-      const timeout = setTimeout(() => web.kill('SIGKILL'), 5000)
-      web.kill('SIGTERM')
-      await stopped
-      clearTimeout(timeout)
-    }
+    await stop()
     await rm(home, { recursive: true, force: true })
   }
 }
