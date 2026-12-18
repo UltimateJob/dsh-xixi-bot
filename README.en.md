@@ -61,8 +61,14 @@ Open [New plan](docs/create-plan.png) to choose a date and recurrence. In Settin
 - **Remember a preference.** Try “I prefer weekly reports to start with risks, followed by progress and decisions.” Xixi summarizes recent progress and extracts stable preferences and project facts you explicitly share. Expand **Activity → Long-term memory** to review, edit, add or remove entries.
 - **Follow other sessions.** Ask Xixi to send a task to a specific session. If it is busy, the task waits in a queue. Review results in the original session or ask Xixi to follow up.
 - **Track progress.** **Activity** shows pending approvals and active tasks first. Select an empty subagent, background job or task result row to draft an instruction. Expand populated groups to inspect progress, outputs, skills, MCP tools, visited sites and source files. Quick actions replace the draft text and keep attachments and references. You decide when to send it.
-- **Schedule a reminder.** Set one-off, daily or weekly follow-ups under **Plans**. Plans proposed by Xixi stay in draft until you enable them. DSH must be running. Recurring plans use the host’s time zone.
+- **Schedule a reminder.** Set one-off, daily or weekly follow-ups under **Plans**. Use the pencil to edit the task, time or recurrence. Drafts proposed by Xixi and paused plans stay inactive after edits until you enable them.
 - **Manage access.** Configure GitHub, GitLab, Feishu, WeCom and email connectors in **Settings**. Review requests that need your approval in **Activity**.
+
+## Plans and receipts
+
+Plans use the DSH host’s time zone. If the host sleeps or DSH stops, each overdue plan runs once when scheduling resumes. Enabling an overdue plan also triggers it immediately. To skip that occurrence, edit the scheduled time first.
+
+**Sent to Xixi** means the message entered the queue. **Turn finished** means DSH recorded a normal end to the model turn. Check the conversation for the actual outcome. Recurring plans keep up to ten run records. Changing the task text marks older records as **Before edit**. On restart Xixi checks the conversation log for missing receipts and avoids automatically resending uncertain deliveries.
 
 ## Automatic memory
 
