@@ -160,3 +160,17 @@ test('an old agenda schema refreshes only when the scoped declaration supports t
   f.agent.session.requestHeader = () => ({ tools: declarations(true) })
   assert.equal(await step(true), f.decision)
 })
+
+test('progress and present appear on upgrade without repeated declaration resets', async () => {
+  const f = fixture({ old: current, actual: [...current, 'present'] })
+  assert.equal((await f.run()).startsRequestSeries, true)
+  const schema = values => tools([...current, 'present']).map(tool => tool.name !== 'personal_bot_agenda' ? tool : {
+    ...tool, parameters: { properties: { operation: { enum: values }, topic: {} } },
+  })
+  const live = schema(['read', 'propose', 'progress'])
+  const run = () => f.run({ toolStep: { agent: f.agent, declarations: live } })
+  f.agent.session.requestHeader = () => ({ tools: schema(['read', 'propose']) })
+  assert.equal((await run()).startsRequestSeries, true)
+  f.agent.session.requestHeader = () => ({ tools: live })
+  assert.equal(await run(), f.decision)
+})

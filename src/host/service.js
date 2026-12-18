@@ -261,6 +261,8 @@ export class PersonalBotService {
       runtime: {
         capabilities: mounted?.has('personal_bot_capabilities') ?? null,
         cloud: mounted?.has('personal_bot_cloud') ?? null,
+        todos: mounted?.has('todo_write') ?? null,
+        present: mounted?.has('present') ?? null,
       },
       zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       tools: this.availableTools(mounted),
@@ -321,7 +323,17 @@ export class PersonalBotService {
     return createProject(this.ctx.workspaceRegistry, title)
   }
 
+  async readProgress(agent) {
+    const { sessionId } = this._assertRegisteredCaller(agent)
+    const { progress } = await boundedHostCall(this.feed.read(this.ctx, sessionId))
+    if (this._assertRegisteredCaller(agent).sessionId !== sessionId || this._disposed) {
+      throw new PersonalBotError(ERROR_CODES.FORBIDDEN, 'Session changed while reading the checklist')
+    }
+    return { progress }
+  }
+
   assistantPlan(agent, input) {
+    if (input.operation === 'progress') return this.readProgress(agent)
     this._assertRegisteredCaller(agent)
     if (input.operation === 'propose') return this.agenda.edit({ ...input, action: 'propose' })
     const { preferences, plans, memories = [], recentMemory, autoMemory = true } = cleanMemoryState(this.agenda.read())

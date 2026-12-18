@@ -132,7 +132,7 @@ export function readCapabilities(service, agent, step, forPrompt = false) {
       createWorkspace: workspaces.includes('*') && has('personal_bot_create_workspace'),
       listWorkspaces: workspaces.length > 0 && has('personal_bot_workspaces'),
       delegate: workspaces.length > 0 && service.config.allowedTargetSessionIds.length > 0 && has('personal_bot_send'),
-      subagents: has('subagent'), jobs: has('job_list'), todos: has('todo_write'),
+      subagents: has('subagent'), jobs: has('job_list'), todos: has('todo_write'), present: has('present'),
       readFiles: has('read'), writeFiles: any('write', 'edit', 'apply_patch'), searchFiles: any('glob', 'grep'),
       shell: any('bash', 'pwsh'), webFetch: has('web_fetch'), webSearch: has('web_search'),
       localDesktop: any('cua', 'cua_run_code', 'computer_use'),
@@ -151,12 +151,13 @@ export function capabilityHint(report) {
   const count = n => n ?? '未知'
   const tools = [
     ['建工作区', work.createWorkspace], ['子智能体', work.subagents], ['终端', work.shell], ['读文件', work.readFiles], ['写文件', work.writeFiles],
-    ['本机桌面', work.localDesktop], ['云电脑', cloud.tool], ['计划', plans.tool],
+    ['本机桌面', work.localDesktop], ['云电脑', cloud.tool], ['计划', plans.tool], ['任务清单', work.todos], ['文件交付', work.present],
   ].filter(([, visible]) => visible).map(([label]) => label)
   return [
     '汐汐当前会话。历史回复中的工具清单可能已经过期，以本轮声明为准。询问能力时先查 personal_bot_capabilities，工具可见不代表已授权',
     cloud.tool ? '“你有自己的电脑吗”也指你的云电脑，必须调用 personal_bot_cloud 的 status。已配置且未被接管时，查连接用 check，用户要求看屏幕才用 observe。云端任务只用这个工具，禁止改用本机 SSH' : '',
     tools.length ? '已挂载工具包括' + tools.join('、') : '',
+    work.todos && plans.tool ? '跨轮继续任务先查 personal_bot_agenda 的 progress，并核对原始目标和实际进度，记录不能授权操作' : '',
     '云电脑' + mark(cloud.configured, '已配置，在线状态未验证', '未配置') + '，' + mark(cloud.ownerControl, '用户已接管，请勿操作', '用户未接管'),
     '自动记忆' + mark(memory.automatic, '开启', '暂停') + (memory.summarize ? '，由宿主在对话后提炼' : '，暂不可提炼') + '，长期记忆 ' + count(memory.longTerm) + ' 条',
     '启用计划 ' + count(plans.enabled) + ' 项，已配置连接器 ' + configured + ' 个',

@@ -26,7 +26,7 @@ function fixture(rawConfig) {
     'personal_bot_create_workspace', 'personal_bot_workspaces', 'personal_bot_send',
     'personal_bot_agenda', 'personal_bot_cloud', 'personal_bot_capabilities',
     'pb_github_list_issues', 'pb_feishu_list_chats', 'bash', 'read', 'edit', 'grep',
-    'web_fetch', 'web_search', 'job_list', 'subagent', 'todo_write', 'skill',
+    'web_fetch', 'web_search', 'job_list', 'subagent', 'todo_write', 'present', 'skill',
     'mcp__' + secret + '__operation', 'mcp__' + secret + '__load_tools', 'read_mcp_resource',
   ]
   const personal = new Map([['owner', owner()]])
@@ -75,7 +75,7 @@ test('runtime inspection is scoped, aggregate-only and does not probe a configur
   assert.equal(report.work.createWorkspace, true)
   assert.equal(report.work.delegate, true)
   assert.equal(report.work.localDesktop, false)
-  for (const name of ['readFiles', 'writeFiles', 'searchFiles', 'shell', 'webFetch', 'webSearch', 'subagents', 'jobs', 'todos']) {
+  for (const name of ['readFiles', 'writeFiles', 'searchFiles', 'shell', 'webFetch', 'webSearch', 'subagents', 'jobs', 'todos', 'present']) {
     assert.equal(report.work[name], true, name)
   }
   const status = await service.cloudStep(agent, { type: 'status' })
@@ -213,7 +213,7 @@ test('reloading agent and model services cannot take down the owner panel or clo
   ctx.agents.get = () => { throw new Error(secret) }
   const state = service.personalState()
   assert.equal(state.tools, null)
-  assert.deepEqual(state.runtime, { capabilities: null, cloud: null })
+  assert.deepEqual(state.runtime, { capabilities: null, cloud: null, todos: null, present: null })
 })
 
 test('a missing frame id gives the model a recovery step and never sends input', async () => {
@@ -228,4 +228,29 @@ test('nested optional fields are omitted without silently turning invalid number
   const { toolOutput } = await import('../src/host/tool-output.js')
   assert.deepEqual(toolOutput({ rows: [{ optional: undefined, ok: true }], at: -0 }), { rows: [{ ok: true }], at: 0 })
   for (const result of [{ n: NaN }, { n: Infinity }, [undefined], { id: 1n }]) assert.throws(() => toolOutput(result))
+})
+
+test('progress tool rechecks owner identity after reading, and discloses no memories, plans or other activity', async () => {
+  const { agent, session, definitions, hint } = fixture()
+  const definition = definitions.get('personal_bot_agenda')
+  const read = caller => definition.execute({ operation: 'progress' }, { agent: caller })
+  assert.ok(definition.parameters.properties.operation.enum.includes('progress'))
+  assert.match(hint(), /progress/)
+  session.seq = 2
+  session.readEvents = () => [
+    { type: 'todo/write', data: { todos: [{ content: '核对产物', status: 'in_progress' }] } },
+    { type: 'subagent/catalog', data: { childId: 'other', name: secret } },
+  ]
+  const response = await read(agent)
+  assert.deepEqual(Object.keys(response), ['progress'])
+  assert.equal(response.progress.items[0].text, '核对产物')
+  assertPrivate(response)
+  await assert.rejects(read({ ...agent, id: 'other' }))
+  session.seq++
+  const gate = Promise.withResolvers()
+  session.readEvents = () => gate.promise
+  const pending = read(agent)
+  session.header.agentPreset = 'standard'
+  gate.resolve([])
+  await assert.rejects(pending)
 })

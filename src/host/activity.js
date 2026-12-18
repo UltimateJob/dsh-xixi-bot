@@ -1,14 +1,39 @@
-// This is an owner-only projection. Never send event bodies, stdout, command
+import { isAbsolute, resolve } from 'node:path'
+import { safeInput } from './memory-model.js'
+
+// This is an owner-only projection. Never send raw events, stdout, command
 // arguments, URL query strings or tool results across the panel API.
 const WINDOW = 1500
 const LIMIT = 30
 const short = value => typeof value === 'string' ? value.replace(/[\u0000-\u001f\u202a-\u202e\u2066-\u2069]/g, ' ').trim().slice(0, 320) : ''
 
-function recordTool(groups, call, at) {
+// A checklist snapshot replaces the entire previous one, even on clear.
+// Count the whole list, but keep a bounded slice around the current step.
+function checklist(todos, time, currentTurn) {
+  if (!Array.isArray(todos) || !todos.length) return null
+  let completed = 0
+  let first = -1
+  let active = -1
+  for (const [i, task] of todos.entries()) {
+    if (!['pending', 'completed', 'in_progress'].includes(task?.status)) return null
+    if (task.status === 'completed') completed++
+    else if (first < 0) first = i
+    if (active < 0 && task.status === 'in_progress') active = i
+  }
+  const total = todos.length
+  const focus = active >= 0 ? active : first >= 0 ? first : total - 1
+  const offset = Math.max(0, Math.min(focus - 1, total - LIMIT))
+  const items = todos.slice(offset, offset + LIMIT).map(({ content, status }) => ({
+    status, text: typeof content === 'string' && content.length <= 320 && safeInput(content) ? short(content) : null,
+  }))
+  return { completed, total, offset, items, at: Number.isFinite(time) ? time : null, currentTurn }
+}
+
+function recordTool(groups, call, at, key) {
   const { name } = call
   function add(group, value) {
     const label = short(value)
-    if (label) groups[group].set(label, { label, at, tool: name })
+    if (label) groups[group].set(group === 'outputs' ? key(label) : label, { label, at, tool: name })
   }
   if (['list_mcp_resources', 'list_mcp_resource_templates', 'read_mcp_resource'].includes(name)) return add('skills', name)
   if (/^mcp__[-.\w]{1,120}$/.test(name)) return add('skills', name)
@@ -28,8 +53,11 @@ function recordTool(groups, call, at) {
         if (typeof args.input !== 'string') break
         const lines = args.input.split('\n')
         for (const [i, line] of lines.entries()) {
-          const file = line.match(/^\*\*\* (?:Add File|Update File): (.+)$/)
-          if (file) add('outputs', lines[i + 1]?.match(/^\*\*\* Move to: (.+)$/)?.[1] || file[1])
+          const file = line.match(/^\*\*\* (Add|Update|Delete) File: (.+)$/)
+          if (!file) continue
+          const moved = lines[i + 1]?.match(/^\*\*\* Move to: (.+)$/)?.[1]
+          if (moved || file[1] === 'Delete') groups.outputs.delete(key(short(file[2])))
+          if (file[1] !== 'Delete') add('outputs', moved || file[2])
         }
         break
       }
@@ -49,12 +77,26 @@ function jobRow(data) {
   return { id: data.jobId ?? data.id, label, status: status ?? 'unknown', at: finishedAt ?? startedAt }
 }
 
-export function projectEvents(events, owner, agentLimit = LIMIT) {
+export function projectEvents(events, owner, agentLimit = LIMIT, cwd) {
   const groups = { agents: new Map(), jobs: new Map(), skills: new Map(), outputs: new Map(), web: new Map(), sources: new Map() }
   const calls = new Map()
+  const key = name => typeof cwd === 'string' && isAbsolute(cwd) ? resolve(cwd, name) : name
+  let latest
   for (const { type, data, time } of events.slice(-WINDOW)) {
+    if (latest && (type === 'turn/start' || type === 'turn/end')) latest.currentTurn = false
+    if (type === 'todo/write') {
+      latest = { todos: data?.todos, time, currentTurn: true }
+      continue
+    }
     if (!data) continue
-    if (type === 'subagent/catalog' && data.childId && data.childId !== owner) {
+    if (type === 'deliverables/presented' && Array.isArray(data.files)) {
+      for (const file of data.files) {
+        const label = short(file?.path)
+        if (label && label === file.path && isAbsolute(label)) {
+          groups.outputs.set(key(label), { label, at: time, tool: 'present' })
+        }
+      }
+    } else if (type === 'subagent/catalog' && data.childId && data.childId !== owner) {
       groups.agents.set(data.childId, {
         id: data.childId, label: short(data.label), name: short(data.name),
         external: data.mode === 'external', at: data.childCreatedAt,
@@ -67,11 +109,13 @@ export function projectEvents(events, owner, agentLimit = LIMIT) {
       const id = data.message?.toolCallId
       const call = calls.get(id)
       calls.delete(id)
-      if (call && !data.error && !data.message.isError) recordTool(groups, call, time)
+      if (call && !data.error && !data.message.isError) recordTool(groups, call, time, key)
     }
   }
-  return Object.fromEntries(Object.entries(groups).map(([key, items]) =>
-    [key, [...items.values()].sort((a, b) => b.at - a.at).slice(0, key === 'agents' ? agentLimit : LIMIT)]))
+  const rows = Object.fromEntries(Object.entries(groups).map(([key, items]) =>
+    [key, [...items.values()].sort((a, b) => Number(b.tool === 'present') - Number(a.tool === 'present') || b.at - a.at)
+      .slice(0, key === 'agents' ? agentLimit : LIMIT)]))
+  return { ...rows, progress: latest ? checklist(latest.todos, latest.time, latest.currentTurn) : null }
 }
 
 export class ActivityFeed {
@@ -105,7 +149,13 @@ export class ActivityFeed {
     })
     const running = row => Number(['running', 'stopping'].includes(row.status))
     const visible = rows => rows.sort((a, b) => running(b) - running(a) || b.at - a.at).slice(0, LIMIT)
-    return { ...data, agents: visible(agents), jobs: visible([...jobs.values()]) }
+    const live = ctx.agents?.get(owner)
+    const progress = data.progress && {
+      ...data.progress,
+      running: data.progress.currentTurn && data.progress.items.some(item => item.status === 'in_progress') &&
+        live?.status === 'running' && live.session === session && session?.seq === seq,
+    }
+    return { ...data, progress, agents: visible(agents), jobs: visible([...jobs.values()]) }
   }
 
   async events(ctx, pending) {
@@ -117,12 +167,12 @@ export class ActivityFeed {
         return this.cache.data
       }
       const events = await session.readEvents(Math.max(session.inheritedEventCount ?? 0, seq - WINDOW), seq)
-      const data = projectEvents(events, owner, WINDOW)
+      const data = projectEvents(events, owner, WINDOW, session.header?.cwd)
       if (this.pending === pending) this.cache = { session: new WeakRef(session), owner, seq, data }
       return data
     }
     const snapshot = await ctx.sessionQuery.readSession(owner)
     const start = Math.max(snapshot.inheritedEventCount ?? 0, snapshot.events.length - WINDOW)
-    return projectEvents(snapshot.events.slice(start), owner, WINDOW)
+    return projectEvents(snapshot.events.slice(start), owner, WINDOW, snapshot.header?.cwd)
   }
 }

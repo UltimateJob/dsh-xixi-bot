@@ -91,3 +91,65 @@ test('older active children stay visible even if the live jobs service is unavai
   active.status = 'idle'
   assert.equal((await feed.read(ctx, 'bot')).agents[0].id, 'child44')
 })
+
+const list = (...todos) => ({ type: 'todo/write', data: { todos }, time: 32 })
+const active = { content: '核对交付文件', status: 'in_progress' }
+const done = { content: '整理数据', status: 'completed' }
+
+test('progress survives an unrelated turn and a cold read, without suggesting it is still running', async () => {
+  const events = [list(active), { type: 'turn/start' }, list(done, active)]
+  const session = { inheritedEventCount: 1, get seq() { return events.length }, readEvents: (from, to) => events.slice(from, to) }
+  const agent = { status: 'running', session }
+  const ctx = { agents: new Map([['bot', agent]]), sessionQuery: { readSession: async () => ({ events, inheritedEventCount: 1 }) } }
+  const feed = new ActivityFeed()
+  const read = async () => (await feed.read(ctx, 'bot')).progress
+  assert.equal((await read()).running, true)
+  agent.status = 'idle'
+  assert.equal((await read()).running, false)
+  agent.status = 'running'
+  events.push({ type: 'turn/end' }, { type: 'turn/start' })
+  const previous = await read()
+  assert.equal(previous.running, false)
+  assert.equal(previous.completed, 1)
+  assert.equal(previous.items[1].text, active.content)
+  ctx.agents.clear()
+  assert.deepEqual(await read(), previous)
+  events.push(list())
+  assert.equal(await read(), null)
+  events.length = 1
+  assert.equal(await read(), null)
+})
+
+test('checklist is bounded around the first active step, hides secrets and never revives invalid snapshots', () => {
+  const events = [list(...Array(61).fill(done), active, { ...active, content: 'API_KEY=SECRET', note: 'SECRET' },
+    { content: 'https://example.org/?token=SECRET', status: 'pending' })]
+  const { progress } = projectEvents(events, 'bot')
+  assert.equal(progress.items.length, 30)
+  assert.equal(progress.completed, 61)
+  assert.equal(progress.total, 64)
+  assert.equal(progress.offset, 34)
+  assert.equal(progress.items.at(-3).text, active.content)
+  assert.equal(progress.items.at(-2).text, null)
+  assert.doesNotMatch(JSON.stringify(progress), /SECRET/)
+  assert.equal(projectEvents([...events, list({ status: 'unknown' })], 'bot').progress, null)
+})
+
+test('presented regular files take priority and successful patches retire moved and deleted paths', () => {
+  const events = []
+  function ok(name, args, isError = false) {
+    const callId = String(events.length)
+    events.push({ type: 'tool/call', data: { callId, name, arguments: JSON.stringify(args) } },
+      { type: 'tool/result', time: events.length + 1, data: { message: { toolCallId: callId, isError } } })
+  }
+  ok('write', { file_path: '周报 #1.md' })
+  events.push({ type: 'deliverables/presented', time: 3, data: { files: [
+    { path: '/work/周报 #1.md', description: 'SECRET' }, { path: 'SECRET' }, null,
+  ] } })
+  ok('write', { file_path: 'temp' })
+  ok('write', { file_path: 'old' })
+  ok('apply_patch', { input: '*** Delete File: temp\n*** Update File: old\n*** Move to: new' })
+  ok('apply_patch', { input: '*** Delete File: new' }, true)
+  const { outputs } = projectEvents(events, 'bot', 30, '/work')
+  assert.deepEqual(outputs.map(row => [row.label, row.tool]), [['/work/周报 #1.md', 'present'], ['new', 'apply_patch']])
+  assert.doesNotMatch(JSON.stringify(outputs), /SECRET/)
+})

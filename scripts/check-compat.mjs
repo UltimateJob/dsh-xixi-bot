@@ -81,6 +81,8 @@ async function smoke(cli) {
     assert.equal(memory.memories[0].id, note.requestId)
     assert.ok(panel.tools?.files && panel.tools?.shell, 'Bot tools unavailable')
     assert.equal(panel.runtime?.cloud, true, 'Cloud tool missing in this session')
+    assert.equal(panel.runtime?.todos, true, 'Checklist missing in this session')
+    assert.equal(panel.runtime?.present, true, 'Deliverables missing in this session')
     assert.equal(panel.runtime?.capabilities, true, 'Capability discovery missing in this session')
     assert.equal(panel.memoryStatus?.phase, 'idle', 'Unexpected automatic memory state')
     const create = { action: 'create', text: 'Schedule compatibility test', repeat: 'daily',

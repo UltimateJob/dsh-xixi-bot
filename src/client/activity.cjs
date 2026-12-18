@@ -2,6 +2,8 @@
 
 const paths = {
   add: "M5 12h14M12 5v14",
+  progress: "m3 6 2 2 4-4m3 2h9M3 12l2 2 4-4m3 2h9M3 19h5m4 0h9",
+  pending: "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0",
   arrow: "m6 9 6 6 6-6",
   jobs: "M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM7 9l3 3-3 3m6 0h4",
   results: "M9 5H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3M9 3h6v4H9zM8.5 14l2.5 2.5 5-5",
@@ -57,6 +59,39 @@ function createActivity(React) {
 
   const Memory = require("./memory.cjs").createMemory(React, stamp);
 
+  function Progress({ progress, t, onQuickAction }) {
+    const { total, completed, items, offset, running, at } = progress;
+    const done = completed === total;
+    const [expanded, setExpanded] = useState(null);
+    const [all, setAll] = useState(false);
+    const open = expanded ?? !done;
+    const active = items.findIndex(item => item.status === "in_progress");
+    const focus = active >= 0 ? active : items.findIndex(item => item.status === "pending");
+    const start = all ? 0 : Math.max(0, Math.min(focus - 1, items.length - 4));
+    const visible = all ? items : items.slice(start, start + 4);
+    const step = item => item.status === "completed" ? "completed"
+      : item.status === "in_progress" ? running ? "running" : "paused" : "pending";
+    const body = h("div", { className: "xx-steps" },
+      h("div", { className: "xx-track", role: "progressbar", "aria-label": t("feed.progress"),
+        "aria-valuenow": completed, "aria-valuemin": 0, "aria-valuemax": total },
+        h("span", { style: { width: (100 * completed / total) + "%" } })),
+      h("ol", { start: offset + start + 1 }, visible.map((item, index) => {
+        const status = step(item);
+        return h("li", { key: index, "data-step": status },
+          h("span", { role: "img", "aria-label": t("step." + status), title: t("step." + status) },
+            glyph(status === "paused" ? "idle" : status, 15)),
+          item.text || t("step.hidden"));
+      })),
+      items.length > 4 ? h("button", { type: "button", className: "wl-link", "aria-expanded": all, onClick: () => setAll(!all) },
+        all ? t("feed.less") : t("feed.more").replace("{n}", String(items.length - 4))) : null,
+      items.length < total ? h("small", null, t("step.range").replace("{from}", String(offset + start + 1)).replace("{to}", String(offset + start + visible.length))) : null,
+      h("div", { className: "xx-step-foot" },
+        h("small", { title: stamp(at) }, running ? t("step.running") : stamp(at)),
+        !done && !running && onQuickAction ? h("button", { type: "button", className: "wl-link",
+          onClick: () => onQuickAction(t("step.prompt")) }, t("step.resume")) : null));
+    return group(t, "progress", completed + " / " + total, open, () => setExpanded(!open), body);
+  }
+
   function Row({ item, kind, t, onCopy, canCopy, onOpen }) {
     const [copied, setCopied] = useState(false);
     const agent = kind === "agents";
@@ -67,13 +102,15 @@ function createActivity(React) {
     const color = agent ? [...name].reduce((sum, ch) => sum + ch.charCodeAt(0), 0) % 5 : null;
     const status = item.status && t("feed." + item.status);
     const text = kind === "jobs" ? item.id : item.label || name;
-    const detail = [item.tool, file || kind === "web" ? item.label : null, kind === "jobs" && item.id].filter(Boolean).join(" · ");
+    const delivered = kind === "outputs" && item.tool === "present";
+    const detail = [!delivered && item.tool, file || kind === "web" ? item.label : null, kind === "jobs" && item.id].filter(Boolean).join(" · ");
     return h("details", { className: "wl-row", onToggle: () => setCopied(false) },
       h("summary", { title: [name, item.label, status].filter(Boolean).join(" · ") },
         h("span", { className: "wl-icon", "data-tone": color, "data-picture": picture || undefined },
           agent ? null : glyph(picture ? "picture" : kind, 15)),
         h("span", { className: "wl-label" }, name ? h("strong", null, name) : null,
           name && label ? " · " : null, label),
+        delivered ? h("small", { className: "xx-delivered" }, t("feed.delivered")) : null,
         status ? h("span", { className: "wl-status", "data-status": item.status, role: "img", "aria-label": status, title: status },
           glyph(item.status === "stopping" ? "killed" : item.status, 14)) : null,
         glyph("arrow", 13)),
@@ -110,8 +147,10 @@ function createActivity(React) {
     const primary = ["agents", "jobs"];
     const kinds = [...primary.filter(kind => data[kind]?.length), "outputs", "skills", "web", "sources",
       ...primary.filter(kind => !data[kind]?.length)];
-    return kinds.map(kind =>
+    const groups = kinds.map(kind =>
       h(Group, { key: kind, kind, t, items: data[kind], ...props }));
+    if (data.progress?.items?.length) groups.unshift(h(Progress, { key: "progress", t, progress: data.progress, onQuickAction: props.onQuickAction }));
+    return groups;
   }
 
   return { Memory, Activity, activityAction };

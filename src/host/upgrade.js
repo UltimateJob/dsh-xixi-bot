@@ -5,7 +5,7 @@ import { visibleTools } from './capabilities.js'
 const marker = 'personal_bot_capabilities'
 const additions = [
   marker, 'personal_bot_cloud', 'personal_bot_agenda',
-  'personal_bot_create_workspace', 'personal_bot_desktop',
+  'personal_bot_create_workspace', 'personal_bot_desktop', 'present',
 ]
 
 function needsUpgrade(ctx, service, agent, step) {
@@ -26,9 +26,13 @@ function needsUpgrade(ctx, service, agent, step) {
   // new parameter. Require evidence of both schemas to avoid repeated resets.
   const agenda = 'personal_bot_agenda'
   const old = previous.tools.find(tool => tool.name === agenda)?.parameters?.properties
-  if (old?.operation && !old.topic && has(agenda) === true) {
+  if (old?.operation && has(agenda) === true) {
     const live = step?.declarations ?? ctx.tools.getAll?.(agent)
-    if (live?.find(tool => tool.name === agenda)?.parameters?.properties?.topic) return true
+    const current = live?.find(tool => tool.name === agenda)?.parameters?.properties
+    if (!old.topic && current?.topic) return true
+    const before = old.operation.enum
+    const after = current?.operation?.enum
+    if (Array.isArray(before) && Array.isArray(after) && !before.includes('progress') && after.includes('progress')) return true
   }
 
   // A previous post-upgrade request may already have logged the new names

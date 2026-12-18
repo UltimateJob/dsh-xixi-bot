@@ -6,7 +6,7 @@ window.__ModuleLoader__.load({
     var exports = module.exports;
     Object.defineProperty(exports, Symbol.toStringTag, { value: "Module" });
     const __react = require("react");
-    globalThis.__DPB_BUILT_AT__ = 1797572478432;
+    globalThis.__DPB_BUILT_AT__ = 1797574445309;
     const __modules = Object.create(null);
     __modules["./constants.cjs"] = function (module, exports, require) {
 "use strict";
@@ -847,6 +847,16 @@ const zh = Object.freeze({
   "feed.older": "查看更早的记忆",
   "feed.conflict": "未保存。请保留草稿，刷新后重试。",
   "feed.work": "工作动态",
+  "feed.progress": "任务清单",
+  "feed.delivered": "已交付",
+  "step.running": "进行中",
+  "step.paused": "上次停在这里",
+  "step.pending": "待处理",
+  "step.completed": "已完成",
+  "step.hidden": "步骤详情已隐藏",
+  "step.range": "仅显示第 {from} 至 {to} 步",
+  "step.resume": "继续处理",
+  "step.prompt": "请查看上次的任务清单，核对我原来的要求和实际进度，继续处理未完成的步骤。如果任务不明确或之前的操作结果不确定，请先跟我确认。",
   "feed.agents": "子智能体",
   "feed.jobs": "后台进程",
   "feed.skills": "技能与 MCP",
@@ -1164,6 +1174,16 @@ const en = Object.freeze({
   "feed.older": "Earlier memories",
   "feed.conflict": "Not saved. Keep a copy and reload before retrying.",
   "feed.work": "Work activity",
+  "feed.progress": "Checklist",
+  "feed.delivered": "Delivered",
+  "step.running": "In progress",
+  "step.paused": "Last active step",
+  "step.pending": "Pending",
+  "step.completed": "Completed",
+  "step.hidden": "Step details hidden",
+  "step.range": "Showing steps {from} to {to}",
+  "step.resume": "Resume task",
+  "step.prompt": "Review the last checklist against my original request and the actual progress, then continue the unfinished steps. If the task or the outcome of a previous action is unclear, check with me first.",
   "feed.agents": "Subagents",
   "feed.jobs": "Background jobs",
   "feed.skills": "Skills & MCP",
@@ -2759,6 +2779,8 @@ module.exports = { createPersonalControls, confirmationFields };
 
 const paths = {
   add: "M5 12h14M12 5v14",
+  progress: "m3 6 2 2 4-4m3 2h9M3 12l2 2 4-4m3 2h9M3 19h5m4 0h9",
+  pending: "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0",
   arrow: "m6 9 6 6 6-6",
   jobs: "M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM7 9l3 3-3 3m6 0h4",
   results: "M9 5H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3M9 3h6v4H9zM8.5 14l2.5 2.5 5-5",
@@ -2814,6 +2836,39 @@ function createActivity(React) {
 
   const Memory = require("./memory.cjs").createMemory(React, stamp);
 
+  function Progress({ progress, t, onQuickAction }) {
+    const { total, completed, items, offset, running, at } = progress;
+    const done = completed === total;
+    const [expanded, setExpanded] = useState(null);
+    const [all, setAll] = useState(false);
+    const open = expanded ?? !done;
+    const active = items.findIndex(item => item.status === "in_progress");
+    const focus = active >= 0 ? active : items.findIndex(item => item.status === "pending");
+    const start = all ? 0 : Math.max(0, Math.min(focus - 1, items.length - 4));
+    const visible = all ? items : items.slice(start, start + 4);
+    const step = item => item.status === "completed" ? "completed"
+      : item.status === "in_progress" ? running ? "running" : "paused" : "pending";
+    const body = h("div", { className: "xx-steps" },
+      h("div", { className: "xx-track", role: "progressbar", "aria-label": t("feed.progress"),
+        "aria-valuenow": completed, "aria-valuemin": 0, "aria-valuemax": total },
+        h("span", { style: { width: (100 * completed / total) + "%" } })),
+      h("ol", { start: offset + start + 1 }, visible.map((item, index) => {
+        const status = step(item);
+        return h("li", { key: index, "data-step": status },
+          h("span", { role: "img", "aria-label": t("step." + status), title: t("step." + status) },
+            glyph(status === "paused" ? "idle" : status, 15)),
+          item.text || t("step.hidden"));
+      })),
+      items.length > 4 ? h("button", { type: "button", className: "wl-link", "aria-expanded": all, onClick: () => setAll(!all) },
+        all ? t("feed.less") : t("feed.more").replace("{n}", String(items.length - 4))) : null,
+      items.length < total ? h("small", null, t("step.range").replace("{from}", String(offset + start + 1)).replace("{to}", String(offset + start + visible.length))) : null,
+      h("div", { className: "xx-step-foot" },
+        h("small", { title: stamp(at) }, running ? t("step.running") : stamp(at)),
+        !done && !running && onQuickAction ? h("button", { type: "button", className: "wl-link",
+          onClick: () => onQuickAction(t("step.prompt")) }, t("step.resume")) : null));
+    return group(t, "progress", completed + " / " + total, open, () => setExpanded(!open), body);
+  }
+
   function Row({ item, kind, t, onCopy, canCopy, onOpen }) {
     const [copied, setCopied] = useState(false);
     const agent = kind === "agents";
@@ -2824,13 +2879,15 @@ function createActivity(React) {
     const color = agent ? [...name].reduce((sum, ch) => sum + ch.charCodeAt(0), 0) % 5 : null;
     const status = item.status && t("feed." + item.status);
     const text = kind === "jobs" ? item.id : item.label || name;
-    const detail = [item.tool, file || kind === "web" ? item.label : null, kind === "jobs" && item.id].filter(Boolean).join(" · ");
+    const delivered = kind === "outputs" && item.tool === "present";
+    const detail = [!delivered && item.tool, file || kind === "web" ? item.label : null, kind === "jobs" && item.id].filter(Boolean).join(" · ");
     return h("details", { className: "wl-row", onToggle: () => setCopied(false) },
       h("summary", { title: [name, item.label, status].filter(Boolean).join(" · ") },
         h("span", { className: "wl-icon", "data-tone": color, "data-picture": picture || undefined },
           agent ? null : glyph(picture ? "picture" : kind, 15)),
         h("span", { className: "wl-label" }, name ? h("strong", null, name) : null,
           name && label ? " · " : null, label),
+        delivered ? h("small", { className: "xx-delivered" }, t("feed.delivered")) : null,
         status ? h("span", { className: "wl-status", "data-status": item.status, role: "img", "aria-label": status, title: status },
           glyph(item.status === "stopping" ? "killed" : item.status, 14)) : null,
         glyph("arrow", 13)),
@@ -2867,8 +2924,10 @@ function createActivity(React) {
     const primary = ["agents", "jobs"];
     const kinds = [...primary.filter(kind => data[kind]?.length), "outputs", "skills", "web", "sources",
       ...primary.filter(kind => !data[kind]?.length)];
-    return kinds.map(kind =>
+    const groups = kinds.map(kind =>
       h(Group, { key: kind, kind, t, items: data[kind], ...props }));
+    if (data.progress?.items?.length) groups.unshift(h(Progress, { key: "progress", t, progress: data.progress, onQuickAction: props.onQuickAction }));
+    return groups;
   }
 
   return { Memory, Activity, activityAction };
@@ -3723,6 +3782,20 @@ module.exports = `
 .xx-feed .wl-row .wl-info { padding-top: 6px; font-size: 12px; }
 .xx-feed .wl-icon[data-tone] { corner-shape: round; }
 .xx-feed .wl-status { flex: none; }
+.xx-feed .xx-delivered { flex: none; color: var(--xx-muted); font-size: 11px; }
+.xx-steps { padding: 0 8px 10px 3px; }
+.xx-track { height: 4px; border-radius: 8px; background: var(--xx-edge); overflow: hidden; }
+.xx-track span { display: block; height: 100%; background: var(--xx-blue); border-radius: inherit; }
+.xx-steps ol { list-style: none; padding: 0; margin: 10px 0 6px; display: grid; gap: 7px; }
+.xx-steps li { display: flex; gap: 9px; align-items: flex-start; overflow-wrap: anywhere; font-size: 13px; line-height: 20px; color: var(--xx-ink); }
+.xx-steps li > span { color: var(--xx-muted); flex: none; display: flex; margin-top: 2px; }
+.xx-steps li[data-step=completed], .xx-steps small { color: var(--xx-muted); }
+.xx-steps li[data-step=completed] > span { color: #188a88; }
+.xx-steps li[data-step=running] > span { color: var(--xx-blue); }
+.xx-steps li[data-step=paused] > span { color: #bd7622; }
+.xx-steps small { font-size: 12px; font-variant-numeric: tabular-nums; }
+.xx-steps > small { display: block; }
+.xx-step-foot { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
 .xx-feed .wl-group > .wl-link { margin: 2px 0 9px 42px; }
 .wl-icon { color: color-mix(in srgb, var(--xx-blue) 45%, var(--xx-muted)); background: var(--xx-wash); border-radius: 7px; }
 .dpb-char__page .dpb-char__section-head { min-height: 23px; }

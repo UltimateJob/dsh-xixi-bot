@@ -2308,3 +2308,59 @@ test("activity groups disclose more than four outputs and preserve full file pat
   group.flush();
   assert.equal(rows().length, 0);
 });
+
+test("checklist shows the recorded step and only offers a fixed draft for unfinished inactive work", () => {
+  const { Activity } = requireCjs("../src/client/activity.cjs").createActivity(fakeReact);
+  const prompts = [];
+  const draw = (running, done) => {
+    const progress = { running, completed: done ? 1 : 0, offset: 0, total: 1,
+      items: [{ status: done ? "completed" : "in_progress", text: "Untrusted task" }] };
+    const [slot] = Activity({ t: paneT, state: { data: { activity: { progress } } },
+      onQuickAction: (...args) => prompts.push(args) });
+    return renderPaneComponent(slot.type, slot.props);
+  };
+  const resume = view => findNode(view.tree, node => node.type === "button" && collectText(node).includes("step.resume"));
+  const stopped = draw(false, false);
+  assert.match(collectText(stopped.tree), /Untrusted task/);
+  assert.ok(findNode(stopped.tree, node => node.props["data-step"] === "paused"));
+  resume(stopped).props.onClick();
+  assert.deepEqual(prompts, [["step.prompt"]]);
+  assert.ok(!resume(draw(true, false)));
+  const done = draw(false, true);
+  assert.doesNotMatch(collectText(done.tree), /Untrusted task/);
+  findNode(done.tree, node => node.props["aria-expanded"] === false).props.onClick();
+  done.flush();
+  assert.ok(!resume(done));
+  assert.equal(findNode(done.tree, node => node.props.role === "progressbar").props["aria-valuenow"], 1);
+});
+
+test("a long checklist keeps the current step visible and expands in original order", () => {
+  const { Activity } = requireCjs("../src/client/activity.cjs").createActivity(fakeReact);
+  const progress = { running: true, completed: 7, total: 10, offset: 0,
+    items: Array.from({ length: 10 }, (_, n) => ({
+      status: n < 7 ? "completed" : n === 7 ? "in_progress" : "pending", text: "step " + n,
+    })) };
+  const [slot] = Activity({ t: paneT, state: { data: { activity: { progress } } } });
+  const view = renderPaneComponent(slot.type, slot.props);
+  const rows = () => collectNodes(view.tree, node => node.type === "li").map(node => collectText(node).trim());
+  assert.deepEqual(rows(), ["step 6", "step 7", "step 8", "step 9"]);
+  findNode(view.tree, node => node.type === "button" && node.props["aria-expanded"] === false).props.onClick();
+  view.flush();
+  assert.deepEqual(rows(), progress.items.map(item => item.text));
+});
+
+test("only native deliveries get a delivered badge and the copy button uses the full path", async () => {
+  const { Activity } = requireCjs("../src/client/activity.cjs").createActivity(fakeReact);
+  const copied = [];
+  const outputs = [{ label: "/work/核对报告 #1.md", tool: "present" }, { label: "/work/notes.txt", tool: "edit" }];
+  const groups = Activity({ t: paneT, state: { data: { activity: { outputs } } },
+    canCopy: true, onCopy: value => { copied.push(value); return true; } });
+  const slot = groups.find(node => node.props.kind === "outputs");
+  const group = renderPaneComponent(slot.type, slot.props);
+  const [file, edited] = collectNodes(group.tree, node => node.type?.name === "Row")
+    .map(row => renderPaneComponent(row.type, row.props));
+  assert.match(collectText(file.tree), /feed.delivered/);
+  assert.doesNotMatch(collectText(edited.tree), /feed.delivered/);
+  await findNode(file.tree, node => node.type === "button").props.onClick();
+  assert.deepEqual(copied, [outputs[0].label]);
+});
