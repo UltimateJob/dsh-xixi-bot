@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
-import { candidates, canonical, distill, safeInput, terms } from './memory-model.js'
+import { candidates, canonical, canRememberWithoutReply, distill, safeInput, terms } from './memory-model.js'
 
 const source = z.enum(['bot', 'local', 'model'])
 export const memoryFields = {
@@ -54,10 +54,12 @@ function readReply(turn, data) {
   if (!Array.isArray(blocks) || blocks.some(block => !['text', 'reasoning'].includes(block?.type))) return
   // No reasoning, replayState, tool arguments/results or intermediate replies.
   const text = blocks.filter(block => block.type === 'text').map(block => block.text).join('\n').trim()
-  if (!text || text.length > 6000 || !safeInput(text)) return
+  if (!text || text.length > 6000) return
+  const safe = safeInput(text)
+  if (!safe && !canRememberWithoutReply(turn.human, text)) return
   const { provider, model } = message.source
   turn.route = provider && model ? { provider, model } : null
-  turn.assistant = text
+  turn.assistant = safe ? text : ''
 }
 
 function alreadySaved(state, turn) {
@@ -190,7 +192,7 @@ export class ConversationMemory {
     if (type !== 'turn/end' || data?.turn !== turn.number) return
     this.turn = null
     if (!turn.human.length || data.reason?.kind !== 'completed') return
-    if (!turn.assistant) return this.report('skipped', 'no_safe_reply')
+    if (turn.assistant == null) return this.report('skipped', 'no_safe_reply')
     // Resolve a legacy event's missing route now. A later model switch must
     // not send an already queued conversation to a different provider.
     if (!turn.route) {
