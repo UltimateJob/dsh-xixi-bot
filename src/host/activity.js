@@ -71,21 +71,37 @@ function jobRow(data) {
   // Even benign commands may contain credentials. Limit previews to known
   // executables and a few non-sensitive subcommands.
   const [program, verb] = short(data.label).split(/\s+/)
-  const command = /^(?:node|npm|pnpm|yarn|cargo|python3?|git|go|make|bash|pwsh|curl|wget|cd|rg|grep|cat|ls|find|sleep|ffmpeg|uv|bun|deno|docker)$/.test(program)
+  const command = /^(?:node|npm|pnpm|yarn|cargo|python3?|git|go|make|bash|pwsh|curl|wget|cd|rg|grep|cat|ls|find|sleep|shasum|sha256sum|ffmpeg|uv|bun|deno|docker)$/.test(program)
   const known = /^(?:run|test|build|status|install|dev|start|diff|check|log|lint|fetch|serve)$/.test(verb)
   const label = command ? program + (known ? ' ' + verb : '') : short(kind)
   return { id: data.jobId ?? data.id, label, status: status ?? 'unknown', at: finishedAt ?? startedAt }
 }
 
+function foregroundBash(call) {
+  if (call?.name !== 'bash' || typeof call.arguments !== 'string' || call.arguments.length > 2_000_000) return false
+  try {
+    const args = JSON.parse(call.arguments)
+    return typeof args?.command === 'string' && (args.run_in_background === undefined || args.run_in_background === false)
+  } catch { return false }
+}
+
 export function projectEvents(events, owner, agentLimit = LIMIT, cwd) {
+  return projectActivity(events, owner, agentLimit, cwd).data
+}
+
+function projectActivity(events, owner, agentLimit, cwd) {
   const groups = { agents: new Map(), jobs: new Map(), skills: new Map(), outputs: new Map(), web: new Map(), sources: new Map() }
   const calls = new Map()
+  const foreground = new Set()
+  const blocking = new Map()
+  let children = new Set()
   const key = name => typeof cwd === 'string' && isAbsolute(cwd) ? resolve(cwd, name) : name
   let latest
   for (const { type, data, time } of events.slice(-WINDOW)) {
+    if (type === 'turn/start') children = new Set()
     if (latest && (type === 'turn/start' || type === 'turn/end')) latest.currentTurn = false
     if (type === 'todo/write') {
-      latest = { todos: data?.todos, time, currentTurn: true }
+      latest = { todos: data?.todos, time, currentTurn: true, children }
       continue
     }
     if (!data) continue
@@ -97,11 +113,24 @@ export function projectEvents(events, owner, agentLimit = LIMIT, cwd) {
         }
       }
     } else if (type === 'subagent/catalog' && data.childId && data.childId !== owner) {
+      children.add(data.childId)
       groups.agents.set(data.childId, {
         id: data.childId, label: short(data.label), name: short(data.name),
         external: data.mode === 'external', at: data.childCreatedAt,
       })
+    } else if (type === 'user/message' && data.source?.kind === 'subagent-settled') {
+      const child = groups.agents.get(data.source.senderSessionId)
+      if (child && !child.external && data.source.stopReason === 'completed') child.status = 'completed'
     } else if ((type === 'job/registered' || type === 'job/settled') && data.owner === owner && data.jobId) {
+      // DSH creates jobs even for blocking shell calls. Suppress only jobs
+      // tied to a known foreground call, including their live registry rows.
+      const callId = data.toolCall?.callId
+      if (data.kind === 'bash' && foregroundBash(calls.get(callId))) {
+        foreground.add(data.jobId)
+        if (type === 'job/registered') blocking.set(callId, jobRow(data))
+      }
+      if (type === 'job/settled') blocking.delete(callId)
+      if (foreground.has(data.jobId)) continue
       groups.jobs.set(data.jobId, jobRow(data))
     } else if (type === 'tool/call' && data.callId) {
       calls.set(data.callId, data)
@@ -109,13 +138,22 @@ export function projectEvents(events, owner, agentLimit = LIMIT, cwd) {
       const id = data.message?.toolCallId
       const call = calls.get(id)
       calls.delete(id)
+      // A command can outlive its tool call (DSH promoteOnTimeout). Its
+      // result precedes settlement, so restore the still-active job.
+      const promoted = blocking.get(id)
+      if (promoted) {
+        blocking.delete(id)
+        foreground.delete(promoted.id)
+        groups.jobs.set(promoted.id, promoted)
+      }
       if (call && !data.error && !data.message.isError) recordTool(groups, call, time, key)
     }
   }
   const rows = Object.fromEntries(Object.entries(groups).map(([key, items]) =>
     [key, [...items.values()].sort((a, b) => Number(b.tool === 'present') - Number(a.tool === 'present') || b.at - a.at)
       .slice(0, key === 'agents' ? agentLimit : LIMIT)]))
-  return { ...rows, progress: latest ? checklist(latest.todos, latest.time, latest.currentTurn) : null }
+  return { data: { ...rows, progress: latest ? checklist(latest.todos, latest.time, latest.currentTurn) : null },
+    foreground, checklistChildren: latest?.children }
 }
 
 export class ActivityFeed {
@@ -136,22 +174,24 @@ export class ActivityFeed {
         if (this.pending === pending) this.pending = null
       })
     }
-    const data = await pending.read
+    const { data, foreground, checklistChildren } = await pending.read
     const jobs = new Map(data.jobs.map(row => [row.id, row]))
     try {
       for (const job of ctx.get?.('jobs')?.list(owner) ?? []) {
-        if (job.owner === owner) jobs.set(job.id, jobRow(job))
+        if (job.owner === owner && !foreground.has(job.id)) jobs.set(job.id, jobRow(job))
       }
     } catch { /* An unavailable job registry need not hide recorded work. */ }
     const agents = data.agents.map(row => {
       const status = !row.external && ctx.agents?.get(row.id)?.status
-      return { ...row, status: status || 'unknown' }
+      return { ...row, status: status || row.status || 'unknown' }
     })
     const running = row => Number(['running', 'stopping'].includes(row.status))
     const visible = rows => rows.sort((a, b) => running(b) - running(a) || b.at - a.at).slice(0, LIMIT)
     const live = ctx.agents?.get(owner)
     const progress = data.progress && {
       ...data.progress,
+      collaborating: data.progress.completed < data.progress.total &&
+        agents.some(row => row.status === 'running' && checklistChildren?.has(row.id)),
       running: data.progress.currentTurn && data.progress.items.some(item => item.status === 'in_progress') &&
         live?.status === 'running' && live.session === session && session?.seq === seq,
     }
@@ -167,12 +207,12 @@ export class ActivityFeed {
         return this.cache.data
       }
       const events = await session.readEvents(Math.max(session.inheritedEventCount ?? 0, seq - WINDOW), seq)
-      const data = projectEvents(events, owner, WINDOW, session.header?.cwd)
+      const data = projectActivity(events, owner, WINDOW, session.header?.cwd)
       if (this.pending === pending) this.cache = { session: new WeakRef(session), owner, seq, data }
       return data
     }
     const snapshot = await ctx.sessionQuery.readSession(owner)
     const start = Math.max(snapshot.inheritedEventCount ?? 0, snapshot.events.length - WINDOW)
-    return projectEvents(snapshot.events.slice(start), owner, WINDOW, snapshot.header?.cwd)
+    return projectActivity(snapshot.events.slice(start), owner, WINDOW, snapshot.header?.cwd)
   }
 }

@@ -2321,8 +2321,8 @@ test("activity groups disclose more than four outputs and preserve full file pat
 test("checklist shows the recorded step and only offers a fixed draft for unfinished inactive work", () => {
   const { Activity } = requireCjs("../src/client/activity.cjs").createActivity(fakeReact);
   const prompts = [];
-  const draw = (running, done) => {
-    const progress = { running, completed: done ? 1 : 0, offset: 0, total: 1,
+  const draw = (running, done, collaborating = false) => {
+    const progress = { running, collaborating, completed: done ? 1 : 0, offset: 0, total: 1,
       items: [{ status: done ? "completed" : "in_progress", text: "Untrusted task" }] };
     const [slot] = Activity({ t: paneT, state: { data: { activity: { progress } } },
       onQuickAction: (...args) => prompts.push(args) });
@@ -2335,6 +2335,9 @@ test("checklist shows the recorded step and only offers a fixed draft for unfini
   resume(stopped).props.onClick();
   assert.deepEqual(prompts, [["step.prompt"]]);
   assert.ok(!resume(draw(true, false)));
+  const waiting = draw(false, false, true);
+  assert.ok(!resume(waiting));
+  assert.match(collectText(waiting.tree), /step.collaborating/);
   const done = draw(false, true);
   assert.doesNotMatch(collectText(done.tree), /Untrusted task/);
   findNode(done.tree, node => node.props["aria-expanded"] === false).props.onClick();

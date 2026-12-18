@@ -6,7 +6,7 @@ window.__ModuleLoader__.load({
     var exports = module.exports;
     Object.defineProperty(exports, Symbol.toStringTag, { value: "Module" });
     const __react = require("react");
-    globalThis.__DPB_BUILT_AT__ = 1797580042123;
+    globalThis.__DPB_BUILT_AT__ = 1797582227734;
     const __modules = Object.create(null);
     __modules["./constants.cjs"] = function (module, exports, require) {
 "use strict";
@@ -858,6 +858,7 @@ const zh = Object.freeze({
   "feed.progress": "任务清单",
   "feed.delivered": "已交付",
   "step.running": "进行中",
+  "step.collaborating": "子智能体正在处理",
   "step.paused": "上次停在这里",
   "step.pending": "待处理",
   "step.completed": "已完成",
@@ -1203,6 +1204,7 @@ const en = Object.freeze({
   "feed.progress": "Checklist",
   "feed.delivered": "Delivered",
   "step.running": "In progress",
+  "step.collaborating": "Subagent working",
   "step.paused": "Last active step",
   "step.pending": "Pending",
   "step.completed": "Completed",
@@ -3059,7 +3061,8 @@ function createActivity(React) {
   const Memory = require("./memory.cjs").createMemory(React, stamp);
 
   function Progress({ progress, t, onQuickAction }) {
-    const { total, completed, items, offset, running, at } = progress;
+    const { total, completed, items, offset, collaborating, at } = progress;
+    const running = progress.running || collaborating;
     const done = completed === total;
     const [expanded, setExpanded] = useState(null);
     const [all, setAll] = useState(false);
@@ -3085,7 +3088,7 @@ function createActivity(React) {
         all ? t("feed.less") : t("feed.more").replace("{n}", String(items.length - 4))) : null,
       items.length < total ? h("small", null, t("step.range").replace("{from}", String(offset + start + 1)).replace("{to}", String(offset + start + visible.length))) : null,
       h("div", { className: "xx-step-foot" },
-        h("small", { title: stamp(at) }, running ? t("step.running") : stamp(at)),
+        h("small", { title: stamp(at) }, collaborating ? t("step.collaborating") : running ? t("step.running") : stamp(at)),
         !done && !running && onQuickAction ? h("button", { type: "button", className: "wl-link",
           onClick: () => onQuickAction(t("step.prompt")) }, t("step.resume")) : null));
     return group(t, "progress", completed + " / " + total, open, () => setExpanded(!open), body);

@@ -153,3 +153,56 @@ test('presented regular files take priority and successful patches retire moved 
   assert.deepEqual(outputs.map(row => [row.label, row.tool]), [['/work/周报 #1.md', 'present'], ['new', 'apply_patch']])
   assert.doesNotMatch(JSON.stringify(outputs), /SECRET/)
 })
+
+test('rc.4 foreground commands never reappear as background jobs, including through live registry polling', async () => {
+  const events = []
+  const jobs = []
+  for (const [id, args] of [['foreground', {}], ['explicit', { run_in_background: false, description: 'safe' }],
+    ['background', { run_in_background: true }], ['legacy', null]]) {
+    const data = { jobId: id, owner: 'bot', kind: 'bash', toolCall: { callId: id } }
+    if (args) events.push({ type: 'tool/call', data: { name: 'bash', callId: id,
+      arguments: JSON.stringify({ command: 'python3 SECRET', ...args }) } })
+    events.push({ type: 'job/registered', data }, { type: 'job/settled', data: { ...data, status: 'completed' } },
+      { type: 'tool/result', data: { message: { toolCallId: id } } })
+    jobs.push({ ...data, id, label: 'python3 SECRET', status: 'completed' })
+  }
+  const ctx = { sessionQuery: { readSession: () => ({ events }) }, get: () => ({ list: () => jobs }) }
+  for (const rows of [projectEvents(events, 'bot'), await new ActivityFeed().read(ctx, 'bot')]) {
+    assert.deepEqual(rows.jobs.map(row => row.id), ['background', 'legacy'])
+    assert.doesNotMatch(JSON.stringify(rows), /SECRET|foreground|explicit/)
+  }
+})
+
+test('a foreground call promoted to the background stays visible after the tool returns', () => {
+  const job = { jobId: 'j', owner: 'bot', kind: 'bash', toolCall: { callId: 'c' } }
+  const events = [{ type: 'tool/call', data: { callId: 'c', name: 'bash', arguments: '{"command":"sleep 3"}' } },
+    { type: 'job/registered', data: job }]
+  assert.deepEqual(projectEvents(events, 'bot').jobs, [])
+  events.push({ type: 'tool/result', data: { message: { toolCallId: 'c' } } })
+  assert.equal(projectEvents(events, 'bot').jobs[0].id, 'j')
+  events.push({ type: 'job/settled', data: { ...job, status: 'completed' } })
+  assert.equal(projectEvents(events, 'bot').jobs[0].status, 'completed')
+})
+
+test('a checklist follows children from its own turn and retains the completion receipt after unloading', async () => {
+  const events = [{ type: 'turn/start' }, list(active), { type: 'subagent/catalog', data: { childId: 'review' } },
+    { type: 'turn/end' }]
+  const agents = new Map([['review', { status: 'running' }], ['later', { status: 'running' }]])
+  const ctx = { agents, sessionQuery: { readSession: () => ({ events }) } }
+  const feed = new ActivityFeed()
+  assert.equal((await feed.read(ctx, 'bot')).progress.collaborating, true)
+  agents.delete('review')
+  events.push({ type: 'turn/start' }, { type: 'subagent/catalog', data: { childId: 'later' } },
+    { type: 'user/message', data: { source: { kind: 'subagent-settled', senderSessionId: 'review', stopReason: 'completed', summary: 'SECRET' } } })
+  const result = await feed.read(ctx, 'bot')
+  assert.equal(result.progress.collaborating, false)
+  assert.equal(result.agents.find(row => row.id === 'review').status, 'completed')
+  assert.doesNotMatch(JSON.stringify(result), /SECRET/)
+})
+
+test('background integrity checks identify the program without exposing file arguments', () => {
+  const data = { jobId: 'sum', owner: 'bot', kind: 'bash', label: 'shasum -a 256 SECRET.csv' }
+  const { jobs } = projectEvents([{ type: 'job/registered', data }], 'bot')
+  assert.equal(jobs[0].label, 'shasum')
+  assert.doesNotMatch(JSON.stringify(jobs), /SECRET/)
+})

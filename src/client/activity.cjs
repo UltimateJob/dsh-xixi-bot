@@ -60,7 +60,8 @@ function createActivity(React) {
   const Memory = require("./memory.cjs").createMemory(React, stamp);
 
   function Progress({ progress, t, onQuickAction }) {
-    const { total, completed, items, offset, running, at } = progress;
+    const { total, completed, items, offset, collaborating, at } = progress;
+    const running = progress.running || collaborating;
     const done = completed === total;
     const [expanded, setExpanded] = useState(null);
     const [all, setAll] = useState(false);
@@ -86,7 +87,7 @@ function createActivity(React) {
         all ? t("feed.less") : t("feed.more").replace("{n}", String(items.length - 4))) : null,
       items.length < total ? h("small", null, t("step.range").replace("{from}", String(offset + start + 1)).replace("{to}", String(offset + start + visible.length))) : null,
       h("div", { className: "xx-step-foot" },
-        h("small", { title: stamp(at) }, running ? t("step.running") : stamp(at)),
+        h("small", { title: stamp(at) }, collaborating ? t("step.collaborating") : running ? t("step.running") : stamp(at)),
         !done && !running && onQuickAction ? h("button", { type: "button", className: "wl-link",
           onClick: () => onQuickAction(t("step.prompt")) }, t("step.resume")) : null));
     return group(t, "progress", completed + " / " + total, open, () => setExpanded(!open), body);
