@@ -447,3 +447,22 @@ test('a repeated manual note submission preserves the original item, including c
   await assert.rejects(service.ownerAction(add), /Memory changed/)
   assert.equal(service.personalState().memories[0].text, '修正后的约定')
 })
+
+test('a stalled activity log cannot block owner confirmations, and a Bot switch discards late activity', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const { service } = fixture()
+  const gate = Promise.withResolvers()
+  service.ctx.sessionQuery = { readSession: () => gate.promise }
+  const confirmation = service.confirmations.ask({ title: 'owner request' })
+  const first = service.panelState()
+  t.mock.timers.tick(801)
+  const state = await first
+  assert.equal(state.activity, null)
+  assert.equal(state.requests[0].title, 'owner request')
+  await service.ownerAction({ action: 'decide', id: state.requests[0].id, allow: true })
+  await confirmation
+  const second = service.panelState()
+  service.bots.set('default', { sessionId: 'other' })
+  gate.resolve({ events: [{ type: 'subagent/catalog', data: { childId: 'previous' } }] })
+  assert.equal((await second).activity, null)
+})

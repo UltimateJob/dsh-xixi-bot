@@ -54,3 +54,40 @@ test('activity bounds log reads, ignores foreign jobs and refreshes live status 
   assert.equal(next.jobs[0].status, 'completed')
   assert.equal(reads, 1)
 })
+
+test('a slow history read is shared, expires and cannot replace a newer cached answer', async t => {
+  let now = 0
+  t.mock.method(Date, 'now', () => now)
+  const stale = Promise.withResolvers()
+  const events = label => [{ type: 'subagent/catalog', data: { childId: 'child', label } }]
+  let calls = 0
+  const session = { seq: 1, readEvents: () => ++calls === 1 ? stale.promise : events('new') }
+  const ctx = { agents: new Map([['bot', { session }]]) }
+  const feed = new ActivityFeed()
+  const pending = [feed.read(ctx, 'bot'), feed.read(ctx, 'bot')]
+  assert.equal(calls, 1)
+  now += 16000
+  assert.equal((await feed.read(ctx, 'bot')).agents[0].label, 'new')
+  stale.resolve(events('stale'))
+  await Promise.all(pending)
+  assert.equal((await feed.read(ctx, 'bot')).agents[0].label, 'new')
+  assert.equal(calls, 2)
+})
+
+test('older active children stay visible even if the live jobs service is unavailable', async () => {
+  const events = Array.from({ length: 45 }, (_, i) => ({
+    type: 'subagent/catalog', data: { childId: 'child' + i, childCreatedAt: i },
+  }))
+  const active = { status: 'running' }
+  const ctx = {
+    get() { throw new Error('registry offline') },
+    agents: new Map([['bot', { session: { seq: events.length, readEvents: () => events } }], ['child1', active]]),
+  }
+  const feed = new ActivityFeed()
+  const rows = (await feed.read(ctx, 'bot')).agents
+  assert.equal(rows.length, 30)
+  assert.equal(rows[0].id, 'child1')
+  assert.equal(rows[1].id, 'child44')
+  active.status = 'idle'
+  assert.equal((await feed.read(ctx, 'bot')).agents[0].id, 'child44')
+})

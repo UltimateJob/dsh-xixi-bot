@@ -49,7 +49,7 @@ function jobRow(data) {
   return { id: data.jobId ?? data.id, label, status: status ?? 'unknown', at: finishedAt ?? startedAt }
 }
 
-export function projectEvents(events, owner) {
+export function projectEvents(events, owner, agentLimit = LIMIT) {
   const groups = { agents: new Map(), jobs: new Map(), skills: new Map(), outputs: new Map(), web: new Map(), sources: new Map() }
   const calls = new Map()
   for (const { type, data, time } of events.slice(-WINDOW)) {
@@ -71,7 +71,7 @@ export function projectEvents(events, owner) {
     }
   }
   return Object.fromEntries(Object.entries(groups).map(([key, items]) =>
-    [key, [...items.values()].sort((a, b) => b.at - a.at).slice(0, LIMIT)]))
+    [key, [...items.values()].sort((a, b) => b.at - a.at).slice(0, key === 'agents' ? agentLimit : LIMIT)]))
 }
 
 export class ActivityFeed {
@@ -79,27 +79,50 @@ export class ActivityFeed {
     if (!owner) return null
     const session = ctx.agents?.get(owner)?.session
     const seq = session?.seq
-    let data
-    if (session && this.cache?.session.deref() === session && this.cache.seq === seq && this.cache.owner === owner) {
-      data = this.cache.data
-    } else if (session?.readEvents) {
-      const events = await session.readEvents(Math.max(session.inheritedEventCount ?? 0, seq - WINDOW), seq)
-      data = projectEvents(events, owner)
-      this.cache = { session: new WeakRef(session), owner, seq, data }
-    } else {
-      const snapshot = await ctx.sessionQuery.readSession(owner)
-      const start = Math.max(snapshot.inheritedEventCount ?? 0, snapshot.events.length - WINDOW)
-      data = projectEvents(snapshot.events.slice(start), owner)
+    // Polling and owner writes often overlap. Share just the event read,
+    // never the live statuses or an owner response. A stalled read gets
+    // another chance after 15s, without letting its late result win.
+    const now = Date.now()
+    let pending = this.pending
+    if (!pending || pending.owner !== owner || pending.session !== session ||
+        pending.seq !== seq || now - pending.started > 15000) {
+      pending = { owner, session, seq, started: now }
+      this.pending = pending
+      pending.read = this.events(ctx, pending).finally(() => {
+        if (this.pending === pending) this.pending = null
+      })
     }
+    const data = await pending.read
     const jobs = new Map(data.jobs.map(row => [row.id, row]))
-    for (const job of ctx.get?.('jobs')?.list(owner) ?? []) {
-      if (job.owner === owner) jobs.set(job.id, jobRow(job))
-    }
+    try {
+      for (const job of ctx.get?.('jobs')?.list(owner) ?? []) {
+        if (job.owner === owner) jobs.set(job.id, jobRow(job))
+      }
+    } catch { /* An unavailable job registry need not hide recorded work. */ }
     const agents = data.agents.map(row => {
       const status = !row.external && ctx.agents?.get(row.id)?.status
       return { ...row, status: status || 'unknown' }
     })
     const running = row => Number(['running', 'stopping'].includes(row.status))
-    return { ...data, agents, jobs: [...jobs.values()].sort((a, b) => running(b) - running(a) || b.at - a.at).slice(0, LIMIT) }
+    const visible = rows => rows.sort((a, b) => running(b) - running(a) || b.at - a.at).slice(0, LIMIT)
+    return { ...data, agents: visible(agents), jobs: visible([...jobs.values()]) }
+  }
+
+  async events(ctx, pending) {
+    const { owner, session, seq } = pending
+    // Cache metadata only. Apply the child limit after looking up live status
+    // so older, still-running children remain ahead of newer idle ones.
+    if (session?.readEvents && Number.isSafeInteger(seq)) {
+      if (this.cache?.session.deref() === session && this.cache.seq === seq && this.cache.owner === owner) {
+        return this.cache.data
+      }
+      const events = await session.readEvents(Math.max(session.inheritedEventCount ?? 0, seq - WINDOW), seq)
+      const data = projectEvents(events, owner, WINDOW)
+      if (this.pending === pending) this.cache = { session: new WeakRef(session), owner, seq, data }
+      return data
+    }
+    const snapshot = await ctx.sessionQuery.readSession(owner)
+    const start = Math.max(snapshot.inheritedEventCount ?? 0, snapshot.events.length - WINDOW)
+    return projectEvents(snapshot.events.slice(start), owner, WINDOW)
   }
 }

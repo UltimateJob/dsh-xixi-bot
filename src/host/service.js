@@ -243,8 +243,9 @@ export class PersonalBotService {
   async panelState() {
     // During host reload the activity log may be temporarily inaccessible.
     // Owner decisions, memory and plans remain available independently.
-    const activity = await this.feed.read(this.ctx, this.registeredBot()?.sessionId).catch(() => null)
-    return { ...this.personalState(), activity }
+    const owner = this.registeredBot()?.sessionId
+    const activity = await boundedHostCall(this.feed.read(this.ctx, owner), 800).catch(() => null)
+    return { ...this.personalState(), activity: this.registeredBot()?.sessionId === owner ? activity : null }
   }
 
   personalState() {
