@@ -1,5 +1,7 @@
 "use strict";
 
+const { submissionId } = require("./constants.cjs");
+
 const style = `
 .wl-group.xx-memory[data-activity=memory] {
   position: relative; padding: 11px 13px 8px; color: var(--xx-ink);
@@ -117,7 +119,7 @@ function createMemory(React, stamp) {
       dismiss();
       setFailed(!await state.request(input));
     }
-    const add = () => edit({ text: "", requestId: globalThis.crypto?.randomUUID?.(), memoryRevision });
+    const add = () => edit({ text: "", requestId: submissionId(), memoryRevision });
     const control = (label, onClick, disabled, className = "wl-link") =>
       h("button", { type: "button", className, onClick, disabled: state.busy || disabled }, t(label));
     const entry = note => h("button", { type: "button", key: note.id, className: "xm-item", onClick: () => edit(note), title: t("feed.edit") },

@@ -320,6 +320,8 @@ export class PersonalBotService {
       } : plan),
       legacyMemories: state.memories?.filter(note => note.source === 'local' || note.source === 'bot') ?? [],
       memoryRevision: state.memoryRevision ?? 0,
+      planRemovalRevision: state.planRemovalRevision ?? 0,
+      preferencesRevision: state.preferencesRevision ?? 0,
       recentNoteIds: state.recentNoteIds ?? [],
       hasHiddenSummary: state.recentMemory?.source === 'local',
       memoryStatus: this.memory.status(),

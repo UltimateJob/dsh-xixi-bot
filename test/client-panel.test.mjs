@@ -569,6 +569,32 @@ test("unmounting while ensure is in flight never navigates", async () => {
   assert.equal(store.getSnapshot().state, "ready");
 });
 
+test("reconnecting recovers a failed first read once and never repeats onboarding", async () => {
+  const events = new EventTarget();
+  let reads = 0, writes = 0;
+  const { renderer, store } = mountPanel(async (url, init) => {
+    if (init.method === "POST") { writes++; throw Error("lost acknowledgement"); }
+    if (url.endsWith("/bot") && ++reads === 1) throw Error("offline");
+    return response(200, { ok: true, state: "none" });
+  }, { window: { addEventListener: events.addEventListener.bind(events), removeEventListener: events.removeEventListener.bind(events) } });
+  renderer.render();
+  await settle(renderer);
+  assert.equal(store.getSnapshot().error.code, "network");
+  events.dispatchEvent(new Event("online"));
+  events.dispatchEvent(new Event("online"));
+  await settle(renderer);
+  assert.equal(viewState(renderer), "welcome");
+  assert.equal(reads, 2);
+  await store.ensure();
+  renderer.flush();
+  events.dispatchEvent(new Event("online"));
+  await settle(renderer);
+  assert.equal(writes, 1);
+  assert.equal(reads, 2);
+  assert.ok(store.getSnapshot().ensureError);
+  renderer.unmount();
+});
+
 test("deactivating the panel while ensure is in flight never navigates", async () => {
   const post = deferred();
   let posts = 0;
@@ -2109,6 +2135,37 @@ test("personal preferences stay quiet until edited and desktop control follows a
   data.takeover = true;
   data.desktop.timeline = [];
   assert.match(collectText(render("activity").tree), /plan\.release/);
+});
+
+test("preferences preserve a conflicting draft and only rebase on an explicit choice", async () => {
+  const { Controls } = requireCjs("../src/client/personal.cjs").createPersonalControls(fakeReact);
+  const calls = [];
+  const data = { preferences: "first", preferencesRevision: 0 };
+  const view = renderPaneComponent(Controls, {
+    t: paneT, page: "settings", state: { data, request: async input => { calls.push(input); return true; } },
+  });
+  const button = key => findNode(view.tree, node => node.type === "button" && collectText(node).includes(key));
+  const field = () => findNode(view.tree, node => node.type === "textarea");
+  field().props.onChange({ target: { value: "draft" } });
+  data.preferences = "another window";
+  data.preferencesRevision++;
+  view.flush();
+  assert.match(collectText(view.tree), /another window/);
+  assert.equal(field().props.value, "draft");
+  assert.ok(!button("plan.save"));
+  button("plan.keepDraft").props.onClick();
+  view.flush();
+  assert.equal(calls.length, 0);
+  await button("plan.save").props.onClick();
+  assert.deepEqual(calls, [{ action: "preferences", text: "draft", preferencesRevision: 1 }]);
+  view.flush();
+  field().props.onChange({ target: { value: "another draft" } });
+  data.preferencesRevision++;
+  view.flush();
+  button("plan.useLatest").props.onClick();
+  view.flush();
+  assert.equal(field().props.value, "another window");
+  assert.equal(calls.length, 1);
 });
 
 test("the connector section shows its loading and error states, and nothing without the platform", () => {

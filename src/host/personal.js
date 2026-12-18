@@ -34,6 +34,10 @@ function schedule(input, now) {
 }
 
 export const personalSchema = z.object({
+  retiredPlans: z.array(z.uuidv4()).max(128).optional(),
+  retiredNotes: z.array(z.uuidv4()).max(128).optional(),
+  planRemovalRevision: z.number().int().nonnegative().optional(),
+  preferencesRevision: z.number().int().nonnegative().optional(),
   projects: projectSchema.optional(),
   cloud: cloudSchema.nullable().optional(),
   cloudSession: z.string().uuid().optional(),
@@ -44,6 +48,13 @@ export const personalSchema = z.object({
   takeover: z.boolean(),
   shared: z.boolean(),
 })
+
+// Older clients supply a request ID without a revision. Keep only opaque IDs
+// for recently removed records, never their contents or execution history.
+function retire(state, key, id) {
+  if (!z.uuidv4().safeParse(id).success) return
+  state[key] = [id, ...(state[key] ?? [])].slice(0, 128)
+}
 
 /** Use the host's local calendar, skipping missed occurrences after sleep. */
 export function nextDue(plan, now) {
@@ -118,6 +129,7 @@ export class PersonalAgenda {
           return
         case 'clearMemories':
           if (input.memoryRevision !== (state.memoryRevision ?? 0)) throw new Error('Memory changed')
+          for (const note of state.memories ?? []) if (!note.source) retire(state, 'retiredNotes', note.id)
           clearSummary(state)
           delete state.memories
           // Include queued turns, even when the provider has not returned yet.
@@ -133,6 +145,7 @@ export class PersonalAgenda {
           const id = creating ? (input.requestId === undefined ? randomUUID() : z.uuidv4().parse(input.requestId)) : input.id
           let updatedAt = now
           if (creating) {
+            if (state.retiredNotes?.includes(id)) throw new Error('Memory changed')
             const prior = notes.find(note => note.id === id)
             if (prior) {
               if (prior.source || prior.text !== input.text.trim()) throw new Error('Memory changed')
@@ -145,6 +158,7 @@ export class PersonalAgenda {
             const index = notes.findIndex(note => note.id === input.id)
             if (index < 0 || notes[index].updatedAt !== input.updatedAt) throw new Error('Memory changed')
             updatedAt = Math.max(updatedAt, notes[index].updatedAt + 1)
+            if (!notes[index].source && input.action === 'forget') retire(state, 'retiredNotes', id)
             notes.splice(index, 1)
             if (state.recentNoteIds?.includes(id)) clearSummary(state)
           }
@@ -153,7 +167,12 @@ export class PersonalAgenda {
           return
         }
         case 'preferences':
+          if (state.preferences === input.text.trim()) return false
+          if (input.preferencesRevision !== undefined && input.preferencesRevision !== (state.preferencesRevision ?? 0)) {
+            throw new Error('Preferences changed')
+          }
           state.preferences = input.text.trim()
+          state.preferencesRevision = (state.preferencesRevision ?? 0) + 1
           return
         case 'takeover':
           // An old tab must not release a later takeover or inject keys
@@ -180,6 +199,8 @@ export class PersonalAgenda {
                 && existing.repeat === (input.repeat ?? 'once')) return existing
             throw new Error('Plan changed')
           }
+          if (state.retiredPlans?.includes(id) || (!proposed && input.planRemovalRevision !== undefined &&
+              input.planRemovalRevision !== (state.planRemovalRevision ?? 0))) throw new Error('Plan removed')
           const plan = planSchema.parse({
             id, ...schedule(input, now), revision: 0,
             enabled: !proposed, last: proposed ? 'draft' : 'waiting',
@@ -196,8 +217,11 @@ export class PersonalAgenda {
           const version = plan.revision ?? 0
           if ((input.action === 'reschedule' || input.revision !== undefined) && version !== input.revision) throw new Error('Plan changed')
           plan.revision = version + 1
-          if (input.action === 'remove') state.plans.splice(index, 1)
-          else if (input.action === 'reschedule') {
+          if (input.action === 'remove') {
+            retire(state, 'retiredPlans', plan.id)
+            state.planRemovalRevision = (state.planRemovalRevision ?? 0) + 1
+            state.plans.splice(index, 1)
+          } else if (input.action === 'reschedule') {
             if (plan.repeat === 'once' && plan.lastAt !== undefined) throw new Error('Already attempted')
             const next = schedule(input, now)
             if (next.text !== plan.text) {

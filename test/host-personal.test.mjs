@@ -360,6 +360,67 @@ test('two requests for the same creation produce one plan even if the first rece
   await assert.rejects(agenda.edit({ ...submission, text: 'Different' }, now))
 })
 
+test('a delayed create cannot re-arm a removed plan after a restart, even from a legacy form', async () => {
+  const table = new Table()
+  const { service } = fixture(table)
+  const create = { ...item, requestId: crypto.randomUUID(), planRemovalRevision: 0 }
+  const { id } = await service.agenda.edit(create, now)
+  await service.ownerAction({ action: 'remove', id, revision: 0 })
+  const restored = fixture(table).service
+  await assert.rejects(restored.agenda.edit(create, now), /Plan removed/)
+  await assert.rejects(restored.agenda.edit({ ...item, requestId: id }, now), /Plan removed/)
+  await restored.agenda.tick(() => assert.fail('removed plan ran'), now + 70000)
+  const panel = restored.personalState()
+  assert.equal(panel.planRemovalRevision, 1)
+  assert.deepEqual(panel.plans, [])
+  assert.equal(panel.retiredPlans, undefined)
+  assert.ok(!JSON.stringify(table.get('owner')).includes(item.text))
+  const next = { ...create, requestId: crypto.randomUUID(), planRemovalRevision: 1 }
+  await restored.agenda.edit(next, now)
+  assert.equal(restored.personalState().plans[0].id, next.requestId)
+})
+
+test('deletion metadata is bounded and old revisioned forms stay invalid after eviction', async () => {
+  const agenda = new PersonalAgenda(new Table())
+  const first = { ...item, requestId: crypto.randomUUID(), planRemovalRevision: 0 }
+  for (let i = 0; i < 130; i++) {
+    const { id } = await agenda.edit(i ? item : first, now)
+    await agenda.edit({ action: 'remove', id })
+  }
+  assert.equal(agenda.read().retiredPlans.length, 128)
+  assert.ok(!agenda.read().retiredPlans.includes(first.requestId))
+  await assert.rejects(agenda.edit(first, now), /Plan removed/)
+})
+
+test('forget and purge block legacy note replays without exposing deleted content or IDs to the panel', async () => {
+  const { service, personal } = fixture()
+  const note = { action: 'remember', requestId: crypto.randomUUID(), text: 'temporary preference' }
+  const other = { ...note, requestId: crypto.randomUUID() }
+  await service.ownerAction(note)
+  await service.ownerAction({ action: 'forget', ...service.personalState().memories[0] })
+  await service.ownerAction(other)
+  await service.ownerAction({ action: 'clearMemories', memoryRevision: service.personalState().memoryRevision })
+  const restored = fixture(personal).service
+  for (const change of [note, other]) await assert.rejects(restored.ownerAction(change), /Memory changed/)
+  assert.equal(restored.personalState().retiredNotes, undefined)
+  assert.deepEqual(restored.personalState().memories, [])
+  assert.ok(!JSON.stringify(personal.get('owner')).includes(note.text))
+})
+
+test('concurrent preferences edits preserve the winner and allow an idempotent retry', async () => {
+  const { service, personal } = fixture()
+  const input = { action: 'preferences', preferencesRevision: 0, text: 'v1' }
+  const results = await Promise.allSettled([service.ownerAction(input), service.ownerAction({ ...input, text: 'stale' })])
+  assert.deepEqual(results.map(result => result.status), ['fulfilled', 'rejected'])
+  const restored = fixture(personal).service
+  await restored.ownerAction(input)
+  assert.equal(restored.personalState().preferencesRevision, 1)
+  assert.equal(restored.personalState().preferences, 'v1')
+  await restored.ownerAction({ ...input, preferencesRevision: 1, text: 'v2' })
+  await assert.rejects(restored.ownerAction(input))
+  assert.equal(restored.personalState().preferences, 'v2')
+})
+
 test('a renamed plan keeps receipts clearly associated with the previous task', async () => {
   const agenda = new PersonalAgenda(new Table())
   const { id } = await agenda.edit({ ...item, repeat: 'daily' }, now)

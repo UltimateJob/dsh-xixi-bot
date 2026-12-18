@@ -6,7 +6,7 @@ window.__ModuleLoader__.load({
     var exports = module.exports;
     Object.defineProperty(exports, Symbol.toStringTag, { value: "Module" });
     const __react = require("react");
-    globalThis.__DPB_BUILT_AT__ = 1797589968755;
+    globalThis.__DPB_BUILT_AT__ = 1797591007191;
     const __modules = Object.create(null);
     __modules["./constants.cjs"] = function (module, exports, require) {
 "use strict";
@@ -24,7 +24,18 @@ const BOT_CHAT_SLOT = "personal-bot.chat";
 const BOT_SESSION_SOURCE = "personalBotPanel";
 const BOT_SESSION_WAIT_MS = 15000;
 
+// Some DSH Web contexts have getRandomValues but no randomUUID.
+function submissionId(crypto = globalThis.crypto) {
+  if (crypto?.randomUUID) return crypto.randomUUID();
+  if (!crypto?.getRandomValues) return undefined;
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 15) | 64;
+  bytes[8] = (bytes[8] & 63) | 128;
+  return Array.from(bytes, (n, i) => ([4, 6, 8, 10].includes(i) ? "-" : "") + n.toString(16).padStart(2, "0")).join("");
+}
+
 module.exports = Object.freeze({
+  submissionId,
   PANEL_ID,
   LOCALE_NS,
   HEADER_AVATAR_ID,
@@ -961,6 +972,10 @@ const zh = Object.freeze({
   "plan.example": "例如，用中文回复，先说结论。周报只列风险和下一步。",
   "plan.save": "保存偏好",
   "plan.saved": "已保存",
+  "plan.preferencesChanged": "其他窗口已更新偏好。你的草稿仍在上方，当前保存的内容如下。",
+  "plan.preferencesEmpty": "偏好已清空",
+  "plan.useLatest": "采用最新内容",
+  "plan.keepDraft": "继续编辑草稿",
   "plan.shared": "对外写入仍需你确认。",
   "plan.share": "与其他会话共享",
   "plan.new": "交给汐汐跟进",
@@ -1353,6 +1368,10 @@ const en = Object.freeze({
   "plan.example": "For example, lead with the outcome and keep weekly reports brief.",
   "plan.save": "Save preferences",
   "plan.saved": "Saved",
+  "plan.preferencesChanged": "Preferences changed in another window. Your draft is above. The saved version is shown below.",
+  "plan.preferencesEmpty": "Preferences are empty",
+  "plan.useLatest": "Use saved version",
+  "plan.keepDraft": "Keep editing draft",
   "plan.shared": "External changes still require your approval.",
   "plan.share": "Share with other sessions",
   "plan.new": "Ask Xixi to follow up",
@@ -2537,6 +2556,8 @@ module.exports = {
     __modules["./plans.cjs"] = function (module, exports, require) {
 "use strict";
 
+const { submissionId } = require("./constants.cjs");
+
 const dayMs = 86400000;
 const minuteMs = 60000;
 const isoMinute = ms => new Date(ms).toISOString().slice(0, 16);
@@ -2726,12 +2747,18 @@ function createPlans(React) {
       const current = id && plans.find(item => item.id === id);
       const stale = id && (!current || (current.revision ?? 0) !== revision);
       const { due, error } = clock.at(day, time, now);
-      const problem = stale ? "changed" : full && !id ? "full" : error || (text && !text.trim() ? "required" : null);
+      const received = draft.requestId && plans.some(plan => plan.id === draft.requestId);
+      const removed = draft.planRemovalRevision !== undefined && draft.planRemovalRevision !== data.planRemovalRevision;
+      const problem = received ? "received" : removed ? "removed" : stale ? "changed" : full && !id ? "full" : error || (text && !text.trim() ? "required" : null);
       async function submit(event) {
         event.preventDefault();
         if (busy || problem || !text.trim() || due <= Date.now()) return;
         const change = id ? { action: "reschedule", id, revision } : { action: "create" };
         if (draft.requestId) change.requestId = draft.requestId;
+        if (!id && data.planRemovalRevision !== undefined) {
+          change.planRemovalRevision = data.planRemovalRevision;
+          edit({ planRemovalRevision: change.planRemovalRevision });
+        }
         if (await request({ ...change, text: text.trim(), at: new Date(due).toISOString(), repeat })) close();
       }
       function shortcut(key) {
@@ -2831,7 +2858,7 @@ function createPlans(React) {
       draft?.id && plans.some(plan => plan.id === draft.id) ? null : draft ? editor() : h("div", { className: "xp-header" }, zoneLabel,
         button("schedule.create", () => {
           setRemoving(null);
-          const requestId = data.planEditing && globalThis.crypto?.randomUUID?.();
+          const requestId = data.planEditing && submissionId();
           setDraft({ text: "", day: dates.startDay, time: dates.startTime, repeat: "once", requestId });
         }, "xp-new", { disabled: busy || full }, icon("add"))),
       !draft && full && h("p", { className: "xp-note" }, t("schedule.full")),
@@ -2862,6 +2889,8 @@ const zh = {
   "schedule.previous": "修改前",
   "schedule.inactive": "保存后仍需手动启用。",
   "schedule.changed": "计划已变化。请复制要保留的内容，取消后重新编辑。",
+  "schedule.received": "这次提交已收到。请在列表中核对计划，如需修改请编辑原计划。",
+  "schedule.removed": "提交后有计划被删除。请先核对列表，如需重建请复制草稿并新建计划。",
   "schedule.runs": "最近记录",
   "schedule.finished": "本轮已结束",
   "schedule.interrupted": "本轮中断，请检查对话",
@@ -2902,6 +2931,8 @@ const en = {
   "schedule.previous": "Before edit",
   "schedule.inactive": "Saving keeps this plan inactive.",
   "schedule.changed": "This plan changed. Copy any edits you need, cancel and reopen the plan.",
+  "schedule.received": "Your submission was received. Check the list and edit the existing plan if needed.",
+  "schedule.removed": "A plan was removed after submission. Check the list first. To recreate it, copy this draft into a new plan.",
   "schedule.runs": "Recent runs",
   "schedule.finished": "Turn finished",
   "schedule.interrupted": "Turn interrupted. Check chat.",
@@ -3015,8 +3046,12 @@ function createPersonalControls(React) {
         if (!closed) timer = window.setTimeout(refresh, installing.current ? 1200 : 5000);
       }
       void refresh();
+      // Recheck immediately on reconnect without starting another timer chain.
+      const online = () => { if (!closed) void request(null, true); };
+      window.addEventListener?.("online", online);
       return () => {
         closed = true;
+        window.removeEventListener?.("online", online);
         epoch.current++;
         window.clearTimeout(timer);
       };
@@ -3027,7 +3062,7 @@ function createPersonalControls(React) {
   function Controls({ t, state, page }) {
     const { data, busy, error, request } = state;
     const [draft, setDraft] = useState(null);
-    const [saved, setSaved] = useState(false);
+    const [saved, setSaved] = useState(null);
     const action = (key, run, primary = false) => h("button", {
       type: "button", className: primary ? "dpb-personal__primary" : "dpb-char__row-button",
       disabled: busy, onClick: run,
@@ -3039,20 +3074,34 @@ function createPersonalControls(React) {
       t(error === "change" ? "plan.changeUnconfirmed" : "plan.error"), " ", action("refresh", () => request())) : null;
     if (!data) return alert || note(t("detail.results.loading"));
     if (page === "settings") {
-      const changed = draft !== null && draft !== data.preferences;
+      const changed = draft !== null && draft.text !== data.preferences;
+      const conflict = changed && draft.revision !== data.preferencesRevision;
       return h(React.Fragment, null, alert, section(
         h("div", { className: "dpb-char__section-head" },
           heading("preferences"),
-          saved ? h("span", { role: "status", className: "dpb-char__note" }, t("plan.saved")) : null),
+          saved === data.preferences && saved !== null ? h("span", { role: "status", className: "dpb-char__note" }, t("plan.saved")) : null),
         h("textarea", { rows: 3, maxLength: 2000, "aria-label": t("plan.preferences"),
-          disabled: busy && changed, value: draft ?? data.preferences, placeholder: t("plan.example"),
-          onChange: e => { setDraft(e.target.value); setSaved(false); } }),
+          disabled: busy && changed, value: draft?.text ?? data.preferences, placeholder: t("plan.example"),
+          onChange: e => {
+            const text = e.target.value;
+            setDraft(text === data.preferences ? null : { text, revision: draft ? draft.revision : data.preferencesRevision });
+            setSaved(null);
+          } }),
+        conflict ? h("div", { role: "alert" },
+          note(t("plan.preferencesChanged")),
+          h("p", { className: "dpb-char__note", style: { whiteSpace: "pre-wrap", overflowWrap: "anywhere" } },
+            data.preferences || t("plan.preferencesEmpty")),
+          h("div", { className: "dpb-char__section-head" },
+            action("useLatest", () => setDraft(null)),
+            action("keepDraft", () => setDraft({ ...draft, revision: data.preferencesRevision })))) :
         changed ? h("div", { className: "dpb-char__section-head" },
           note(t("plan.hint")),
           action("save", async () => {
-            if (await request({ action: "preferences", text: draft })) {
+            const change = { action: "preferences", text: draft.text };
+            if (draft.revision !== undefined) change.preferencesRevision = draft.revision;
+            if (await request(change)) {
               setDraft(null);
-              setSaved(true);
+              setSaved(draft.text.trim());
             }
           }, true)) : null,
       ));
@@ -3382,6 +3431,8 @@ module.exports = { createActivity };
     __modules["./memory.cjs"] = function (module, exports, require) {
 "use strict";
 
+const { submissionId } = require("./constants.cjs");
+
 const style = `
 .wl-group.xx-memory[data-activity=memory] {
   position: relative; padding: 11px 13px 8px; color: var(--xx-ink);
@@ -3499,7 +3550,7 @@ function createMemory(React, stamp) {
       dismiss();
       setFailed(!await state.request(input));
     }
-    const add = () => edit({ text: "", requestId: globalThis.crypto?.randomUUID?.(), memoryRevision });
+    const add = () => edit({ text: "", requestId: submissionId(), memoryRevision });
     const control = (label, onClick, disabled, className = "wl-link") =>
       h("button", { type: "button", className, onClick, disabled: state.busy || disabled }, t(label));
     const entry = note => h("button", { type: "button", key: note.id, className: "xm-item", onClick: () => edit(note), title: t("feed.edit") },
@@ -7137,6 +7188,22 @@ function createComponents(store) {
     const hasActiveTasks = activeTasks.length > 0;
     const awaitingStatus = hasActiveTasks || results.some(result => result.deliveryPending);
     const characterStalled = (snapshot.characterFailures || 0) >= STATUS_POLL_MAX_FAILURES;
+    useEffect(() => {
+      if (!active || typeof window === "undefined" || !window.addEventListener) return;
+      // A network transition is an opportunity for a read, never permission
+      // to retry onboarding, a cloud action, or any other POST.
+      const online = () => {
+        const current = store.getSnapshot();
+        if (current.ensuring || current.ensureError) return;
+        if (current.phase === "error" && (["network", "timeout"].includes(current.error?.code)
+          || current.error?.status >= 500)) requestStateCheck();
+        else if (detailOpen && current.phase === "ready" && current.characterPhase === "error") {
+          void store.loadCharacterStatus();
+        }
+      };
+      window.addEventListener("online", online);
+      return () => window.removeEventListener?.("online", online);
+    }, [active, detailOpen]);
     useEffect(() => {
       if (!active || !detailOpen || !awaitingStatus || characterStalled) return undefined;
       let cancelled = false;

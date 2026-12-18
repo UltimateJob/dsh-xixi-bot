@@ -2528,6 +2528,22 @@ function createComponents(store) {
     const awaitingStatus = hasActiveTasks || results.some(result => result.deliveryPending);
     const characterStalled = (snapshot.characterFailures || 0) >= STATUS_POLL_MAX_FAILURES;
     useEffect(() => {
+      if (!active || typeof window === "undefined" || !window.addEventListener) return;
+      // A network transition is an opportunity for a read, never permission
+      // to retry onboarding, a cloud action, or any other POST.
+      const online = () => {
+        const current = store.getSnapshot();
+        if (current.ensuring || current.ensureError) return;
+        if (current.phase === "error" && (["network", "timeout"].includes(current.error?.code)
+          || current.error?.status >= 500)) requestStateCheck();
+        else if (detailOpen && current.phase === "ready" && current.characterPhase === "error") {
+          void store.loadCharacterStatus();
+        }
+      };
+      window.addEventListener("online", online);
+      return () => window.removeEventListener?.("online", online);
+    }, [active, detailOpen]);
+    useEffect(() => {
       if (!active || !detailOpen || !awaitingStatus || characterStalled) return undefined;
       let cancelled = false;
       let timer = null;

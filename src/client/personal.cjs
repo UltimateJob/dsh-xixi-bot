@@ -76,8 +76,12 @@ function createPersonalControls(React) {
         if (!closed) timer = window.setTimeout(refresh, installing.current ? 1200 : 5000);
       }
       void refresh();
+      // Recheck immediately on reconnect without starting another timer chain.
+      const online = () => { if (!closed) void request(null, true); };
+      window.addEventListener?.("online", online);
       return () => {
         closed = true;
+        window.removeEventListener?.("online", online);
         epoch.current++;
         window.clearTimeout(timer);
       };
@@ -88,7 +92,7 @@ function createPersonalControls(React) {
   function Controls({ t, state, page }) {
     const { data, busy, error, request } = state;
     const [draft, setDraft] = useState(null);
-    const [saved, setSaved] = useState(false);
+    const [saved, setSaved] = useState(null);
     const action = (key, run, primary = false) => h("button", {
       type: "button", className: primary ? "dpb-personal__primary" : "dpb-char__row-button",
       disabled: busy, onClick: run,
@@ -100,20 +104,34 @@ function createPersonalControls(React) {
       t(error === "change" ? "plan.changeUnconfirmed" : "plan.error"), " ", action("refresh", () => request())) : null;
     if (!data) return alert || note(t("detail.results.loading"));
     if (page === "settings") {
-      const changed = draft !== null && draft !== data.preferences;
+      const changed = draft !== null && draft.text !== data.preferences;
+      const conflict = changed && draft.revision !== data.preferencesRevision;
       return h(React.Fragment, null, alert, section(
         h("div", { className: "dpb-char__section-head" },
           heading("preferences"),
-          saved ? h("span", { role: "status", className: "dpb-char__note" }, t("plan.saved")) : null),
+          saved === data.preferences && saved !== null ? h("span", { role: "status", className: "dpb-char__note" }, t("plan.saved")) : null),
         h("textarea", { rows: 3, maxLength: 2000, "aria-label": t("plan.preferences"),
-          disabled: busy && changed, value: draft ?? data.preferences, placeholder: t("plan.example"),
-          onChange: e => { setDraft(e.target.value); setSaved(false); } }),
+          disabled: busy && changed, value: draft?.text ?? data.preferences, placeholder: t("plan.example"),
+          onChange: e => {
+            const text = e.target.value;
+            setDraft(text === data.preferences ? null : { text, revision: draft ? draft.revision : data.preferencesRevision });
+            setSaved(null);
+          } }),
+        conflict ? h("div", { role: "alert" },
+          note(t("plan.preferencesChanged")),
+          h("p", { className: "dpb-char__note", style: { whiteSpace: "pre-wrap", overflowWrap: "anywhere" } },
+            data.preferences || t("plan.preferencesEmpty")),
+          h("div", { className: "dpb-char__section-head" },
+            action("useLatest", () => setDraft(null)),
+            action("keepDraft", () => setDraft({ ...draft, revision: data.preferencesRevision })))) :
         changed ? h("div", { className: "dpb-char__section-head" },
           note(t("plan.hint")),
           action("save", async () => {
-            if (await request({ action: "preferences", text: draft })) {
+            const change = { action: "preferences", text: draft.text };
+            if (draft.revision !== undefined) change.preferencesRevision = draft.revision;
+            if (await request(change)) {
               setDraft(null);
-              setSaved(true);
+              setSaved(draft.text.trim());
             }
           }, true)) : null,
       ));

@@ -3,6 +3,7 @@ import test from 'node:test'
 import { createClock } from '../src/client/plans.cjs'
 import translations from '../src/client/plans-locales.cjs'
 import { createPersonalControls } from '../src/client/personal.cjs'
+import constants from '../src/client/constants.cjs'
 
 const now = Date.parse('2026-12-27T17:57:32Z')
 
@@ -199,6 +200,35 @@ test('delivery, turn completion and interrupted history stay distinct', async t 
     assert.ok(ui.text().includes(key), key)
   }
   assert.equal(render([{ ...plan, repeat: 'once', enabled: false }], true).button('schedule.edit'), undefined)
+})
+
+test('forms keep UUIDs in Web contexts with only getRandomValues', () => {
+  const crypto = { getRandomValues: bytes => bytes.fill(255) }
+  assert.equal(constants.submissionId(crypto), 'ffffffff-ffff-4fff-bfff-ffffffffffff')
+  assert.equal(constants.submissionId({}), undefined)
+})
+
+test('a plan form with a lost acknowledgement notices saved or deleted plans before retry', async t => {
+  t.mock.method(Date, 'now', () => now)
+  const ui = render([], true)
+  ui.state.data.planRemovalRevision = 0
+  await ui.click('schedule.create')
+  ui.change('textarea', 'Weekly report')
+  ui.state.fail = true
+  await ui.submit()
+  const change = ui.calls[0]
+  assert.equal(change.planRemovalRevision, 0)
+  ui.state.data.plans.push({ id: change.requestId, text: change.text, due: Date.parse(change.at), enabled: true, repeat: 'once', last: 'waiting' })
+  ui.change('textarea', 'Updated draft')
+  assert.ok(ui.text().includes('schedule.received'))
+  await ui.submit()
+  ui.state.data.plans.pop()
+  ui.state.data.planRemovalRevision++
+  ui.change('textarea', 'Keep this draft')
+  assert.ok(ui.text().includes('schedule.removed'))
+  assert.equal(ui.field('textarea').value, 'Keep this draft')
+  await ui.submit()
+  assert.equal(ui.calls.length, 1)
 })
 
 test('retrying an ambiguous creation keeps the request ID, reopening starts a fresh one', async t => {

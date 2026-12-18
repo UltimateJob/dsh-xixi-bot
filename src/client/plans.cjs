@@ -1,5 +1,7 @@
 "use strict";
 
+const { submissionId } = require("./constants.cjs");
+
 const dayMs = 86400000;
 const minuteMs = 60000;
 const isoMinute = ms => new Date(ms).toISOString().slice(0, 16);
@@ -189,12 +191,18 @@ function createPlans(React) {
       const current = id && plans.find(item => item.id === id);
       const stale = id && (!current || (current.revision ?? 0) !== revision);
       const { due, error } = clock.at(day, time, now);
-      const problem = stale ? "changed" : full && !id ? "full" : error || (text && !text.trim() ? "required" : null);
+      const received = draft.requestId && plans.some(plan => plan.id === draft.requestId);
+      const removed = draft.planRemovalRevision !== undefined && draft.planRemovalRevision !== data.planRemovalRevision;
+      const problem = received ? "received" : removed ? "removed" : stale ? "changed" : full && !id ? "full" : error || (text && !text.trim() ? "required" : null);
       async function submit(event) {
         event.preventDefault();
         if (busy || problem || !text.trim() || due <= Date.now()) return;
         const change = id ? { action: "reschedule", id, revision } : { action: "create" };
         if (draft.requestId) change.requestId = draft.requestId;
+        if (!id && data.planRemovalRevision !== undefined) {
+          change.planRemovalRevision = data.planRemovalRevision;
+          edit({ planRemovalRevision: change.planRemovalRevision });
+        }
         if (await request({ ...change, text: text.trim(), at: new Date(due).toISOString(), repeat })) close();
       }
       function shortcut(key) {
@@ -294,7 +302,7 @@ function createPlans(React) {
       draft?.id && plans.some(plan => plan.id === draft.id) ? null : draft ? editor() : h("div", { className: "xp-header" }, zoneLabel,
         button("schedule.create", () => {
           setRemoving(null);
-          const requestId = data.planEditing && globalThis.crypto?.randomUUID?.();
+          const requestId = data.planEditing && submissionId();
           setDraft({ text: "", day: dates.startDay, time: dates.startTime, repeat: "once", requestId });
         }, "xp-new", { disabled: busy || full }, icon("add"))),
       !draft && full && h("p", { className: "xp-note" }, t("schedule.full")),
