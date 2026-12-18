@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict'
 import { spawn, execFile } from 'node:child_process'
 import { once } from 'node:events'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
@@ -15,7 +15,7 @@ import { loginAndFetchHtml, parseBootGraph } from './dev-verify-web.mjs'
 const root = fileURLToPath(new URL('../', import.meta.url))
 const execute = promisify(execFile)
 
-async function smoke(cli, previous) {
+async function smoke(cli, previous, channel) {
   const home = await mkdtemp(join(tmpdir(), 'xixi-compat-'))
   const options = { cwd: home, env: { PATH: process.env.PATH, HOME: home, DSH_HOME: home } }
   let web
@@ -42,7 +42,7 @@ async function smoke(cli, previous) {
     const entry = parseBootGraph(html).entries.find(item => item.id === 'dsh-xixi-bot')
     assert.ok(entry, 'Xixi missing from client graph')
     const { origin } = new URL(launch)
-    async function request(path, change) {
+    async function request(path, change, expected = 200) {
       const url = new URL(path, origin)
       assert.equal(url.origin, origin)
       const response = await fetch(url, {
@@ -50,16 +50,44 @@ async function smoke(cli, previous) {
         headers: { cookie: cookieHeader, origin, 'content-type': 'application/json' },
         body: change ? JSON.stringify(change) : undefined,
       })
-      assert.equal(response.status, 200, path)
+      assert.equal(response.status, expected, path)
       return response
     }
     assert.ok((await (await request(entry.url)).text()).includes('我的汐汐'), 'Unexpected client bundle')
-    const api = async (path, change) => (await request('/api/personal-bot/' + path, change)).json()
+    const api = async (path, change, expected) => (await request('/api/personal-bot/' + path, change, expected)).json()
     return api
   }
   try {
     const version = (await execute(cli, ['--version'], options)).stdout.trim()
     console.log('Testing DSH', version)
+    if (channel) {
+      // Exercise the installation commands users see, independently of the
+      // checkout being tested. A newly released DSH can break a stable plugin.
+      const [plugin] = JSON.parse(await readFile(join(root, 'index.json'), 'utf8')).plugins
+      const release = plugin.versions[0].version
+      assert.equal(plugin.name, 'dsh-xixi-bot')
+      assert.match(release, /^\d+\.\d+\.\d+$/)
+      const args = channel === 'npm'
+        ? ['dsh-xixi-bot@' + release, '--registry=https://registry.npmjs.org/']
+        : ['git+https://github.com/UltimateJob/dsh-xixi-bot.git#v' + release]
+      console.log('Installing published', channel, release)
+      await execute(cli, ['plugin', '--profile', 'web', 'add', ...args], { ...options, timeout: 150000 })
+      const manifest = JSON.parse(await readFile(join(home, 'profiles/web/node_modules/dsh-xixi-bot/package.json'), 'utf8'))
+      assert.equal(manifest.name, plugin.name)
+      assert.equal(manifest.version, release)
+      const api = await start()
+      assert.equal((await api('bot')).state, 'none')
+      const first = await api('bot/ensure', {})
+      assert.equal(first.state, 'ready')
+      assert.ok(first.bot.sessionId)
+      await stop()
+      const next = await start()
+      const reopened = await next('bot/ensure', {})
+      assert.equal(reopened.created, false)
+      assert.equal(reopened.bot.sessionId, first.bot.sessionId)
+      console.log('Passed published', channel, 'installation, first open and restart')
+      return
+    }
     const source = process.env.XIXI_TEST_PACKAGE || 'link:' + root
     if (previous) {
       await execute(cli, ['plugin', '--profile', 'web', 'add', resolve(previous)], { ...options, timeout: 120000 })
@@ -98,12 +126,18 @@ async function smoke(cli, previous) {
     const emptyNotices = { ok: true, tasks: [], plans: [], approvals: [] }
     assert.deepEqual(await api('notices'), emptyNotices)
     assert.ok(Array.isArray((await api('connectors')).connectors))
-    const bot = await api('bot/ensure', {})
+    const starts = await Promise.all(Array.from({ length: 8 }, () => api('bot/ensure', {})))
+    const bot = starts[0]
+    assert.ok(starts.every(result => result.state === 'ready' && result.bot.sessionId === bot.bot.sessionId))
     assert.equal(bot.state, 'ready', bot.code)
     assert.equal(bot.created, true)
     assert.equal((await api('bot/ensure', {})).bot.sessionId, bot.bot.sessionId)
     assert.equal((await api('bot')).state, 'ready')
-    await api('personal', { action: 'preferences', text: 'compatibility test' })
+    const initial = await api('personal')
+    const prefs = { action: 'preferences', text: 'compatibility test', preferencesRevision: initial.preferencesRevision }
+    await api('personal', prefs)
+    await api('personal', { ...prefs, text: 'stale window' }, 400)
+    await api('personal', prefs)
     const panel = await api('personal')
     assert.deepEqual(panel.projects, [])
     assert.equal(panel.preferences, 'compatibility test')
@@ -176,6 +210,18 @@ async function smoke(cli, previous) {
     assert.equal(cleared.autoMemory, false)
     const removed = await api('personal', { action: 'remove', id: plan.id, revision: updated.plans[0].revision })
     assert.equal(removed.plans.length, 0)
+    // Simulate an older tab replaying the original POST after a disconnection.
+    await stop()
+    api = await start()
+    await api('personal', create, 400)
+    await api('personal', note, 400)
+    const erased = await api('personal')
+    assert.deepEqual(erased.plans, [])
+    assert.deepEqual(erased.memories, [])
+    assert.equal(erased.preferences, prefs.text)
+    assert.equal(erased.retiredPlans, undefined)
+    assert.equal(erased.retiredNotes, undefined)
+    console.log('Passed concurrent first open, conflicting preferences and delayed POST after deletion and restart')
     const next = await api('personal', { action: 'cloud', target, cloudSession: first.cloudSession })
     assert.notEqual(next.cloudSession, first.cloudSession)
     const stale = await api('cloud', { type: 'key', key: 'Tab', cloudSession: first.cloudSession })
@@ -190,8 +236,14 @@ async function smoke(cli, previous) {
 }
 
 const launchers = process.argv.slice(2)
-if (!launchers.length && !process.env.NODE_TEST_CONTEXT) console.log('Usage: node scripts/check-compat.mjs /path/to/dsh [/other/dsh ...]')
+const published = launchers[0] === '--published'
+if (published) launchers.shift()
+if (!launchers.length && !process.env.NODE_TEST_CONTEXT) console.log('Usage: node scripts/check-compat.mjs [--published] /path/to/dsh [/other/dsh ...]')
 for (const path of launchers) {
+  if (published) {
+    for (const channel of ['npm', 'git']) await smoke(resolve(path), null, channel)
+    continue
+  }
   await smoke(resolve(path))
   if (process.env.XIXI_UPGRADE_FROM) await smoke(resolve(path), process.env.XIXI_UPGRADE_FROM)
 }

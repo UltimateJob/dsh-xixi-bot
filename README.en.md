@@ -137,6 +137,9 @@ For an already prepared desktop, verify the host key using OpenSSH on the DSH ho
 
 ## Privacy and limits
 
+- On the main branch, reconnecting triggers status reads. Check the list and conversation before resubmitting an interrupted request. If two windows edit preferences, the second editor can compare the saved version with their draft.
+- To reject delayed requests from older clients, the local store keeps the last 128 removed plan IDs and 128 removed manual note IDs. These random IDs contain no text. New forms also check revisions. Legacy submissions without a request ID cannot be reliably deduplicated.
+
 - Screenshots, command output and memories may enter model context and session history. Remote privileges depend on the SSH account. Takeover blocks new managed actions. It cannot isolate other host tools or stop work already dispatched.
 - Use a trusted, single-owner DSH environment. Ordinary sessions are in scope by default. Restrict access with `allowedWorkspaceIds` and `allowedTargetSessionIds` in the `personal-bot-host` configuration in `cordis.patch.yml`.
 - The plugin stores connector credentials, memory, preferences, plans and tasks in DSH storage without additional encryption. Protect the DSH configuration directory and access links. Use least-privilege tokens and enter credentials in the settings panel.
