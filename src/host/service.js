@@ -81,6 +81,17 @@ const TARGET_ERROR_MESSAGES = {
   [ERROR_CODES.TASK_NOT_FOUND]: 'task was not found',
 }
 
+// Bound only the operation itself. A timed-out lookup must never acquire a
+// continuation that sends a message. A timed-out send has an unknown outcome.
+async function boundedHostCall(promise, timeoutMs = 15000) {
+  let timer
+  try {
+    return await Promise.race([promise, new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error('Host response timed out')), timeoutMs)
+    })])
+  } finally { clearTimeout(timer) }
+}
+
 function iso(ms) {
   return typeof ms === 'number' && Number.isFinite(ms) ? new Date(ms).toISOString() : null
 }
@@ -322,25 +333,20 @@ export class PersonalBotService {
   async deliverPlan(plan, resolveTimeoutMs = 15000) {
     const id = this.registeredBot()?.sessionId
     if (!id || this._disposed || this._isArchived(id)) return false
-    let agent, timer
+    let agent
     try {
-      // Only race resolution. A late agent must never dispatch the old plan.
-      const found = await Promise.race([
-        this.ctx.sessionController.resolveAgent(id),
-        new Promise(resolve => { timer = setTimeout(resolve, resolveTimeoutMs) }),
-      ])
+      const found = await boundedHostCall(this.ctx.sessionController.resolveAgent(id), resolveTimeoutMs)
       agent = found?.agent
     } catch { return false }
-    finally { clearTimeout(timer) }
     if (!agent || this._disposed || this._hiding || this._isArchived(id) || !this.isRegisteredBot(agent)) return false
     // Owner changes made during session resolution supersede this delivery.
     const current = this.agenda.read().plans.find(item => item.id === plan.id)
     if (!current || current.revision !== plan.revision) return false
-    await agent.followup(createTextUserMessage({
+    await boundedHostCall(agent.followup(createTextUserMessage({
       id: plan.runs[0].messageId,
       source: { kind: 'personal-bot/schedule' },
       text: '用户已设置的定时事项。只执行以下事项，外发或破坏性操作仍须用户确认。\n' + plan.text,
-    }))
+    })))
     return true
   }
 
@@ -1927,7 +1933,7 @@ export class PersonalBotService {
     let record = this.ctx.agents?.get?.(before.targetSessionId)?.session
     if (!record) {
       try {
-        record = (await this._listSessionRecords()).find(row => String(row.header.id) === before.targetSessionId)
+        record = (await boundedHostCall(this._listSessionRecords())).find(row => String(row.header.id) === before.targetSessionId)
       } catch {
         // Leave the task queued for reconciliation, without stalling other targets.
         return
@@ -1970,7 +1976,7 @@ export class PersonalBotService {
 
     let found
     try {
-      found = await this.ctx.sessionController.resolveAgent(targetId)
+      found = await boundedHostCall(this.ctx.sessionController.resolveAgent(targetId))
     } catch (error) {
       await this._failTask(taskId, this._describeResolveFailure(error))
       return
@@ -1996,7 +2002,7 @@ export class PersonalBotService {
     try {
       withBaseline = await this.tasks.update(taskId, current => {
         if (current.state !== 'dispatching') return current
-        return { ...current, baselineSeq, messageId: message.id, updatedAt: Date.now() }
+        return { ...current, baselineSeq, messageId: message.id, senderSessionId: task.botSessionId, updatedAt: Date.now() }
       })
     } catch (error) {
       this._log('warn', `could not record delivery baseline: ${String(error?.message ?? error)}`)
@@ -2009,7 +2015,7 @@ export class PersonalBotService {
     if (!eligible(agent.session, agent)) return this._failTask(taskId, 'target session is unavailable or no longer allowed')
     if (agent.status === 'running') return this._requeueTask(taskId)
     try {
-      agent.steer(message)
+      await boundedHostCall(agent.steer(message))
     } catch (error) {
       this._log('warn', `steering the target session failed: ${String(error?.message ?? error)}`)
       await this._failTask(
@@ -2148,7 +2154,7 @@ export class PersonalBotService {
 
     if (event.type === 'turn/start') return
     if (event.type === 'user/message' && event.data?.id !== task.messageId) return
-    const { events } = await this.ctx.sessionQuery.readSession(targetId)
+    const { events } = await boundedHostCall(this.ctx.sessionQuery.readSession(targetId))
     const start = claimedTurn(events, task)
     if (!start) return
     const turn = start.data.turn
@@ -2246,7 +2252,7 @@ export class PersonalBotService {
   _scheduleNotification(taskId) {
     // While the Bot identity is switching, notifications stay pending and
     // resume once the hidden Session is registered.
-    if (this._hiding) return
+    if (this._disposed || this._hiding) return
     void this._notifyTask(taskId).catch(error => {
       this._log('warn', `task notification failed: ${String(error?.message ?? error)}`)
     })
@@ -2272,7 +2278,7 @@ export class PersonalBotService {
   }
 
   async _notifyTask(taskId) {
-    if (this._notifyInFlight.has(taskId)) return
+    if (this._disposed || this._notifyInFlight.has(taskId)) return
     this._notifyInFlight.add(taskId)
     try {
       let task
@@ -2292,16 +2298,23 @@ export class PersonalBotService {
         await this._markNotification(taskId, 'failed', { notificationError: 'refused to notify the Bot from itself' })
         return
       }
+      // Persist the receipt identity before followup so recovery can distinguish
+      // a lost acknowledgement from a receipt that never reached the Bot.
+      const message = createAgentTextMessage({
+        senderSessionId: task.targetSessionId,
+        text: formatTaskNotification(task, { maxResultChars: this.config.limits.maxResultChars }),
+      })
       const sending = await this.tasks.update(taskId, current => {
         if (current.notificationStatus !== 'pending') return current
         return {
           ...current,
           notificationStatus: 'sending',
+          notificationMessageId: message.id,
           notificationAttemptedAt: Date.now(),
           updatedAt: Date.now(),
         }
       })
-      if (sending.notificationStatus !== 'sending') return
+      if (sending.notificationStatus !== 'sending' || sending.notificationMessageId !== message.id) return
 
       // The Bot identity may move while this notification is in flight; a move
       // never starts while a notification is, so one re-read is enough.
@@ -2317,7 +2330,7 @@ export class PersonalBotService {
       }
       let found
       try {
-        found = await this.ctx.sessionController.resolveAgent(current.sessionId)
+        found = await boundedHostCall(this.ctx.sessionController.resolveAgent(current.sessionId))
       } catch (error) {
         await this._markNotification(taskId, 'failed', {
           notificationError: `Bot session could not be resumed (${typeof error?.code === 'string' ? error.code : 'unknown'})`,
@@ -2341,16 +2354,13 @@ export class PersonalBotService {
         await this._markNotification(taskId, 'failed', { notificationError: 'Bot session is archived' })
         return
       }
-      if (this._effectivePresetForAgent(agent) !== BOT_PRESET_ID) {
-        await this._markNotification(taskId, 'failed', { notificationError: 'Bot session no longer uses the personal-bot preset' })
+      if (this._disposed) return
+      if (agent.id !== current.sessionId || !this.isRegisteredBot(agent)) {
+        await this._markNotification(taskId, 'failed', { notificationError: 'The registered Bot session changed' })
         return
       }
-      const text = formatTaskNotification(sending, {
-        maxResultChars: this.config.limits.maxResultChars,
-      })
-      const message = createAgentTextMessage({ senderSessionId: sending.targetSessionId, text })
       try {
-        agent.followup(message)
+        await boundedHostCall(agent.followup(message))
       } catch (error) {
         this._log('warn', `could not deliver task notification: ${String(error?.message ?? error)}`)
         await this._markNotification(taskId, 'failed', { notificationError: 'Bot session did not accept the notification' })
@@ -2368,40 +2378,42 @@ export class PersonalBotService {
 
   async recover() {
     const sessionId = this.registeredBot()?.sessionId
+    // Share a single snapshot across plan recovery and interrupted receipts.
+    // A notification is confirmed only by its own message from its target.
+    let snapshot
+    const history = () => snapshot ??= boundedHostCall(this.ctx.sessionQuery.readSession(sessionId))
+      .then(result => result.events)
     if (sessionId) {
-      await this.agenda.recoverRuns(async () => (await this.ctx.sessionQuery.readSession(sessionId)).events)
+      await this.agenda.recoverRuns(history)
         .catch(() => this._log('warn', 'Could not reconcile schedule receipts'))
     }
-    const tasks = this._allTasks()
-    for (const task of tasks) {
+    let receipts
+    for (const task of this._allTasks()) {
       if (this._disposed) return
-      if (task.state === 'dispatching') {
-        await this._forceTerminal(
-          task.taskId,
-          'unknown',
-          'the host restarted while delivery was in progress; the delivery outcome is unknown and the task will not be retried',
-        )
-        continue
-      }
-      if (task.state === 'delivered' || task.state === 'running') {
+      if (isInFlightState(task.state)) {
         await this._recoverInFlight(task)
         continue
       }
-      if (isTerminalState(task.state) && task.notificationStatus === 'sending') {
-        try {
-          await this.tasks.update(task.taskId, current => {
-            if (current.notificationStatus !== 'sending') return current
-            return {
-              ...current,
-              notificationStatus: 'failed',
-              notificationError: 'notification delivery was interrupted by a restart',
-              updatedAt: Date.now(),
+      if (!isTerminalState(task.state) || task.notificationStatus !== 'sending') continue
+      if (sessionId && task.botSessionId === sessionId && task.notificationMessageId) {
+        if (!receipts) {
+          receipts = new Map()
+          const events = await history().catch(() => [])
+          for (const { type, data, surfaceOp } of events) {
+            if (type === 'user/message' && (surfaceOp === undefined || surfaceOp === 'append')
+              && data?.source?.kind === 'agent-message' && data.id) {
+              receipts.set(data.id, data.source.senderSessionId)
             }
-          })
-        } catch {
-          // Left for the next startup.
+          }
+        }
+        if (receipts.get(task.notificationMessageId) === task.targetSessionId) {
+          await this._markNotification(task.taskId, 'sent')
+          continue
         }
       }
+      await this._markNotification(task.taskId, 'failed', {
+        notificationError: 'notification delivery was interrupted by a restart',
+      })
     }
   }
 
@@ -2426,13 +2438,13 @@ export class PersonalBotService {
   async _recoverInFlight(task, liveCheck = false) {
     const targetId = task.targetSessionId
     const baseline = task.baselineSeq
-    if (typeof baseline !== 'number') {
+    if (!Number.isInteger(baseline) || (task.state === 'dispatching' && !task.messageId)) {
       await this._forceTerminal(task.taskId, 'unknown', 'the delivery baseline was not recorded; completion is unknown')
       return
     }
     let snapshot
     try {
-      snapshot = await this.ctx.sessionQuery.readSession(targetId)
+      snapshot = await boundedHostCall(this.ctx.sessionQuery.readSession(targetId))
     } catch {
       if (liveCheck) return
       await this._forceTerminal(task.taskId, 'unknown', 'the target session could not be inspected after restart; completion is unknown')
@@ -2446,7 +2458,7 @@ export class PersonalBotService {
     const first = claimedTurn(events, task)
     if (!first) {
       const expired = Date.now() - (task.deliveredAt ?? task.updatedAt) >= 300_000
-      if (task.state === 'running' || expired) {
+      if (task.state === 'dispatching' || task.state === 'running' || expired) {
         await this._forceTerminal(task.taskId, 'unknown', 'No matching message was confirmed. Check the target before retrying.')
       }
       return
@@ -2549,11 +2561,7 @@ export class PersonalBotService {
           await this._withTargetLock(task.targetSessionId, async () => {
             const latest = this.tasks.get(task.taskId)
             if (!latest || !isInFlightState(latest.state)) return
-            if (latest.state === 'dispatching') {
-              await this._forceTerminal(task.taskId, 'unknown', 'Delivery interrupted. Check the target before retrying.')
-            } else {
-              await this._recoverInFlight(latest, true)
-            }
+            await this._recoverInFlight(latest, true)
           })
         }
         if (this.tasks.get(task.taskId)?.notificationStatus === 'pending') this._scheduleNotification(task.taskId)

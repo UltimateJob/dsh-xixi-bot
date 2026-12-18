@@ -1594,3 +1594,91 @@ test('restart and live events never credit an unrelated turn, even after a misse
   assert.equal(tasks.get('one').state, 'unknown')
   assert.equal(state.steerCalls.length, 0)
 })
+
+test('a crash after steer recovers the exact result, including after moving the Bot session', async () => {
+  const dispatch = { state: 'dispatching', messageId: 'delivery', baselineSeq: 10, senderSessionId: 'old-bot' }
+  for (const invalid of ['wrong sender', 'replacement', 'manual input', null]) {
+    const { service, state, tasks, addSession } = createHarness({
+      initialTasks: { work: makeTaskRecord({ id: 'work', ...dispatch }) },
+    })
+    addSession({ id: 'target-1', workspaceId: 'ws-1' })
+    const source = { kind: invalid === 'manual input' ? 'user' : 'agent-message',
+      senderSessionId: invalid === 'wrong sender' ? 'other' : 'old-bot' }
+    state.logs.set('target-1', [
+      { type: 'turn/start', seq: 11, data: { turn: 2 } },
+      { type: 'user/message', seq: 12, data: { id: 'delivery', source },
+        surfaceOp: invalid === 'replacement' ? { op: 'replace' } : 'append' },
+      { type: 'assistant/message', seq: 13, data: { turn: 2, message: { content: [{ type: 'text', text: 'verified' }] } } },
+      { type: 'turn/end', seq: 14, data: { turn: 2, reason: { kind: 'completed' } } },
+    ])
+    await service.recover()
+    assert.equal(tasks.get('work').state, invalid ? 'unknown' : 'completed')
+    assert.equal(tasks.get('work').resultText, invalid ? null : 'verified')
+    assert.equal(tasks.get('work').notificationStatus, 'pending')
+    assert.equal(state.steerCalls.length, 0)
+  }
+})
+
+test('receipt identity survives a lost acknowledgement and only the exact target can confirm it', async () => {
+  const { service, state, tasks } = createHarness({
+    initialTasks: { work: makeTaskRecord({ id: 'work', state: 'completed', notificationStatus: 'pending' }) },
+  })
+  const followup = Promise.withResolvers()
+  const entered = Promise.withResolvers()
+  state.agents.get('bot-session').followup = message => { entered.resolve(message); return followup.promise }
+  const sending = service._notifyTask('work')
+  const message = await entered.promise
+  const snapshot = structuredClone(tasks.get('work'))
+  assert.equal(snapshot.notificationStatus, 'sending')
+  assert.equal(snapshot.notificationMessageId, message.id)
+  followup.resolve()
+  await sending
+  for (const match of ['exact', 'wrong sender', 'unrelated', 'missing']) {
+    const reload = createHarness({ initialTasks: { work: snapshot } })
+    const data = structuredClone(message)
+    if (match === 'wrong sender') data.source.senderSessionId = 'elsewhere'
+    if (match === 'unrelated') data.id = 'another'
+    reload.state.logs.set('bot-session', match === 'missing' ? [] : [{ type: 'user/message', data }])
+    await reload.service.recover()
+    await reload.service.reconcile()
+    assert.equal(reload.tasks.get('work').notificationStatus, match === 'exact' ? 'sent' : 'failed')
+    assert.deepEqual(reload.state.followups, [])
+  }
+})
+
+test('a stuck lookup releases the dispatch queue and a late resolution cannot deliver', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const { service, state, tasks, addSession } = createHarness({ initialTasks: {
+    a: makeTaskRecord({ id: 'a' }), b: makeTaskRecord({ id: 'b', targetSessionId: 'target-2' }),
+  } })
+  const gate = Promise.withResolvers()
+  state.resolveGates.set('target-1', gate)
+  for (const id of ['target-1', 'target-2']) addSession({ id, workspaceId: 'ws-1' })
+  const pump = service.pump()
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(tasks.get('a').state, 'dispatching')
+  t.mock.timers.tick(15001)
+  await pump
+  gate.resolve()
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(tasks.get('a').state, 'failed')
+  assert.equal(tasks.get('b').state, 'delivered')
+  assert.deepEqual(state.steerCalls.map(call => call.sessionId), ['target-2'])
+})
+
+test('losing the registered Bot while resuming a receipt prevents late delivery', async () => {
+  for (const shutdown of [false, true]) {
+    const { service, bots, state } = createHarness({ initialTasks: {
+      work: makeTaskRecord({ id: 'work', state: 'completed', notificationStatus: 'pending' }),
+    } })
+    const gate = Promise.withResolvers()
+    state.resolveGates.set('bot-session', gate)
+    const sending = service._notifyTask('work')
+    await waitFor(() => state.resolveCalls.includes('bot-session'))
+    if (shutdown) service.dispose()
+    else await bots.put('default', { ...bots.get('default'), sessionId: 'replacement' })
+    gate.resolve()
+    await sending
+    assert.equal(state.followups.length, 0)
+  }
+})

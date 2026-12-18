@@ -53,6 +53,7 @@ const taskRecordSchema = z.object({
   instruction: z.string(),
   state: z.string(),
   messageId: z.string().nullable(),
+  senderSessionId: z.string().optional(),
   baselineSeq: z.number().int().nullable(),
   turn: z.number().int().nullable(),
   turnStartSeq: z.number().int().nullable(),

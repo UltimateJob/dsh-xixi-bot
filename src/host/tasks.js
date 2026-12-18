@@ -211,8 +211,13 @@ export function claimedTurn(events, task) {
     if (event.seq <= task.baselineSeq) continue
     if (event.type === 'turn/start') open = event
     if (event.type === 'turn/end') open = null
-    if (open && event.type === 'user/message' && event.surfaceOp !== 'replace'
-      && event.data?.id === task.messageId) return open
+    if (!open || event.type !== 'user/message' || event.data?.id !== task.messageId) continue
+    if (event.surfaceOp !== undefined && event.surfaceOp !== 'append') continue
+    const source = event.data.source
+    // Older logs can omit the source. An explicit conflicting origin is never a match.
+    if (source && source.kind !== 'agent-message') continue
+    if (source && task.senderSessionId && source.senderSessionId !== task.senderSessionId) continue
+    return open
   }
   return null
 }
