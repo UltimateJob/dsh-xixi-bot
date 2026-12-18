@@ -117,6 +117,13 @@ async function smoke(cli) {
     assert.deepEqual(after.plans, updated.plans)
     assert.equal(after.cloudSession, first.cloudSession)
     assert.equal(after.takeover, true)
+    const release = await api('personal', { action: 'takeover', value: false, cloudSession: after.cloudSession })
+    assert.ok(release.cloudControl)
+    const claimed = await api('personal', { action: 'takeover', value: true,
+      cloudSession: release.cloudSession, cloudControl: release.cloudControl })
+    assert.equal(claimed.takeover, true)
+    const oldKey = await api('cloud', { type: 'key', key: 'Tab', ownerWindow: '1', cloudSession: after.cloudSession })
+    assert.deepEqual(oldKey, { ok: false, code: 'TAKEOVER' })
     const replay = await api('personal', note)
     assert.deepEqual(replay.memories, memory.memories)
     await api('personal', { action: 'forget', id: note.requestId, updatedAt: memory.memories[0].updatedAt })
