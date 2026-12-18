@@ -458,3 +458,18 @@ test('explicit opt-outs with intervening words stop the summary call before it l
   assert.equal(f.calls.length, 0)
   assert.equal(f.table.size, 0)
 })
+
+test('changing only the speaker does not turn a transcript into a personal note', async () => {
+  for (const [human, text, evidence] of [
+    ['我的读书笔记一直采用卡片式排版，每张卡片只保留一个主题。', '用户的读书笔记一直采用卡片式排版，每张卡片只保留一个主题。', '读书笔记一直'],
+    ['My travel notes use one page per day.', 'The user’s travel notes use one page per day.', 'travel notes'],
+  ]) {
+    const f = fixture({ output: { recent: text, long: [{ text, evidence }] } })
+    await f.run(1, human)
+    assert.equal(f.memory.status().reason, 'unsafe_output')
+    assert.equal(f.table.size, 0)
+  }
+  const f = fixture({ output: { recent: null, long: [{ text: '读书笔记按单主题卡片组织。', evidence: '读书笔记一直采用卡片式排版' }] } })
+  await f.run(1, '我的读书笔记一直采用卡片式排版，每张卡片只保留一个主题。')
+  assert.equal(f.state().memories[0].text, '读书笔记按单主题卡片组织。')
+})
