@@ -15,7 +15,7 @@ import { loginAndFetchHtml, parseBootGraph } from './dev-verify-web.mjs'
 const root = fileURLToPath(new URL('../', import.meta.url))
 const execute = promisify(execFile)
 
-async function smoke(cli) {
+async function smoke(cli, previous) {
   const home = await mkdtemp(join(tmpdir(), 'xixi-compat-'))
   const options = { cwd: home, env: { PATH: process.env.PATH, HOME: home, DSH_HOME: home } }
   let web
@@ -61,6 +61,36 @@ async function smoke(cli) {
     const version = (await execute(cli, ['--version'], options)).stdout.trim()
     console.log('Testing DSH', version)
     const source = process.env.XIXI_TEST_PACKAGE || 'link:' + root
+    if (previous) {
+      await execute(cli, ['plugin', '--profile', 'web', 'add', resolve(previous)], { ...options, timeout: 120000 })
+      const old = await start()
+      const bot = await old('bot/ensure', {})
+      assert.equal(bot.state, 'ready')
+      await old('personal', { action: 'preferences', text: 'Keep my workspace' })
+      await old('personal', { action: 'remember', text: 'Keep this note' })
+      await old('personal', { action: 'autoMemory', value: false })
+      await old('personal', { action: 'takeover', value: true })
+      const before = await old('personal', { action: 'propose', text: 'Weekly review', repeat: 'weekly',
+        at: new Date(Date.now() + 86400000).toISOString() })
+      assert.equal(before.projects, undefined)
+      await stop()
+      await execute(cli, ['plugin', '--profile', 'web', 'add', source], { ...options, timeout: 120000 })
+      const next = await start()
+      const restored = await next('bot/ensure', {})
+      assert.equal(restored.created, false)
+      assert.equal(restored.bot.sessionId, bot.bot.sessionId)
+      const after = await next('personal')
+      assert.deepEqual(after.projects, [])
+      assert.equal(after.preferences, 'Keep my workspace')
+      assert.equal(after.autoMemory, false)
+      assert.equal(after.takeover, true)
+      assert.equal(after.memories[0].text, 'Keep this note')
+      assert.equal(after.plans[0].id, before.plans[0].id)
+      assert.equal(after.plans[0].enabled, false)
+      assert.equal(after.plans[0].due, before.plans[0].due)
+      console.log('Passed in-place upgrade with session, draft, memory, preferences and takeover retained')
+      return
+    }
     await execute(cli, ['plugin', '--profile', 'web', 'add', source], { ...options, timeout: 120000 })
     let api = await start()
     assert.equal((await api('bot')).state, 'none')
@@ -75,6 +105,7 @@ async function smoke(cli) {
     assert.equal((await api('bot')).state, 'ready')
     await api('personal', { action: 'preferences', text: 'compatibility test' })
     const panel = await api('personal')
+    assert.deepEqual(panel.projects, [])
     assert.equal(panel.preferences, 'compatibility test')
     assert.deepEqual(panel.cloudSetup, { draft: null, job: null })
     const note = { action: 'remember', requestId: crypto.randomUUID(), text: 'A temporary preference' }
@@ -160,4 +191,7 @@ async function smoke(cli) {
 
 const launchers = process.argv.slice(2)
 if (!launchers.length && !process.env.NODE_TEST_CONTEXT) console.log('Usage: node scripts/check-compat.mjs /path/to/dsh [/other/dsh ...]')
-for (const path of launchers) await smoke(resolve(path))
+for (const path of launchers) {
+  await smoke(resolve(path))
+  if (process.env.XIXI_UPGRADE_FROM) await smoke(resolve(path), process.env.XIXI_UPGRADE_FROM)
+}

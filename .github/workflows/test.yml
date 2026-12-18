@@ -46,6 +46,19 @@ jobs:
       - run: npx --yes pnpm@10.28.2 install --frozen-lockfile --ignore-scripts
       # The DSH CLI invokes pnpm as a subprocess when adding a bundle.
       - run: npm install --prefix "$RUNNER_TEMP/harness" --no-audit --no-fund --ignore-scripts pnpm@10.28.2 "@deepseek-ai/dsh@${{ matrix.dsh }}"
+      - name: Check out the v0.2.1 upgrade baseline
+        if: matrix.dsh == '0.3.0-rc.4'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          ref: 7a5945cb8d4b347e696d6f3097f80ffcc6adac2a
+          path: upgrade-baseline
+      - name: Pack the previous release without running scripts
+        if: matrix.dsh == '0.3.0-rc.4'
+        working-directory: upgrade-baseline
+        run: |
+          npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP"
+          echo "XIXI_UPGRADE_FROM=$RUNNER_TEMP/dsh-xixi-bot-0.2.1.tgz" >> "$GITHUB_ENV"
       - run: |
           export PATH="$RUNNER_TEMP/harness/node_modules/.bin:$PATH"
           XIXI_TEST_PACKAGE="$(node scripts/stage-release.mjs)"

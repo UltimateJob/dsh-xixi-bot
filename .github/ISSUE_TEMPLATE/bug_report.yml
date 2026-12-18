@@ -1,0 +1,29 @@
+name: 问题反馈 / Bug report
+description: 报告可复现的问题 / Report unexpected behavior
+body:
+  - type: markdown
+    attributes:
+      value: |
+        这是公开页面。请先替换真实姓名、地址和项目名。请勿粘贴原始日志、聊天记录、SSH 凭据、令牌或配置文件。
+        This page is public. Use sample names and addresses. Omit raw logs, conversations, credentials, tokens and configuration files.
+  - type: input
+    id: versions
+    attributes:
+      label: 使用环境 / Environment
+      description: DSH 和插件版本、系统、桌面或 Web、安装方式 / DSH and plugin versions, OS, Desktop or Web, installation method
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 如何复现 / Steps to reproduce
+      description: 请用虚构数据描述最短操作步骤，注明是否从旧版升级。 / Use synthetic data. Mention any recent upgrade.
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: 预期、实际结果和影响 / Expected behavior, actual behavior and impact
+      description: 如有错误提示，只提供去掉敏感信息的相关片段。 / Include only a short, redacted error excerpt if needed.
+    validations:
+      required: true
