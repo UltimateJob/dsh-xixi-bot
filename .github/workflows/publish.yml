@@ -1,0 +1,89 @@
+name: npm release
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the verified GitHub Release to npm (requires a version tag)
+        type: boolean
+        default: false
+      sha256:
+        description: Locally verified tarball SHA-256, required for publication
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: npm-release
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Rehearse from this commit without authentication
+        run: |
+          package_path="$(node scripts/stage-release.mjs)"
+          (cd "$(dirname "$package_path")" && sha256sum --check SHA256SUMS)
+          npm publish "$package_path" --ignore-scripts --access public --dry-run --offline
+      - name: Require a tested release commit and the reviewed checksum
+        if: inputs.publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED: ${{ inputs.sha256 }}
+        run: |
+          set -eo pipefail
+          [[ "$GITHUB_REF_TYPE" == tag ]] || { echo "Select a version tag"; exit 1; }
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Expected vX.Y.Z"; exit 1; }
+          [[ "$GITHUB_REF_NAME" == "v$(node -p 'require("./package.json").version')" ]] || { echo "Tag and manifest disagree"; exit 1; }
+          [[ "$EXPECTED" =~ ^[0-9a-f]{64}$ ]] || { echo "Supply the reviewed SHA-256"; exit 1; }
+          gh api "repos/$GITHUB_REPOSITORY/actions/workflows/test.yml/runs?branch=main&event=push&head_sha=$GITHUB_SHA" |
+            jq -e --arg sha "$GITHUB_SHA" '.workflow_runs[0] | .head_sha == $sha and .conclusion == "success"'
+          gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease,assets |
+            jq -e --arg file "dsh-xixi-bot-${GITHUB_REF_NAME#v}.tgz" --arg hash "sha256:$EXPECTED" '
+              .isDraft == false and .isPrerelease == false and
+              any(.assets[]; .name == $file and .digest == $hash)'
+
+  publish:
+    needs: verify
+    if: inputs.publish && github.ref_type == 'tag' && github.repository == 'UltimateJob/dsh-xixi-bot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Download the exact release asset without checking out or running project code
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED: ${{ inputs.sha256 }}
+        run: |
+          set -eo pipefail
+          file="dsh-xixi-bot-${GITHUB_REF_NAME#v}.tgz"
+          gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --pattern "$file"
+          printf '%s  %s\n' "$EXPECTED" "$file" | sha256sum --check -
+          tar -xOzf "$file" package/package.json | jq -e --arg version "${GITHUB_REF_NAME#v}" '
+            .name == "dsh-xixi-bot" and .version == $version and
+            .repository.url == "git+https://github.com/UltimateJob/dsh-xixi-bot.git" and
+            .publishConfig.registry == "https://registry.npmjs.org/"'
+      - name: Publish with npm trusted publishing
+        run: |
+          npm publish "./dsh-xixi-bot-${GITHUB_REF_NAME#v}.tgz" --ignore-scripts --access public --registry=https://registry.npmjs.org/
