@@ -244,6 +244,7 @@ export class PersonalBotService {
       ...cleanMemoryState(state),
       legacyMemories: state.memories?.filter(note => note.source === 'local' || note.source === 'bot') ?? [],
       memoryStatus: this.memory.status(),
+      planEditing: true,
       runtime: {
         capabilities: mounted?.has('personal_bot_capabilities') ?? null,
         cloud: mounted?.has('personal_bot_cloud') ?? null,
@@ -311,16 +312,32 @@ export class PersonalBotService {
     this._assertRegisteredCaller(agent)
     if (input.operation === 'propose') return this.agenda.edit({ ...input, action: 'propose' })
     const { preferences, plans, memories = [], recentMemory, autoMemory = true } = cleanMemoryState(this.agenda.read())
-    return { preferences, memories, recentMemory, autoMemory, plans, now: new Date().toISOString(), zone: Intl.DateTimeFormat().resolvedOptions().timeZone }
+    // The model needs only the current schedule and last turn outcome.
+    const summary = plans.map(({ runs, revision, minute, ...plan }) => ({
+      ...plan, outcome: runs?.length && plan.lastAt === runs[0].at ? runs[0].status : plan.last,
+    }))
+    return { preferences, memories, recentMemory, autoMemory, plans: summary, now: new Date().toISOString(), zone: Intl.DateTimeFormat().resolvedOptions().timeZone }
   }
 
-  async deliverPlan(plan) {
+  async deliverPlan(plan, resolveTimeoutMs = 15000) {
     const id = this.registeredBot()?.sessionId
     if (!id || this._disposed || this._isArchived(id)) return false
-    const { agent } = await this.ctx.sessionController.resolveAgent(id)
-    if (!agent || this._disposed || this._isArchived(id)) return false
-    this._assertRegisteredCaller(agent)
-    agent.followup(createTextUserMessage({
+    let agent, timer
+    try {
+      // Only race resolution. A late agent must never dispatch the old plan.
+      const found = await Promise.race([
+        this.ctx.sessionController.resolveAgent(id),
+        new Promise(resolve => { timer = setTimeout(resolve, resolveTimeoutMs) }),
+      ])
+      agent = found?.agent
+    } catch { return false }
+    finally { clearTimeout(timer) }
+    if (!agent || this._disposed || this._hiding || this._isArchived(id) || !this.isRegisteredBot(agent)) return false
+    // Owner changes made during session resolution supersede this delivery.
+    const current = this.agenda.read().plans.find(item => item.id === plan.id)
+    if (!current || current.revision !== plan.revision) return false
+    await agent.followup(createTextUserMessage({
+      id: plan.runs[0].messageId,
       source: { kind: 'personal-bot/schedule' },
       text: '用户已设置的定时事项。只执行以下事项，外发或破坏性操作仍须用户确认。\n' + plan.text,
     }))
@@ -2088,6 +2105,7 @@ export class PersonalBotService {
         }
       }
       if (targetId === this.registeredBot()?.sessionId) {
+        this.agenda.observe(targetId, event)?.catch(() => this._log('warn', 'Could not save plan receipt'))
         this.memory.observe(targetId, event)?.catch(() => this._log('warn', 'Could not save recent memory'))
       }
       if (event.type === 'assistant/message' || !this._hasObservableTask(targetId)) return
@@ -2349,6 +2367,11 @@ export class PersonalBotService {
   // ---------------------------------------------------------------------
 
   async recover() {
+    const sessionId = this.registeredBot()?.sessionId
+    if (sessionId) {
+      await this.agenda.recoverRuns(async () => (await this.ctx.sessionQuery.readSession(sessionId)).events)
+        .catch(() => this._log('warn', 'Could not reconcile schedule receipts'))
+    }
     const tasks = this._allTasks()
     for (const task of tasks) {
       if (this._disposed) return

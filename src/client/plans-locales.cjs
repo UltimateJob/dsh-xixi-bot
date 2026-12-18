@@ -2,6 +2,16 @@
 
 const zh = {
   "schedule.create": "新建计划",
+  "schedule.edit": "编辑计划",
+  "schedule.update": "保存修改",
+  "schedule.next": "下次执行时间",
+  "schedule.previous": "修改前",
+  "schedule.inactive": "保存后仍需手动启用。",
+  "schedule.changed": "计划已变化。请复制要保留的内容，取消后重新编辑。",
+  "schedule.runs": "最近记录",
+  "schedule.finished": "本轮已结束",
+  "schedule.interrupted": "本轮中断，请检查对话",
+  "schedule.verify": "记录显示对话状态，具体结果请查看汐汐的回复。",
   "schedule.save": "创建计划",
   "schedule.cancel": "取消",
   "schedule.title": "让汐汐做什么？",
@@ -32,6 +42,16 @@ const zh = {
 
 const en = {
   "schedule.create": "New plan",
+  "schedule.edit": "Edit plan",
+  "schedule.update": "Save changes",
+  "schedule.next": "Next run",
+  "schedule.previous": "Before edit",
+  "schedule.inactive": "Saving keeps this plan inactive.",
+  "schedule.changed": "This plan changed. Copy any edits you need, cancel and reopen the plan.",
+  "schedule.runs": "Recent runs",
+  "schedule.finished": "Turn finished",
+  "schedule.interrupted": "Turn interrupted. Check chat.",
+  "schedule.verify": "These are turn statuses. Check Xixi’s replies for the actual results.",
   "schedule.save": "Create plan",
   "schedule.cancel": "Cancel",
   "schedule.title": "What should Xixi do?",

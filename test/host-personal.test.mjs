@@ -207,3 +207,170 @@ test('owner memories survive reload, reject stale edits and are read-only to the
   await restored.ownerAction({ action: 'forget', ...state.memories[0] })
   assert.deepEqual(restored.personalState().memories, [])
 })
+
+test('editing preserves draft and pause, rejects stale changes and impossible or ambiguous dates', async () => {
+  const agenda = new PersonalAgenda(new Table())
+  for (const at of ['2026-02-30T10:00:00Z', '2026-02-02T10:30', '2026-01-10']) {
+    await assert.rejects(agenda.edit({ ...item, at }, now))
+  }
+  const { id } = await agenda.edit({ ...item, action: 'propose' }, now)
+  const edit = { ...item, id, action: 'reschedule', revision: 0, text: 'Updated', repeat: 'weekly' }
+  await agenda.edit(edit, now)
+  const current = () => agenda.read().plans[0]
+  assert.equal(current().enabled, false)
+  assert.equal(current().last, 'draft')
+  assert.equal(current().repeat, 'weekly')
+  assert.equal(current().text, 'Updated')
+  for (const action of ['reschedule', 'enable', 'remove']) {
+    await assert.rejects(agenda.edit({ ...edit, action, value: true }, now), /changed/)
+  }
+  await agenda.edit({ action: 'enable', id, value: true, revision: 1 })
+  await agenda.edit({ action: 'enable', id, value: false, revision: 2 })
+  await agenda.edit({ ...edit, revision: 3 }, now)
+  assert.equal(current().enabled, false)
+  assert.equal(current().last, 'waiting')
+  assert.equal(current().revision, 4)
+})
+
+function occurrence(message, turn, kind = 'completed') {
+  return [
+    { type: 'turn/start', data: { turn } },
+    { type: 'user/message', data: message, surfaceOp: 'append' },
+    { type: 'turn/end', data: { turn, reason: { kind } } },
+  ]
+}
+
+test('a scheduled turn is credited only to its own message and model output omits internal ids', async t => {
+  const { service, tools } = fixture()
+  t.after(() => service.dispose())
+  const messages = []
+  service.ctx.sessionController = { resolveAgent: async () => ({ agent: { ...agent, followup: m => messages.push(m) } }) }
+  const { agenda } = service
+  await agenda.edit(item, now)
+  const plan = () => agenda.read().plans[0]
+  await agenda.tick(p => service.deliverPlan(p), now + 70000)
+  const [message] = messages
+  assert.equal(plan().runs[0].messageId, message.id)
+  for (const wrong of [{ ...message, id: 'another' }, { ...message, source: { kind: 'user' } }]) {
+    for (const event of occurrence(wrong, 1)) service.onSessionEvent(session, event)
+  }
+  await agenda.tail
+  assert.equal(plan().runs[0].status, 'sent')
+  for (const event of occurrence(message, 2)) service.onSessionEvent(session, event)
+  await agenda.tail
+  assert.equal(plan().runs[0].status, 'finished')
+  const report = await tools.get('personal_bot_agenda')({ operation: 'read' }, exec)
+  assert.equal(report.plans[0].outcome, 'finished')
+  assert.ok(!JSON.stringify(report).includes(message.id))
+  await assert.rejects(agenda.edit({ ...item, action: 'reschedule', id: plan().id, revision: plan().revision }, now))
+})
+
+test('the session log repairs missed completion events without another delivery or crediting replacements', async () => {
+  const table = new Table()
+  const first = new PersonalAgenda(table)
+  await first.edit(item, now)
+  await first.tick(async () => { throw new Error('lost reply') }, now + 70000)
+  const second = new PersonalAgenda(table)
+  const run = () => second.read().plans[0].runs[0]
+  const log = occurrence({ source: { kind: 'personal-bot/schedule' }, id: run().messageId }, 5, 'aborted')
+  await second.recoverRuns(async () => [log[0], { ...log[1], surfaceOp: 'replace' }, log[2]])
+  assert.equal(run().status, 'unconfirmed')
+  await second.recoverRuns(async () => log)
+  assert.equal(run().status, 'interrupted')
+  await second.recoverRuns(async () => assert.fail('no pending receipts'))
+  await second.tick(() => assert.fail('must never replay'), now + 80000)
+  assert.equal(second.read().plans[0].runs.length, 1)
+})
+
+test('pausing while resolving the scheduled bot suppresses a stale followup', async t => {
+  const { service } = fixture()
+  t.after(() => service.dispose())
+  const { agenda } = service
+  let fired = 0
+  const { id } = await agenda.edit({ ...item, repeat: 'daily' }, now)
+  service.ctx.sessionController = { async resolveAgent() {
+    await agenda.edit({ action: 'enable', id, value: false })
+    return { agent: { ...agent, followup: () => fired++ } }
+  } }
+  await agenda.tick(p => service.deliverPlan(p), now + 70000)
+  assert.equal(fired, 0)
+  assert.equal(agenda.read().plans[0].last, 'failed')
+})
+
+test('recent runs are bounded, including after rescheduling a recurring plan as a one-off', async () => {
+  const agenda = new PersonalAgenda(new Table())
+  const { id } = await agenda.edit({ ...item, repeat: 'daily' }, now)
+  const plan = () => agenda.read().plans[0]
+  const later = n => now + n * 86400000 + 70000
+  for (let n = 0; n < 12; n++) await agenda.tick(async () => true, later(n))
+  assert.equal(plan().runs.length, 10)
+  assert.equal(plan().runs[9].at, later(2))
+  await agenda.edit({ ...item, id, action: 'reschedule', revision: plan().revision, at: new Date(later(14)).toISOString() }, later(12))
+  assert.equal(plan().lastAt, undefined)
+  assert.equal(plan().enabled, true)
+  await agenda.tick(async () => true, later(14))
+  assert.equal(plan().enabled, false)
+  assert.equal(plan().runs.length, 10)
+  assert.equal(plan().runs[1].at, later(11))
+})
+
+test('daily schedules return to the original wall time after a DST gap', async t => {
+  const zone = process.env.TZ
+  t.after(() => {
+    if (zone === undefined) delete process.env.TZ
+    else process.env.TZ = zone
+  })
+  process.env.TZ = 'America/New_York'
+  const agenda = new PersonalAgenda(new Table())
+  const at = '2026-03-07T02:30:00-05:00'
+  await agenda.edit({ ...item, at, repeat: 'daily' }, now)
+  await agenda.tick(async () => true, Date.parse(at))
+  assert.equal(agenda.read().plans[0].due, Date.parse('2026-03-08T03:30:00-04:00'))
+  await agenda.tick(async () => true, Date.parse('2026-03-08T03:30:00-04:00'))
+  assert.equal(agenda.read().plans[0].due, Date.parse('2026-03-09T02:30:00-04:00'))
+})
+
+test('two requests for the same creation produce one plan even if the first receipt was lost', async () => {
+  const agenda = new PersonalAgenda(new Table())
+  const submission = { ...item, requestId: 'f6b6dae2-0ab7-4578-a044-b7102ec31e41' }
+  await Promise.all([agenda.edit(submission, now), agenda.edit(submission, now)])
+  assert.equal(agenda.read().plans.length, 1)
+  await agenda.tick(async () => true, now + 70000)
+  await agenda.edit(submission, now + 75000)
+  assert.equal(agenda.read().plans.length, 1)
+  assert.equal(agenda.read().plans[0].enabled, false)
+  await assert.rejects(agenda.edit({ ...submission, text: 'Different' }, now))
+})
+
+test('a renamed plan keeps receipts clearly associated with the previous task', async () => {
+  const agenda = new PersonalAgenda(new Table())
+  const { id } = await agenda.edit({ ...item, repeat: 'daily' }, now)
+  await agenda.tick(async () => true, now + 70000)
+  await agenda.edit({ ...item, id, action: 'reschedule', text: 'New content', revision: 1,
+    at: new Date(now + 120000).toISOString() }, now + 80000)
+  await agenda.tick(async () => true, now + 130000)
+  const { runs } = agenda.read().plans[0]
+  assert.equal(runs[0].previous, undefined)
+  assert.equal(runs[1].previous, true)
+})
+
+test('a stalled resolution cannot block another plan or dispatch after timeout', async t => {
+  const { service } = fixture()
+  t.after(() => service.dispose())
+  const { agenda } = service
+  await agenda.edit(item, now)
+  await agenda.edit({ ...item, text: 'Another plan' }, now)
+  const sent = []
+  const ready = { agent: { ...agent, followup: msg => sent.push(msg.id) } }
+  let wake
+  service.ctx.sessionController = { resolveAgent() {
+    return wake ? ready : new Promise(resolve => { wake = resolve })
+  } }
+  await agenda.tick(p => service.deliverPlan(p, 10), now + 70000)
+  const [first, second] = agenda.read().plans
+  assert.equal(first.last, 'failed')
+  assert.equal(second.last, 'sent')
+  wake(ready)
+  await new Promise(resolve => setImmediate(resolve))
+  assert.deepEqual(sent, [second.runs[0].messageId])
+})

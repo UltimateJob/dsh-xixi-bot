@@ -112,7 +112,14 @@ const style = `
 .xp-task p { white-space: pre-wrap; font-weight: 500; line-height: 1.58; }
 .xp-plans .xp-meta { margin-top: 3px; color: var(--xx-muted); font-size: 12px; gap: 2px; }
 .xp-meta > span { margin-inline-end: auto; display: inline-flex; align-items: center; gap: 4px; }
-.xp-meta .xp-delete { width: 28px; padding: 0; }
+.xp-meta .xp-delete, .xp-meta .xp-edit { width: 28px; padding: 0; }
+.xp-plans .xp-receipts { margin-top: 5px; color: var(--xx-muted); font-size: 12px; }
+.xp-receipts summary { cursor: pointer; width: fit-content; }
+.xp-receipts summary:hover { color: var(--xx-blue); }
+.xp-receipts .xp-log { margin: 6px 0; display: grid; gap: 5px; }
+.xp-receipts .xp-run { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 3px 8px; }
+.xp-receipts small { font-size: 11.5px; font-weight: 400; }
+.xp-task .xp-result, .xp-receipts .xp-run { font-variant-numeric: tabular-nums; }
 .xp-task .xp-result { font-size: 12px; margin-top: 5px; color: var(--xx-muted); }
 @container xixi-plans (max-width: 279px) {
   .xp-plans .xp-editor { padding: 10px; }
@@ -137,6 +144,7 @@ function createPlans(React) {
       zone: "M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM2 12h20M12 2a16 16 0 0 0 0 20 16 16 0 0 0 0-20Z",
       add: "M12 4v16M4 12h16",
       remove: "M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7M14 10v7",
+      edit: "m15 5 4 4M4 16 17 3a2.83 2.83 0 0 1 4 4L8 20l-5 1Z",
       repeat: "M3 11V9a3 3 0 0 1 3-3h14m-4-4 4 4-4 4M21 13v2a3 3 0 0 1-3 3H4m4-4-4 4 4 4",
     };
     return h("svg", { width: size, height: size, viewBox: "0 0 24 24", fill: "none", "aria-hidden": true },
@@ -169,15 +177,25 @@ function createPlans(React) {
     const zoneLabel = h("span", { className: "xp-zone", title: t("schedule.zone") },
       icon("zone", 14), draft && h("span", null, t("schedule.zone")), zone);
     const edit = patch => setDraft({ ...draft, ...patch });
+    const close = () => setDraft(null);
+    const fromPlan = plan => {
+      const [day, time] = clock.wall(plan.due).split("T");
+      setRemoving(null);
+      setDraft({ id: plan.id, revision: plan.revision ?? 0, text: plan.text, day, time, repeat: plan.repeat });
+    };
 
     function editor() {
-      const { text, day, time, repeat } = draft;
+      const { text, day, time, repeat, id, revision } = draft;
+      const current = id && plans.find(item => item.id === id);
+      const stale = id && (!current || (current.revision ?? 0) !== revision);
       const { due, error } = clock.at(day, time, now);
-      const problem = full ? "full" : error || (text && !text.trim() ? "required" : null);
+      const problem = stale ? "changed" : full && !id ? "full" : error || (text && !text.trim() ? "required" : null);
       async function submit(event) {
         event.preventDefault();
         if (busy || problem || !text.trim() || due <= Date.now()) return;
-        if (await request({ action: "create", text: text.trim(), at: new Date(due).toISOString(), repeat })) setDraft(null);
+        const change = id ? { action: "reschedule", id, revision } : { action: "create" };
+        if (draft.requestId) change.requestId = draft.requestId;
+        if (await request({ ...change, text: text.trim(), at: new Date(due).toISOString(), repeat })) close();
       }
       function shortcut(key) {
         const changes = { day: dates[key] };
@@ -188,12 +206,12 @@ function createPlans(React) {
       }
       return h("form", { className: "xp-editor", onSubmit: submit, noValidate: true,
         onKeyDown: e => { if (e.key === "Escape" && !busy && !e.nativeEvent?.isComposing) { e.stopPropagation(); setDraft(null); } } },
-        h("div", { className: "xp-header" }, h("h3", null, t("schedule.create")), zoneLabel),
+        h("div", { className: "xp-header" }, h("h3", null, t(id ? "schedule.edit" : "schedule.create")), zoneLabel),
         h("label", null, t("schedule.title"),
           h("textarea", { value: text, rows: 2, disabled: busy, maxLength: 1000, autoFocus: true, required: true,
             placeholder: t("schedule.example"), onChange: e => edit({ text: e.target.value }) })),
         h("div", { className: "xp-field" },
-          t("plan.date"),
+          t(id ? "schedule.next" : "plan.date"),
           h("div", { className: "xp-choices xp-shortcuts", role: "group", "aria-label": t("schedule.day") },
             ["today", "tomorrow", "week"].map(key => button("schedule." + key, () => shortcut(key), null, {
               key, "aria-pressed": day === dates[key], disabled: busy || (key === "today" && clock.wall(now).slice(-5) === "23:59"),
@@ -210,38 +228,57 @@ function createPlans(React) {
             ["once", "daily", "weekly"].map(key => button("plan." + key, () => edit({ repeat: key }), null,
               { key, "aria-pressed": key === repeat })))),
         problem ? h("p", { role: "alert", className: "xp-warning" }, t("schedule." + problem)) :
-          h("p", { className: "xp-note" }, t("schedule.online")),
+          h("p", { className: "xp-note" }, t(current && !current.enabled ? "schedule.inactive" : "schedule.online")),
         h("div", { className: "xp-actions" },
-          button("schedule.cancel", () => setDraft(null)),
-          button("schedule.save", undefined, "xp-submit", { type: "submit", disabled: busy || !!problem || !text.trim() })));
+          button("schedule.cancel", close),
+          button(id ? "schedule.update" : "schedule.save", undefined, "xp-submit", { type: "submit", disabled: busy || !!problem || !text.trim() })));
+    }
+
+    const statusKey = status => ["finished", "interrupted"].includes(status) ? "schedule." + status : "plan." + status;
+    const warning = status => ["interrupted", "failed", "unconfirmed"].includes(status);
+    function receipts(runs) {
+      return h("details", { className: "xp-receipts" },
+        h("summary", null, t("schedule.runs") + " (" + runs.length + ")"),
+        h("div", { className: "xp-log" }, runs.map(run =>
+          h("div", { key: run.messageId, className: "xp-run" },
+            h("span", { title: clock.wall(run.at).replace("T", " ") },
+              clock.wall(run.at).slice(5).replace("T", " "), run.previous ? " " + t("schedule.previous") : null),
+            h("span", { className: warning(run.status) ? "xp-warning" : "" }, t(statusKey(run.status)))))),
+        h("small", null, t("schedule.verify")));
     }
 
     function row(plan, history) {
-      const { id, text, repeat, enabled, due, last, lastAt } = plan;
+      const { id, text, repeat, enabled, due, last, lastAt, runs = [], revision } = plan;
+      const target = revision === undefined ? { id } : { id, revision };
       const stamp = clock.wall(history ? lastAt : due);
       const [day, time] = stamp.split("T");
       const date = day === dates.today ? t("schedule.today") : day === dates.tomorrow ? t("schedule.tomorrow")
         : day.slice(0, 4) === dates.today.slice(0, 4) ? day.slice(5).replace("-", "/") : day;
       const toggle = enabled ? "plan.pause" : last === "draft" ? "plan.enable" : "schedule.resume";
       const result = last === "failed" || last === "unconfirmed" || last === "sent";
+      const status = runs[0]?.at === lastAt && runs.length ? runs[0].status : last;
       return h("li", { key: id },
         h("time", { dateTime: new Date(history ? lastAt : due).toISOString(), title: stamp.replace("T", " ") + " " + zone },
           h("b", null, time), date),
         h("div", { className: "xp-task" },
           h("p", null, text),
-          result && h("div", { className: last === "sent" ? "xp-result" : "xp-warning" },
-            !history && lastAt ? t("schedule.last") + " " + clock.wall(lastAt).replace("T", " ") + " " : null, t("plan." + last)),
+          result && h("div", { className: warning(status) ? "xp-warning" : "xp-result" },
+            !history && lastAt ? t("schedule.last") + " " + clock.wall(lastAt).slice(5).replace("T", " ") + " " : null, t(statusKey(status))),
+          (runs.length > 1 || (runs.length === 1 && !result)) && receipts(runs),
           !enabled && !history && due <= now && h("div", { className: "xp-note" }, t("schedule.overdue")),
-          removing === id
+          removing?.id === id && removing.revision === revision
             ? h("div", { className: "xp-meta" },
               button("schedule.cancel", () => setRemoving(null)),
               button("schedule.confirm", async () => {
-                if (await request({ action: "remove", id })) setRemoving(null);
+                if (await request({ action: "remove", ...target })) setRemoving(null);
               }, "xp-confirm"))
             : h("div", { className: "xp-meta" },
               h("span", null, repeat !== "once" && icon("repeat", 13), t("plan." + repeat)),
-              !history && button(toggle, () => request({ action: "enable", id, value: !enabled })),
-              button(null, () => setRemoving(id), "xp-delete", {
+              !draft && !history && button(toggle, () => request({ action: "enable", ...target, value: !enabled })),
+              !draft && !history && data.planEditing && button(null, () => fromPlan(plan), "xp-edit", {
+                "aria-label": t("schedule.edit"), title: t("schedule.edit"),
+              }, icon("edit")),
+              !draft && button(null, () => setRemoving(target), "xp-delete", {
                 "aria-label": t("schedule.remove"), title: t("schedule.remove"),
               }, icon("remove")))));
     }
@@ -254,10 +291,11 @@ function createPlans(React) {
     }
     return h("section", { className: "xp-plans", "aria-label": t("plan.list") },
       h("style", null, style),
-      draft ? editor() : h("div", { className: "xp-header" }, zoneLabel,
+      draft?.id && plans.some(plan => plan.id === draft.id) ? null : draft ? editor() : h("div", { className: "xp-header" }, zoneLabel,
         button("schedule.create", () => {
           setRemoving(null);
-          setDraft({ text: "", day: dates.startDay, time: dates.startTime, repeat: "once" });
+          const requestId = data.planEditing && globalThis.crypto?.randomUUID?.();
+          setDraft({ text: "", day: dates.startDay, time: dates.startTime, repeat: "once", requestId });
         }, "xp-new", { disabled: busy || full }, icon("add"))),
       !draft && full && h("p", { className: "xp-note" }, t("schedule.full")),
       !draft && !plans.length && empty(t),
@@ -267,7 +305,9 @@ function createPlans(React) {
         items.sort((a, b) => history ? b.lastAt - a.lastAt : a.due - b.due);
         return h("section", { key, className: "xp-group", "data-group": key },
           h("h3", null, t((key === "draft" || key === "paused" ? "plan." : "schedule.") + key)),
-          h("ol", null, items.map(plan => row(plan, history))));
+          h("ol", null, items.map(plan => plan.id === draft?.id
+            ? h("li", { key: plan.id, style: { display: "block" } }, editor())
+            : row(plan, history))));
       }));
   };
 }

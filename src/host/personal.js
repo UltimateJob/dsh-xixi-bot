@@ -3,13 +3,33 @@ import { memoryFields } from './memory.js'
 import { cloudSchema } from './cloud.js'
 import { z } from 'zod'
 
+const receipt = z.object({
+  messageId: z.string(), due: z.number().int(), at: z.number().int(),
+  status: z.enum(['unconfirmed', 'sent', 'failed', 'finished', 'interrupted']),
+  previous: z.boolean().optional(),
+})
 const planSchema = z.object({
   id: z.string(), text: z.string().min(1).max(1000),
   repeat: z.enum(['once', 'daily', 'weekly']),
   due: z.number().int(), enabled: z.boolean(),
   last: z.enum(['draft', 'waiting', 'unconfirmed', 'sent', 'failed']),
   lastAt: z.number().int().optional(),
+  revision: z.number().int().nonnegative().optional(),
+  minute: z.number().int().min(0).max(1439).optional(),
+  runs: z.array(receipt).max(10).optional(),
 })
+
+function minuteOfDay(due) {
+  const date = new Date(due)
+  return date.getHours() * 60 + date.getMinutes()
+}
+
+function schedule(input, now) {
+  if (!z.iso.datetime({ offset: true }).safeParse(input.at).success) throw new Error('Expected an ISO timestamp with a time zone')
+  const due = Date.parse(input.at)
+  if (!Number.isFinite(due) || due <= now || due > now + 366 * 86400000) throw new Error('Choose a future time within a year')
+  return { text: input.text.trim(), repeat: input.repeat ?? 'once', due, minute: minuteOfDay(due) }
+}
 
 export const personalSchema = z.object({
   cloud: cloudSchema.nullable().optional(),
@@ -25,8 +45,31 @@ export function nextDue(plan, now) {
   if (plan.repeat === 'once') return plan.due
   const next = new Date(plan.due)
   const days = plan.repeat === 'daily' ? 1 : 7
-  while (next.getTime() <= now) next.setDate(next.getDate() + days)
+  const minute = plan.minute ?? minuteOfDay(plan.due)
+  while (next.getTime() <= now) {
+    // A spring-forward gap can shift one occurrence. Keep the original
+    // wall time as the anchor for every subsequent occurrence.
+    next.setDate(next.getDate() + days)
+    next.setHours(Math.floor(minute / 60), minute % 60)
+  }
   return next.getTime()
+}
+
+function collectRun(observer, sessionId, event) {
+  const { type, data } = event
+  if (type === 'turn/start') {
+    observer.turn = { sessionId, number: data?.turn, ids: new Set() }
+    return
+  }
+  const turn = observer.turn
+  if (!turn || sessionId !== turn.sessionId) return
+  if (type === 'user/message' && event.surfaceOp !== 'replace' && data?.source?.kind === 'personal-bot/schedule' && data.id) {
+    turn.ids.add(data.id)
+  }
+  if (type === 'turn/end' && data?.turn === turn.number) {
+    observer.turn = null
+    if (turn.ids.size && data.reason?.kind) return { ids: turn.ids, reason: data.reason }
+  }
 }
 
 export class PersonalAgenda {
@@ -86,25 +129,45 @@ export class PersonalAgenda {
           return
         case 'propose':
         case 'create': {
-          const due = Date.parse(input.at)
-          if (!Number.isFinite(due) || due <= now || due > now + 366 * 86400000) throw new Error('Choose a future time within a year')
           const proposed = input.action === 'propose'
+          // Reuse the id of this form submission when a client retries after
+          // losing the HTTP response. Never re-arm an already consumed plan.
+          const id = !proposed && input.requestId !== undefined ? z.uuidv4().parse(input.requestId) : randomUUID()
+          const existing = state.plans.find(plan => plan.id === id)
+          if (existing) {
+            if (existing.due === Date.parse(input.at) && existing.text === input.text.trim()
+                && existing.repeat === (input.repeat ?? 'once')) return existing
+            throw new Error('Plan changed')
+          }
           const plan = planSchema.parse({
-            id: randomUUID(), text: input.text.trim(), due, repeat: input.repeat ?? 'once',
+            id, ...schedule(input, now), revision: 0,
             enabled: !proposed, last: proposed ? 'draft' : 'waiting',
           })
           state.plans.push(plan)
           return plan
         }
+        case 'reschedule':
         case 'remove':
         case 'enable': {
           const index = state.plans.findIndex(plan => plan.id === input.id)
           if (index < 0) throw new Error('Plan not found')
+          const plan = state.plans[index]
+          const version = plan.revision ?? 0
+          if ((input.action === 'reschedule' || input.revision !== undefined) && version !== input.revision) throw new Error('Plan changed')
+          plan.revision = version + 1
           if (input.action === 'remove') state.plans.splice(index, 1)
-          else {
-            const plan = state.plans[index]
+          else if (input.action === 'reschedule') {
+            if (plan.repeat === 'once' && plan.lastAt !== undefined) throw new Error('Already attempted')
+            const next = schedule(input, now)
+            if (next.text !== plan.text) {
+              for (const run of plan.runs ?? []) run.previous = true
+            }
+            Object.assign(plan, next)
+            if (plan.last !== 'draft') plan.last = 'waiting'
+            delete plan.lastAt
+          } else {
             if (typeof input.value !== 'boolean') throw new Error('Invalid switch')
-            if (input.value && plan.repeat === 'once' && plan.lastAt) throw new Error('Already attempted')
+            if (input.value && plan.repeat === 'once' && plan.lastAt !== undefined) throw new Error('Already attempted')
             plan.enabled = input.value
             if (plan.last === 'draft') plan.last = 'waiting'
           }
@@ -113,6 +176,41 @@ export class PersonalAgenda {
         default: throw new Error('Unknown change')
       }
     })
+  }
+
+  // Resolve only messages actually claimed inside a turn. Neither a later
+  // unrelated turn nor an accepted followup proves execution.
+  settle(ids, reason) {
+    if (!ids.size || !reason?.kind) return
+    return this.change(state => {
+      let changed = false
+      for (const plan of state.plans) {
+        for (const run of plan.runs ?? []) {
+          if (!ids.has(run.messageId) || !['sent', 'unconfirmed'].includes(run.status)) continue
+          run.status = reason.kind === 'completed' ? 'finished' : 'interrupted'
+          if (run === plan.runs[0] && plan.lastAt === run.at) plan.last = 'sent'
+          changed = true
+        }
+      }
+      return changed
+    })
+  }
+
+  observe(sessionId, event) {
+    const result = collectRun(this, sessionId, event)
+    if (result) return this.settle(result.ids, result.reason)
+  }
+
+  async recoverRuns(readEvents) {
+    const pending = new Set(this.read().plans.flatMap(plan => (plan.runs ?? [])
+      .filter(run => ['sent', 'unconfirmed'].includes(run.status)).map(run => run.messageId)))
+    if (!pending.size) return
+    // Replay in isolation so live events arriving during the read are safe.
+    const replay = {}
+    for (const event of await readEvents()) {
+      const result = collectRun(replay, 'history', event)
+      if (result) await this.settle(result.ids.intersection(pending), result.reason)
+    }
   }
 
   async tick(deliver, now = Date.now()) {
@@ -126,6 +224,10 @@ export class PersonalAgenda {
         const claimed = await this.change(state => {
           const plan = state.plans.find(row => row.id === item.id)
           if (!plan?.enabled || plan.due > now) return false
+          plan.revision = (plan.revision ?? 0) + 1
+          plan.minute ??= minuteOfDay(plan.due)
+          const run = { at: now, due: plan.due, messageId: randomUUID(), status: 'unconfirmed' }
+          plan.runs = [run, ...(plan.runs ?? [])].slice(0, 10)
           plan.last = 'unconfirmed'
           plan.lastAt = now
           plan.enabled = plan.repeat !== 'once'
@@ -139,8 +241,10 @@ export class PersonalAgenda {
         } catch { /* The delivery may have happened. */ }
         await this.change(state => {
           const plan = state.plans.find(row => row.id === item.id)
-          if (!plan || plan.lastAt !== now) return false
-          plan.last = last
+          const run = plan?.runs?.find(row => row.messageId === claimed.runs[0].messageId)
+          if (!run || run.status !== 'unconfirmed') return false
+          run.status = last
+          if (plan.lastAt === now) plan.last = last
         })
       }
     } finally {

@@ -25,7 +25,7 @@ test('the host calendar drives shortcuts and catches invalid dates and ambiguous
 })
 
 // Render the panel's actual handlers with just the state hooks it consumes.
-function render(plans = []) {
+function render(plans = [], planEditing = false) {
   const hooks = []
   let index, tree
   const React = {
@@ -39,7 +39,7 @@ function render(plans = []) {
   }
   const calls = []
   const state = {
-    data: { zone: 'Asia/Shanghai', plans }, busy: false,
+    data: { zone: 'Asia/Shanghai', plans, planEditing }, busy: false,
     async request(input) { calls.push(input); return !state.fail },
   }
   const t = key => {
@@ -146,4 +146,74 @@ test('the agenda sorts upcoming runs, distinguishes history, and confirms deleti
     { action: 'enable', id: 'pause', value: true },
     { action: 'remove', id: 'early' },
   ])
+})
+
+test('an existing draft is edited inline in the host zone, even at capacity, without enabling it', async t => {
+  t.mock.method(Date, 'now', () => now)
+  const base = { text: 'Review', enabled: false, last: 'draft', revision: 4, repeat: 'weekly', due: now + 3600000 }
+  const ui = render(Array.from({ length: 50 }, (_, i) => ({ ...base, id: String(i) })), true)
+  assert.equal(ui.button('schedule.create').disabled, true)
+  await ui.click('schedule.edit')
+  assert.equal(ui.field('time').value, '02:57')
+  assert.equal(ui.field('textarea').value, 'Review')
+  assert.ok(ui.text().includes('schedule.inactive'))
+  ui.change('textarea', '  Updated  ')
+  await ui.click('schedule.tomorrow')
+  ui.state.fail = true
+  await ui.submit()
+  assert.equal(ui.field('textarea').value, '  Updated  ')
+  ui.state.fail = false
+  await ui.submit()
+  assert.deepEqual(ui.calls.at(-1), { action: 'reschedule', revision: 4, id: '0',
+    at: '2026-12-28T18:57:00.000Z', repeat: 'weekly', text: 'Updated' })
+  assert.equal(ui.field('form'), undefined)
+})
+
+test('polling a concurrent change preserves unsaved input and prevents stale writes', async t => {
+  t.mock.method(Date, 'now', () => now)
+  const plan = { id: '1', text: 'One', enabled: true, last: 'waiting', repeat: 'daily', due: now + 3600000 }
+  const ui = render([plan], true)
+  await ui.click('schedule.edit')
+  plan.revision = 1
+  ui.change('textarea', 'Keep me')
+  assert.ok(ui.text().includes('schedule.changed'))
+  assert.equal(ui.button('schedule.update').disabled, true)
+  await ui.submit()
+  assert.equal(ui.calls.length, 0)
+  assert.equal(ui.field('textarea').value, 'Keep me')
+  await ui.click('schedule.cancel')
+  await ui.click('plan.pause')
+  assert.deepEqual(ui.calls.at(-1), { action: 'enable', revision: 1, id: '1', value: false })
+  assert.equal(render([plan]).button('schedule.edit'), undefined)
+})
+
+test('delivery, turn completion and interrupted history stay distinct', async t => {
+  t.mock.method(Date, 'now', () => now)
+  const runs = ['finished', 'interrupted', 'sent'].map((status, i) => ({
+    messageId: String(i), status, at: now - 60000 * (i + 1), due: now - 60000 * (i + 1),
+  }))
+  const plan = { id: '1', text: 'Review', enabled: true, last: 'sent', lastAt: runs[0].at,
+    repeat: 'daily', due: now + 3600000, runs }
+  const ui = render([plan], true)
+  for (const key of ['schedule.finished', 'schedule.interrupted', 'plan.sent', 'schedule.verify']) {
+    assert.ok(ui.text().includes(key), key)
+  }
+  assert.equal(render([{ ...plan, repeat: 'once', enabled: false }], true).button('schedule.edit'), undefined)
+})
+
+test('retrying an ambiguous creation keeps the request ID, reopening starts a fresh one', async t => {
+  t.mock.method(Date, 'now', () => now)
+  const ui = render([], true)
+  await ui.click('schedule.create')
+  ui.change('textarea', 'Read my calendar')
+  ui.state.fail = true
+  await ui.submit()
+  ui.state.fail = false
+  await ui.submit()
+  assert.match(ui.calls[0].requestId, /^[0-9a-f-]{36}$/)
+  assert.equal(ui.calls[0].requestId, ui.calls[1].requestId)
+  await ui.click('schedule.create')
+  ui.change('textarea', 'A different plan')
+  await ui.submit()
+  assert.notEqual(ui.calls[2].requestId, ui.calls[1].requestId)
 })

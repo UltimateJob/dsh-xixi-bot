@@ -16,11 +16,11 @@ function deepFreeze(value) {
 /**
  * One identified user-role message with a fixed source. Only text content is
  * produced.
- * @param {{source: object, text: string}} input
+ * @param {{id?: string, source: object, text: string}} input
  */
-export function createTextUserMessage({ source, text }) {
+export function createTextUserMessage({ id = randomUUID(), source, text }) {
   return deepFreeze({
-    id: randomUUID(),
+    id,
     role: 'user',
     content: [{ type: 'text', text }],
     source,

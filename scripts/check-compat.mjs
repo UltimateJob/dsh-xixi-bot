@@ -70,7 +70,21 @@ async function smoke(cli) {
     assert.equal(panel.runtime?.cloud, true, 'Cloud tool missing in this session')
     assert.equal(panel.runtime?.capabilities, true, 'Capability discovery missing in this session')
     assert.equal(panel.memoryStatus?.phase, 'idle', 'Unexpected automatic memory state')
-    console.log('Passed Web bundle, session creation, identity, status, connectors, preferences, memory and tool checks')
+    const create = { action: 'create', text: 'Schedule compatibility test', repeat: 'daily',
+      at: new Date(Date.now() + 3600000).toISOString(), requestId: crypto.randomUUID() }
+    await api('personal', create)
+    const retry = await api('personal', create)
+    assert.equal(retry.plans.length, 1)
+    const [plan] = retry.plans
+    const paused = await api('personal', { action: 'enable', id: plan.id, revision: plan.revision, value: false })
+    const updated = await api('personal', { action: 'reschedule', id: plan.id, revision: paused.plans[0].revision,
+      at: create.at, text: 'Updated schedule', repeat: 'weekly' })
+    assert.equal(updated.plans[0].enabled, false)
+    assert.equal(updated.plans[0].repeat, 'weekly')
+    assert.equal(updated.plans[0].text, 'Updated schedule')
+    const removed = await api('personal', { action: 'remove', id: plan.id, revision: updated.plans[0].revision })
+    assert.equal(removed.plans.length, 0)
+    console.log('Passed Web bundle, session creation, identity, status, connectors, preferences, memory, schedule and tool checks')
   } finally {
     if (web?.pid && web.exitCode === null && !web.signalCode) {
       const stopped = once(web, 'close')
