@@ -135,8 +135,9 @@ dsh plugin --profile web add dsh-xixi-bot@0.2.1 --registry=https://registry.npmj
 | --- | --- |
 | 0.2.0-rc.1、0.2.0-rc.2、0.2.2-rc.5 | Web 加载、创建和复用汐汐会话、偏好与记忆读写、工具识别。旧版可能把汐汐列为普通会话。 |
 | 0.3.0-rc.1、0.3.0-rc.3 | 同上。另在 rc.3 用真实模型验证旧会话、新记忆和云桌面，用模拟模型检查窄屏布局、快捷操作和云电脑表单。 |
+| 0.3.0-rc.4 | 安装包和旧插件名下的本地链接均通过 Web 重启检查。使用真实模型完成[跨月退款对账](https://github.com/UltimateJob/dsh-xixi-bot/blob/main/docs/validation.md#rc4)，包括独立复核、中断续做、文件交付和修订。 |
 
-版本声明允许自 0.2.0-rc.1 起的 0.x 版本。持续集成会测试多个固定版本和 npm 的 `latest`。未来 DSH 接口若有变化，仍可能需要适配。旧版没有「发现」页时请使用 Git 安装命令。
+版本声明允许自 0.2.0-rc.1 起的 0.x 版本。持续集成同时测试固定版本、npm 的 `latest` 和 `next`，覆盖桌面先行更新的情况。未来 DSH 接口若有变化，仍可能需要适配。旧版没有「发现」页时请使用 Git 安装命令。
 
 连接器使用本地模拟服务。SSH 首次指纹确认、密码登录和密钥复用通过本机回环测试。Ubuntu 安装依赖的测试使用模拟命令。详见[真实模型验收记录](https://github.com/UltimateJob/dsh-xixi-bot/blob/main/docs/validation.md)。
 

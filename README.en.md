@@ -134,8 +134,9 @@ For an already prepared desktop, verify the host key using OpenSSH on the DSH ho
 | --- | --- |
 | 0.2.0-rc.1, 0.2.0-rc.2, 0.2.2-rc.5 | Web startup, session creation and reuse, preferences, memory and tool detection. Older hosts may show Xixi in the regular session list. |
 | 0.3.0-rc.1, 0.3.0-rc.3 | The same checks, plus [live model tests](https://github.com/UltimateJob/dsh-xixi-bot/blob/main/docs/validation.md) for session upgrades, memory and cloud control on rc.3. Layouts, draft replacement and the [cloud form](docs/cloud.png) use a mock model. |
+| 0.3.0-rc.4 | Web restarts with both the tarball and the legacy local link. The [live reconciliation case](https://github.com/UltimateJob/dsh-xixi-bot/blob/main/docs/validation.md#rc4) covers independent review, interrupted work, file delivery and revision. |
 
-The package accepts DSH 0.x starting with 0.2.0-rc.1. CI checks pinned hosts and npm's `latest`. Future API changes may still require updates. Use the CLI when Discover is unavailable.
+The package accepts DSH 0.x starting with 0.2.0-rc.1. CI checks pinned hosts and both npm tags `latest` and `next`, since desktop releases may precede the default npm channel. Future API changes may still require updates. Use the CLI when Discover is unavailable.
 
 Connector tests use local fixtures. A loopback SSH test covers fingerprint approval, password authentication and key reuse. Ubuntu package operations are simulated. Coverage varies with the model, third-party accounts and server environment. Clearing or pausing memory leaves the original conversation history intact.
 

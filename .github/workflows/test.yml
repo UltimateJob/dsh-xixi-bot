@@ -35,7 +35,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        dsh: [0.2.0-rc.1, 0.2.2-rc.5, 0.3.0-rc.3, latest]
+        dsh: [0.2.0-rc.1, 0.2.2-rc.5, 0.3.0-rc.3, 0.3.0-rc.4, latest, next]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -51,5 +51,5 @@ jobs:
           XIXI_TEST_PACKAGE="$(node scripts/stage-release.mjs)"
           export XIXI_TEST_PACKAGE
           node scripts/check-compat.mjs "$(command -v dsh)"
-      - if: matrix.dsh != 'latest'
+      - if: matrix.dsh != 'latest' && matrix.dsh != 'next'
         run: node scripts/check-inbox.mjs "$RUNNER_TEMP/harness"
