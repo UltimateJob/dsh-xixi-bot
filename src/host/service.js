@@ -9,6 +9,7 @@ import { CloudSetup } from './pair.js'
 import { CloudComputer } from './cloud.js'
 import { createProject } from './workspace.js'
 import { ConversationMemory, cleanMemoryState } from './memory.js'
+import { rankedNotes } from './memory-model.js'
 import { capabilityHint, connectorGuide, readCapabilities, visibleTools } from './capabilities.js'
 import { ActivityFeed } from './activity.js'
 import { PersonalAgenda, Confirmations } from './personal.js'
@@ -323,6 +324,18 @@ export class PersonalBotService {
     this._assertRegisteredCaller(agent)
     if (input.operation === 'propose') return this.agenda.edit({ ...input, action: 'propose' })
     const { preferences, plans, memories = [], recentMemory, autoMemory = true } = cleanMemoryState(this.agenda.read())
+    if (input.operation !== 'read') throw invalidArgument('Unknown agenda operation')
+    if (input.topic !== undefined) {
+      const topic = requiredString(input.topic, 'topic').trim()
+      if (topic.length > 120) throw invalidArgument('Choose a shorter memory topic')
+      const matches = rankedNotes(memories, topic)
+      // Only return matched text. Do not bring unrelated plans, IDs or owner
+      // preferences into a turn that asked about one particular convention.
+      return {
+        memories: matches.slice(0, 6).map(({ text }) => ({ text })),
+        more: matches.length > 6,
+      }
+    }
     // The model needs only the current schedule and last turn outcome.
     const summary = plans.map(({ runs, revision, minute, ...plan }) => ({
       ...plan, outcome: runs?.length && plan.lastAt === runs[0].at ? runs[0].status : plan.last,

@@ -6,7 +6,7 @@ window.__ModuleLoader__.load({
     var exports = module.exports;
     Object.defineProperty(exports, Symbol.toStringTag, { value: "Module" });
     const __react = require("react");
-    globalThis.__DPB_BUILT_AT__ = 1797571601051;
+    globalThis.__DPB_BUILT_AT__ = 1797572478432;
     const __modules = Object.create(null);
     __modules["./constants.cjs"] = function (module, exports, require) {
 "use strict";
@@ -2978,7 +2978,7 @@ function createMemory(React, stamp) {
       dismiss();
       setFailed(!await state.request(input));
     }
-    const add = () => edit({ text: "" });
+    const add = () => edit({ text: "", requestId: globalThis.crypto?.randomUUID?.() });
     const control = (label, onClick, disabled, className = "wl-link") =>
       h("button", { type: "button", className, onClick, disabled: state.busy || disabled }, t(label));
     const entry = note => h("button", { type: "button", key: note.id, className: "xm-item", onClick: () => edit(note), title: t("feed.edit") },

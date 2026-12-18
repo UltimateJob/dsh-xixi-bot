@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
-import { candidates, canonical, distill, safeInput } from './memory-model.js'
+import { candidates, canonical, distill, safeInput, terms } from './memory-model.js'
 
 const source = z.enum(['bot', 'local', 'model'])
 export const memoryFields = {
@@ -51,18 +51,6 @@ function readReply(turn, data) {
 
 function alreadySaved(state, turn) {
   return state.memoryCursor?.id === turn.id && state.memoryCursor.turn >= turn.number
-}
-
-// A model comparison is necessary for semantic equality. Shared content
-// words are an additional veto against editing a different topic by mistake.
-function terms(text) {
-  const clean = text.normalize('NFKC').toLowerCase()
-    .replace(/用户|本人|偏好|喜欢|希望|习惯|通常|默认|需要|以后|改为|改成|\b(?:the|for|and|user|prefers?|preference|always|usually|wants|likes|would|should|use)\b/gu, ' ')
-  const result = new Set(clean.match(/[a-z]{3,}/gu) || [])
-  for (const chars of clean.match(/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]{2,}/gu) || []) {
-    for (let i = 1; i < chars.length; i++) result.add(chars.slice(i - 1, i + 1))
-  }
-  return result
 }
 
 function sameTopic(previous, next, evidence) {
@@ -205,7 +193,7 @@ export class ConversationMemory {
       state.autoMemory !== false && !alreadySaved(state, turn)
     const state = this.agenda.read()
     if (!current(state)) return
-    const previous = candidates(state)
+    const previous = candidates(state, turn.human)
     const controller = new AbortController()
     const { signal } = controller
     this.active = controller

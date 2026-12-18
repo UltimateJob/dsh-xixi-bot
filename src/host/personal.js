@@ -113,14 +113,22 @@ export class PersonalAgenda {
         case 'remember':
         case 'forget': {
           const notes = state.memories ??= []
+          const creating = input.action === 'remember' && input.id === undefined
+          const id = creating ? (input.requestId === undefined ? randomUUID() : z.uuidv4().parse(input.requestId)) : input.id
           let updatedAt = now
-          if (input.id !== undefined || input.action === 'forget') {
+          if (creating) {
+            const prior = notes.find(note => note.id === id)
+            if (prior) {
+              if (prior.source || prior.text !== input.text.trim()) throw new Error('Memory changed')
+              return false
+            }
+          } else {
             const index = notes.findIndex(note => note.id === input.id)
             if (index < 0 || notes[index].updatedAt !== input.updatedAt) throw new Error('Memory changed')
             updatedAt = Math.max(updatedAt, notes[index].updatedAt + 1)
             notes.splice(index, 1)
           }
-          if (input.action === 'remember') notes.unshift({ id: input.id ?? randomUUID(), text: input.text, updatedAt })
+          if (input.action === 'remember') notes.unshift({ id, text: input.text, updatedAt })
           return
         }
         case 'preferences':

@@ -411,3 +411,50 @@ test('ambiguous, ungrounded, stale, cross-topic or owner-owned edits cannot repl
     assert.deepEqual(f.state().memories, [fresh])
   }
 })
+
+test('older related notes outrank newer unrelated ones without leaking unreviewed or private material', async () => {
+  const f = fixture({ output: { recent: null, long: [revised] } })
+  const notes = [
+    { ...stored, source: undefined, id: 'manual', text: '迭代复盘是手动维护的内容。' },
+    { ...stored, source: 'local', id: 'legacy', text: '迭代复盘是旧记录。' },
+    { ...stored, id: 'private', text: '迭代复盘的密码。' },
+    ...Array.from({ length: 12 }, (_, i) => ({ ...stored, id: 'other' + i, updatedAt: i + 50, text: '设计主题 ' + i })),
+  ]
+  f.table.set('owner', { ...f.agenda.read(), memories: [...notes, stored] })
+  await f.run(1, correction)
+  const { known } = JSON.parse(f.requests[0].messages[0].content[0].text)
+  assert.equal(known.length, 6)
+  assert.deepEqual(known[0], { index: 1, text: stored.text })
+  assert.doesNotMatch(JSON.stringify(known), /手动|旧记录|密码|internal-id/)
+  assert.deepEqual(f.agenda.read().memories.slice(0, -1), notes)
+  assert.equal(f.agenda.read().memories.at(-1).text, revised.text)
+})
+
+test('an excerpt cannot turn a temporary request, a question or unrelated evidence into a durable note', async () => {
+  for (const [human, evidence] of [
+    ['这次周报先说成本，再说风险。', '周报先说成本'],
+    ['周报先说成本合适吗？', '周报先说成本'],
+    ['Maybe start weekly reports with cost.', 'start weekly reports'],
+    ['For now, weekly reports start with cost.', 'weekly reports start'],
+    ['我喜欢看历史小说。', '喜欢看历史小说'],
+  ]) {
+    const text = /weekly/.test(human) ? 'The first section of weekly reports covers cost.' : '周报中首先列出成本。'
+    const f = fixture({ output: { recent: null, long: [{ text, evidence }] } })
+    await f.run(1, human)
+    assert.equal(f.memory.status().reason, 'unsafe_output', human)
+    assert.deepEqual(f.state().memories, [])
+  }
+  const f = fixture()
+  await f.run(1, request + '这次临时先用草稿。')
+  assert.equal(f.state().memories[0].text, entry.text)
+})
+
+test('explicit opt-outs with intervening words stop the summary call before it leaves the host', async () => {
+  const f = fixture()
+  for (const line of ['不要把这段聊天存入记忆。', '别把这件事记下来。', '仅限本次会话。', 'Keep this detail out of your memory.',
+    'Do not automatically save any of this.', 'Off the record.']) {
+    await f.run((f.memory.seen?.number ?? 0) + 1, line + request)
+  }
+  assert.equal(f.calls.length, 0)
+  assert.equal(f.table.size, 0)
+})

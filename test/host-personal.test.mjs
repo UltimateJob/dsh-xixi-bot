@@ -413,3 +413,37 @@ test('stale tabs cannot claim, release or remove a replacement cloud connection'
   await service.ownerAction({ action: 'takeover', value: false, cloudSession: next })
   assert.equal(service.personalState().takeover, false)
 })
+
+test('topic recall only returns matching note text and respects owner identity, limits and the legacy boundary', async () => {
+  const { service, tools, personal } = fixture()
+  const read = (topic, caller = exec) => tools.get('personal_bot_agenda')({ operation: 'read', topic }, caller)
+  await service.ownerAction({ action: 'preferences', text: 'private preferences' })
+  await service.ownerAction({ action: 'remember', text: '周报先写风险。' })
+  await service.ownerAction({ action: 'remember', text: '阅读偏爱科幻小说。' })
+  await service.agenda.change(state => {
+    state.memories.push({ id: 'old', source: 'local', text: '周报原始记录', updatedAt: 1 })
+    state.recentMemory = { source: 'model', text: 'unrelated context', updatedAt: 2 }
+  })
+  assert.deepEqual(await read('周报'), { memories: [{ text: '周报先写风险。' }], more: false })
+  assert.deepEqual(await read('陌生话题'), { memories: [], more: false })
+  await assert.rejects(read('周报', { agent: null }))
+  await assert.rejects(read('   '))
+  await assert.rejects(read('a'.repeat(121)))
+  for (let i = 0; i < 8; i++) await service.agenda.edit({ action: 'remember', text: 'Weekly reports format ' + i }, i)
+  const result = await fixture(personal).tools.get('personal_bot_agenda')({ operation: 'read', topic: 'weekly' }, exec)
+  assert.equal(result.more, true)
+  assert.equal(result.memories.length, 6)
+  assert.equal(result.memories[0].text, 'Weekly reports format 7')
+})
+
+test('a repeated manual note submission preserves the original item, including concurrent retries', async () => {
+  const { service } = fixture()
+  const add = { action: 'remember', requestId: crypto.randomUUID(), text: '  手动填写  ' }
+  await Promise.all([service.ownerAction(add), service.ownerAction(add)])
+  const [note] = service.personalState().memories
+  assert.equal(note.id, add.requestId)
+  assert.equal(service.personalState().memories.length, 1)
+  await service.ownerAction({ action: 'remember', ...note, text: '修正后的约定' })
+  await assert.rejects(service.ownerAction(add), /Memory changed/)
+  assert.equal(service.personalState().memories[0].text, '修正后的约定')
+})

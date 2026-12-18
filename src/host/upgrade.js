@@ -22,6 +22,15 @@ function needsUpgrade(ctx, service, agent, step) {
   const last = new Set(previous.tools.map(tool => tool.name))
   if (additions.some(name => !last.has(name) && has(name) === true)) return true
 
+  // A resumed session can have the agenda tool by name but still reject its
+  // new parameter. Require evidence of both schemas to avoid repeated resets.
+  const agenda = 'personal_bot_agenda'
+  const old = previous.tools.find(tool => tool.name === agenda)?.parameters?.properties
+  if (old?.operation && !old.topic && has(agenda) === true) {
+    const live = step?.declarations ?? ctx.tools.getAll?.(agent)
+    if (live?.find(tool => tool.name === agenda)?.parameters?.properties?.topic) return true
+  }
+
   // A previous post-upgrade request may already have logged the new names
   // as deferred additions. Rebase those too, once. The next admitted header
   // then becomes the baseline; no migration flag or transcript edit is needed.

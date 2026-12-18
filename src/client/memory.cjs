@@ -99,7 +99,7 @@ function createMemory(React, stamp) {
       dismiss();
       setFailed(!await state.request(input));
     }
-    const add = () => edit({ text: "" });
+    const add = () => edit({ text: "", requestId: globalThis.crypto?.randomUUID?.() });
     const control = (label, onClick, disabled, className = "wl-link") =>
       h("button", { type: "button", className, onClick, disabled: state.busy || disabled }, t(label));
     const entry = note => h("button", { type: "button", key: note.id, className: "xm-item", onClick: () => edit(note), title: t("feed.edit") },

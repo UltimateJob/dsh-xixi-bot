@@ -146,3 +146,17 @@ test('the actual preset contributes the migration hook alongside its scoped defi
   agent.session.requestHeader = () => ({ tools: definitions })
   assert.equal(await onStep({ agent }, async () => decision), decision)
 })
+
+test('an old agenda schema refreshes only when the scoped declaration supports topic reads', async () => {
+  const f = fixture({ old: current })
+  const agenda = 'personal_bot_agenda'
+  const declarations = topic => tools(current).map(tool => tool.name === agenda ? {
+    ...tool, parameters: { properties: { operation: {}, ...(topic ? { topic: {} } : {}) } },
+  } : tool)
+  f.agent.session.requestHeader = () => ({ tools: declarations(false) })
+  const step = topic => f.run({ toolStep: { agent: f.agent, declarations: declarations(topic) } })
+  assert.equal(await step(false), f.decision)
+  assert.equal((await step(true)).startsRequestSeries, true)
+  f.agent.session.requestHeader = () => ({ tools: declarations(true) })
+  assert.equal(await step(true), f.decision)
+})
