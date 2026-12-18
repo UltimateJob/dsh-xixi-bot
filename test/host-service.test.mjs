@@ -1682,3 +1682,51 @@ test('losing the registered Bot while resuming a receipt prevents late delivery'
     assert.equal(state.followups.length, 0)
   }
 })
+
+test('the first event at the saved next offset can start the task, live and after restart', async () => {
+  for (const restart of [false, true]) {
+    const { state, service, tasks, addSession } = createHarness()
+    const target = addSession({ id: 'target-1', workspaceId: 'ws-1', seq: 0 })
+    const sent = await service.sendTask(state.agents.get('bot-session'), 'target-1', 'Check example')
+    const [{ message }] = state.steerCalls
+    const events = [
+      { type: 'turn/start', seq: 0, data: { turn: 1 } },
+      { type: 'user/message', seq: 1, data: message },
+      { type: 'assistant/message', seq: 2, data: { turn: 1, message: { content: [{ type: 'text', text: 'verified' }] } } },
+      { type: 'turn/end', seq: 3, data: { turn: 1, reason: { kind: 'completed' } } },
+    ]
+    state.logs.set('target-1', events)
+    if (restart) await service.recover()
+    else {
+      for (const event of events) service.onSessionEvent(target.session, event)
+      await service._withTargetLock('target-1', async () => {})
+    }
+    const finished = tasks.get(sent.taskId)
+    assert.equal(finished.state, 'completed')
+    assert.equal(finished.turnStartSeq, 0)
+    assert.equal(finished.resultText, 'verified')
+    assert.equal(state.steerCalls.length, 1)
+  }
+})
+
+test('a later turn with the same number cannot complete a task whose end event was lost', async () => {
+  const { service, state, tasks, addSession } = createHarness({ initialTasks: {
+    work: makeTaskRecord({ id: 'work', state: 'delivered', messageId: 'ours', baselineSeq: 3 }),
+  } })
+  const target = addSession({ id: 'target-1' })
+  const events = [
+    { type: 'turn/start', seq: 3, data: { turn: 2 } },
+    { type: 'user/message', seq: 4, data: { id: 'ours' } },
+    { type: 'turn/start', seq: 5, data: { turn: 2 } },
+    { type: 'user/message', seq: 6, data: { id: 'unrelated' } },
+    { type: 'assistant/message', seq: 7, data: { turn: 2, message: { content: [{ type: 'text', text: 'unrelated' }] } } },
+    { type: 'turn/end', seq: 8, data: { turn: 2, reason: { kind: 'completed' } } },
+  ]
+  state.logs.set('target-1', events)
+  service.onSessionEvent(target.session, events.at(-1))
+  await service._withTargetLock('target-1', async () => {})
+  assert.equal(tasks.get('work').state, 'delivered')
+  await service.recover()
+  assert.equal(tasks.get('work').state, 'unknown')
+  assert.equal(tasks.get('work').resultText, null)
+})

@@ -2164,7 +2164,7 @@ export class PersonalBotService {
   async _handleTurnEvent(targetId, event) {
     const task = this._inFlightTaskForTarget(targetId)
     if (!task || typeof task.baselineSeq !== 'number') return
-    if (event.seq <= task.baselineSeq) return
+    if (event.seq < task.baselineSeq) return
 
     if (event.type === 'turn/start') return
     if (event.type === 'user/message' && event.data?.id !== task.messageId) return
@@ -2173,7 +2173,11 @@ export class PersonalBotService {
     if (!start) return
     const turn = start.data.turn
     if (event.type === 'turn/end') {
-      if (turn === event.data.turn) await this._finishTaskFromTurn(task.taskId, turn, event.data.reason, events)
+      const boundary = events.find(row => row.seq > start.seq &&
+        (row.type === 'turn/start' || row.type === 'turn/end'))
+      if (turn === event.data.turn && event.seq > start.seq && (!boundary || boundary.seq === event.seq)) {
+        await this._finishTaskFromTurn(task.taskId, start, event.data.reason, events)
+      }
       return
     }
     await this.tasks.update(task.taskId, current => {
@@ -2184,7 +2188,8 @@ export class PersonalBotService {
     })
   }
 
-  async _finishTaskFromTurn(taskId, turn, reason, events) {
+  async _finishTaskFromTurn(taskId, start, reason, events, recovering = false) {
+    const turn = start.data.turn
     const current = this.tasks.get(taskId)
     if (!current || isTerminalState(current.state)) return
     const outcome = turnEndSucceeded(reason) ? 'completed' : 'failed'
@@ -2192,7 +2197,7 @@ export class PersonalBotService {
     let resultEmpty = true
     let resultTruncated = false
     try {
-      const text = lastAssistantTextForTurn(events, turn, current.baselineSeq)
+      const text = lastAssistantTextForTurn(events, turn, start.seq)
       const cut = truncateText(text, this.config.limits.maxResultChars)
       resultText = cut.text
       resultEmpty = text.length === 0
@@ -2209,6 +2214,7 @@ export class PersonalBotService {
           at: Date.now(),
           patch: {
             turn,
+            turnStartSeq: start.seq,
             resultText,
             resultEmpty,
             resultTruncated,
@@ -2222,7 +2228,7 @@ export class PersonalBotService {
       this._log('warn', `could not persist task completion: ${String(error?.message ?? error)}`)
       return
     }
-    if (isTerminalState(updated.state)) {
+    if (!recovering && isTerminalState(updated.state)) {
       this._scheduleNotification(taskId)
       void this._maybePrune().catch(() => {})
       void this.pump().catch(() => {})
@@ -2478,44 +2484,15 @@ export class PersonalBotService {
       return
     }
     const turn = first.data?.turn
-    const end = events.find(event => event.type === 'turn/end'
-      && event.data?.turn === turn
-      && event.seq > first.seq)
-    if (end !== undefined) {
-      const outcome = turnEndSucceeded(end.data.reason) ? 'completed' : 'failed'
-      let resultText = ''
-      let resultEmpty = true
-      let resultTruncated = false
-      try {
-        const text = lastAssistantTextForTurn(events, turn, baseline)
-        const cut = truncateText(text, this.config.limits.maxResultChars)
-        resultText = cut.text
-        resultEmpty = text.length === 0
-        resultTruncated = cut.truncated
-      } catch {
-        // Keep the empty result; the log read is the only source.
-      }
-      const turnEndKind = describeTurnEnd(end.data.reason)
-      try {
-        await this.tasks.update(task.taskId, current => {
-          if (isTerminalState(current.state)) return current
-          return transitionTask(current, outcome, {
-            at: Date.now(),
-            patch: {
-              turn,
-              turnStartSeq: first.seq,
-              resultText,
-              resultEmpty,
-              resultTruncated,
-              failureReason: outcome === 'failed' ? turnEndKind : null,
-              turnEndKind,
-              notificationStatus: current.notificationStatus === 'none' ? 'pending' : current.notificationStatus,
-            },
-          })
-        })
-      } catch (error) {
-        this._log('warn', `could not persist recovered task: ${String(error?.message ?? error)}`)
-      }
+    const boundary = events.find(event => event.seq > first.seq &&
+      (event.type === 'turn/end' || event.type === 'turn/start'))
+    if (boundary?.type === 'turn/end' && boundary.data?.turn === turn) {
+      // Startup and reconciliation arrange notifications after recovery.
+      await this._finishTaskFromTurn(task.taskId, first, boundary.data.reason, events, true)
+      return
+    }
+    if (boundary) {
+      await this._forceTerminal(task.taskId, 'unknown', 'The task turn ended without a matching completion record.')
       return
     }
     const live = this.ctx.agents?.get?.(targetId)

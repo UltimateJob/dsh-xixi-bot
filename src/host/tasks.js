@@ -208,7 +208,8 @@ export function claimedTurn(events, task) {
   if (!task.messageId || !Number.isInteger(task.baselineSeq)) return null
   let open = null
   for (const event of events) {
-    if (event.seq <= task.baselineSeq) continue
+    // Session.seq is the next available offset, not the last published event.
+    if (event.seq < task.baselineSeq) continue
     if (event.type === 'turn/start') open = event
     if (event.type === 'turn/end') open = null
     if (!open || event.type !== 'user/message' || event.data?.id !== task.messageId) continue

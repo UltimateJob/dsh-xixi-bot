@@ -193,15 +193,15 @@ export function lastAssistantTextForTurn(events, turn, baselineSeq) {
   const list = events ?? []
   const start = list.find(event => event?.type === 'turn/start'
     && event.data?.turn === turn
-    && (typeof baselineSeq !== 'number' || event.seq > baselineSeq))
+    && (typeof baselineSeq !== 'number' || event.seq >= baselineSeq))
   const minSeq = start !== undefined
     ? start.seq
     : (typeof baselineSeq === 'number' ? baselineSeq : -1)
   let last = ''
   for (const event of list) {
-    if (event?.type !== 'assistant/message') continue
-    if (event.data?.turn !== turn) continue
-    if (event.seq <= minSeq) continue
+    if (!event || event.seq <= minSeq) continue
+    if (start && (event.type === 'turn/start' || event.type === 'turn/end')) break
+    if (event.type !== 'assistant/message' || event.data?.turn !== turn) continue
     const text = conversationText(event)
     if (text) last = text
   }
