@@ -614,6 +614,29 @@ test('local destinations never reach memory and explicit requests report actual 
   assert.equal(f.state().recentMemory.text, useful.recent)
 })
 
+test('only same-turn native delivery destinations can unblock screened project summaries', async () => {
+  const f = fixture()
+  const path = '/private/tmp/work.3848bwwnd1/潮汐.html'
+  const link = '[潮汐](<' + path + '>)'
+  const present = () => f.emit('deliverables/presented', { files: [{ path }] })
+  f.start(1, '检查并交付离线项目。')
+  present()
+  f.reply(1, '已交付 ' + link)
+  await f.end(1)
+  assert.equal(JSON.parse(f.requests[0].messages[0].content[0].text).assistant, '已交付 [潮汐]')
+  assert.doesNotMatch(f.requests[0].messages[0].content[0].text, /private/)
+  f.start(2, '继续检查。')
+  f.reply(2, '旧链接 ' + link)
+  await f.end(2)
+  for (const [i, extra] of ['密码', '不要记住', '[其他](</tmp/other.html>)'].entries()) {
+    f.start(3 + i, '检查并交付离线项目。')
+    present()
+    f.reply(3 + i, '已交付 ' + link + extra)
+    await f.end(3 + i)
+  }
+  assert.equal(f.calls.length, 1)
+})
+
 test('a resume after saving just a preference can still summarize the outcome', async () => {
   const f = fixture()
   f.start(1, '请记住我的偏好。' + request)

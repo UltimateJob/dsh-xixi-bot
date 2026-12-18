@@ -6,7 +6,7 @@ window.__ModuleLoader__.load({
     var exports = module.exports;
     Object.defineProperty(exports, Symbol.toStringTag, { value: "Module" });
     const __react = require("react");
-    globalThis.__DPB_BUILT_AT__ = 1797584824213;
+    globalThis.__DPB_BUILT_AT__ = 1797586288920;
     const __modules = Object.create(null);
     __modules["./constants.cjs"] = function (module, exports, require) {
 "use strict";
@@ -868,6 +868,20 @@ const zh = Object.freeze({
   "step.edit": "补充说明",
   "step.queued": "已请汐汐继续",
   "step.check": "请先核对会话进度",
+  "step.elapsed": "该轮用时",
+  "step.commandPending": "等待命令返回",
+  "step.latest": "最近",
+  "step.log": "显示清单所在轮次的最近 5 条操作。命令返回不代表测试通过。",
+  "step.log.command": "命令返回",
+  "step.log.read": "读取文件",
+  "step.log.write": "修改文件",
+  "step.log.search": "查找文件",
+  "step.log.workspace": "打开工作区",
+  "step.log.delegate": "调度子智能体",
+  "step.log.job": "检查后台任务",
+  "step.log.agenda": "查看或更新安排",
+  "step.log.delivered": "交付文件",
+  "step.log.failed": "失败",
   "step.running": "进行中",
   "step.collaborating": "子智能体正在处理",
   "step.paused": "上次停在这里",
@@ -996,7 +1010,7 @@ const zh = Object.freeze({
   "detail.quick.tasks": "任务进度",
   "detail.quick.prompt.sessions": "请汇总当前活跃的会话，列出每个会话的主题、最新进展和需要我确认的事项。",
   "detail.quick.prompt.workspaces": "请列出我可以使用的工作区，注明各自的路径和用途，并标出当前工作区。",
-  "detail.quick.prompt.tasks": "请按状态整理我的任务，概括各项进展、遇到的问题和下一步，优先列出需要我处理的事项。",
+  "detail.quick.prompt.tasks": "请只读核对当前项目的清单、文件和测试记录，再按状态汇总相关任务。先说需要我决定的事项，再列出已验证、待验证、受阻项和下一步。不要改文件或重新执行任务。",
   "detail.quick.draftKept": "输入框里还有草稿，已为你聚焦，没有覆盖。",
   "detail.notifications.title": "桌面通知",
   "detail.notifications.body": "任务回执",
@@ -1225,6 +1239,20 @@ const en = Object.freeze({
   "step.edit": "Add instructions",
   "step.queued": "Asked Xixi to continue",
   "step.check": "Check progress in chat first",
+  "step.elapsed": "Turn time",
+  "step.commandPending": "Waiting for command",
+  "step.latest": "Latest",
+  "step.log": "Up to five recent actions in this turn. A command response does not confirm a passing test.",
+  "step.log.command": "Command returned",
+  "step.log.read": "Read file",
+  "step.log.write": "File change",
+  "step.log.search": "Search",
+  "step.log.workspace": "Open workspace",
+  "step.log.delegate": "Subagent request",
+  "step.log.job": "Job check",
+  "step.log.agenda": "Agenda request",
+  "step.log.delivered": "Files delivered",
+  "step.log.failed": "Failed",
   "step.running": "In progress",
   "step.collaborating": "Subagent working",
   "step.paused": "Last active step",
@@ -1353,7 +1381,7 @@ const en = Object.freeze({
   "detail.quick.tasks": "Tasks",
   "detail.quick.prompt.sessions": "Summarize each active session, including its topic, latest progress, and any decisions you need from me.",
   "detail.quick.prompt.workspaces": "List my available workspaces, their paths, and what each is used for. Highlight the current workspace.",
-  "detail.quick.prompt.tasks": "Group my tasks by status and summarize progress, blockers, and next steps. Start with tasks that need my attention.",
+  "detail.quick.prompt.tasks": "Check the current project's checklist, files and test records, then group related tasks by status. Start with decisions I need to make. Distinguish verified work, unverified work, blockers and next steps. Do not edit files or rerun tasks.",
   "detail.quick.draftKept": "Your draft is kept; the composer is focused and nothing was overwritten.",
   "detail.notifications.title": "Desktop notifications",
   "detail.notifications.body": "Task results",
@@ -3083,6 +3111,23 @@ function createActivity(React) {
 
   const Memory = require("./memory.cjs").createMemory(React, stamp);
 
+  function elapsed(seconds) {
+    return [Math.floor(seconds / 3600) || null, Math.floor(seconds / 60) % 60, seconds % 60]
+      .filter(n => n !== null).map(n => String(n).padStart(2, "0")).join(":");
+  }
+
+  function recentWork(trace, t) {
+    const rows = trace?.recent;
+    if (!rows?.length) return null;
+    const label = row => t("step.log." + row.kind) + (row.failed ? " · " + t("step.log.failed") : "");
+    const time = row => h("time", { title: stamp(row.at) }, new Date(row.at).toTimeString().slice(0, 8));
+    return h("details", { className: "xx-recent" },
+      h("summary", { title: t("step.log") }, glyph("arrow", 12),
+        h("span", null, t("step.latest") + " · " + label(rows[0])), time(rows[0])),
+      rows.slice(1).map((row, index) => h("div", { key: index }, h("span", null, label(row)), time(row))),
+      h("small", null, t("step.log")));
+  }
+
   function Progress({ progress, t, onQuickAction, state }) {
     const [outcome, setOutcome] = useState(null);
     const key = state.data.resumeKey;
@@ -3093,11 +3138,11 @@ function createActivity(React) {
       setOutcome({ ok, at: progress.at });
     }
     const { total, completed, items, offset, collaborating, at } = progress;
-    const running = progress.running || collaborating;
+    const running = Boolean(progress.running || collaborating || progress.trace?.active);
     const done = completed === total;
     const [expanded, setExpanded] = useState(null);
     const [all, setAll] = useState(false);
-    const open = expanded ?? !done;
+    const open = expanded ?? (!done || running);
     const active = items.findIndex(item => item.status === "in_progress");
     const focus = active >= 0 ? active : items.findIndex(item => item.status === "pending");
     const start = all ? 0 : Math.max(0, Math.min(focus - 1, items.length - 4));
@@ -3118,9 +3163,12 @@ function createActivity(React) {
       items.length > 4 ? h("button", { type: "button", className: "wl-link", "aria-expanded": all, onClick: () => setAll(!all) },
         all ? t("feed.less") : t("feed.more").replace("{n}", String(items.length - 4))) : null,
       items.length < total ? h("small", null, t("step.range").replace("{from}", String(offset + start + 1)).replace("{to}", String(offset + start + visible.length))) : null,
+      recentWork(progress.trace, t),
       h("div", { className: "xx-step-foot" },
-        h("small", { title: stamp(at), role: "status" }, collaborating ? t("step.collaborating") : running ? t("step.running")
+        h("small", { title: stamp(at), role: "status" }, progress.trace?.commandPending ? t("step.commandPending")
+          : collaborating ? t("step.collaborating") : running ? t("step.running")
           : sent ? t("step.queued") : outcome && outcome.at === at && !outcome.ok ? t("step.check") : stamp(at)),
+        Number.isFinite(progress.trace?.elapsed) ? h("small", null, t("step.elapsed") + " " + elapsed(progress.trace.elapsed)) : null,
         !done && !running && !sent && !state.data.sessionBusy ? h("div", { className: "xx-step-actions" },
           onQuickAction ? h("button", { type: "button", className: "wl-link",
             onClick: () => onQuickAction(t("step.prompt")) }, t(key ? "step.edit" : "step.resume")) : null,
@@ -4240,6 +4288,17 @@ module.exports = `
 .xx-steps li[data-step=paused] > span { color: #bd7622; }
 .xx-steps small { font-size: 12px; font-variant-numeric: tabular-nums; }
 .xx-steps > small { display: block; }
+.xx-steps li[data-step=running] { font-weight: 550; }
+.xx-recent { margin: 10px 0 6px; border-top: 1px solid var(--xx-line); font-size: 12px; color: var(--xx-muted); }
+.xx-recent summary, .xx-recent > div { display: flex; gap: 6px; align-items: center; padding-block: 4px; }
+.xx-recent summary { cursor: pointer; list-style: none; min-height: 28px; color: var(--xx-ink); }
+.xx-recent summary::-webkit-details-marker { display: none; }
+.xx-recent summary:focus-visible { outline: 2px solid var(--xx-blue); outline-offset: 1px; }
+.xx-recent summary > svg { flex: none; color: var(--xx-muted); transform: rotate(-90deg); }
+.xx-recent[open] summary > svg { transform: none; }
+.xx-recent time { margin-inline-start: auto; color: var(--xx-muted); font-variant-numeric: tabular-nums; }
+.xx-recent > div, .xx-recent > small { padding-inline-start: 18px; }
+.xx-recent > small { display: block; margin: 4px 0 8px; line-height: 1.5; }
 .xx-step-foot { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
 .xx-feed .wl-group > .wl-link { margin: 2px 0 9px 42px; }
 .wl-icon { color: color-mix(in srgb, var(--xx-blue) 45%, var(--xx-muted)); background: var(--xx-wash); border-radius: 7px; }

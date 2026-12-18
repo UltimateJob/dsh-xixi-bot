@@ -36,8 +36,12 @@ export function requestedMemory(human) {
   return human.some(line => /请记住|帮我记住|请记下|帮我记下|记住我的|\b(?:please remember|remember that)\b/iu.test(line))
 }
 
-export function withoutLocalLinks(text) {
-  return text.replace(/\]\(<?(?:\/(?!\/)|[A-Za-z]:[\\/])[^()\r\n]+\)/gu, ']')
+export function withoutLocalLinks(text, delivered) {
+  return text.replace(/\]\(<?(?:\/(?!\/)|[A-Za-z]:[\\/])[^()\r\n]+\)/gu, link => {
+    if (!delivered) return ']'
+    const path = link.slice(2, -1)
+    return delivered.has(path.startsWith('<') && path.endsWith('>') ? path.slice(1, -1) : path) ? ']' : link
+  })
 }
 
 export function excludedReply(reply) {

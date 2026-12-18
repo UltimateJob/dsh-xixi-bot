@@ -60,6 +60,23 @@ function createActivity(React) {
 
   const Memory = require("./memory.cjs").createMemory(React, stamp);
 
+  function elapsed(seconds) {
+    return [Math.floor(seconds / 3600) || null, Math.floor(seconds / 60) % 60, seconds % 60]
+      .filter(n => n !== null).map(n => String(n).padStart(2, "0")).join(":");
+  }
+
+  function recentWork(trace, t) {
+    const rows = trace?.recent;
+    if (!rows?.length) return null;
+    const label = row => t("step.log." + row.kind) + (row.failed ? " · " + t("step.log.failed") : "");
+    const time = row => h("time", { title: stamp(row.at) }, new Date(row.at).toTimeString().slice(0, 8));
+    return h("details", { className: "xx-recent" },
+      h("summary", { title: t("step.log") }, glyph("arrow", 12),
+        h("span", null, t("step.latest") + " · " + label(rows[0])), time(rows[0])),
+      rows.slice(1).map((row, index) => h("div", { key: index }, h("span", null, label(row)), time(row))),
+      h("small", null, t("step.log")));
+  }
+
   function Progress({ progress, t, onQuickAction, state }) {
     const [outcome, setOutcome] = useState(null);
     const key = state.data.resumeKey;
@@ -70,11 +87,11 @@ function createActivity(React) {
       setOutcome({ ok, at: progress.at });
     }
     const { total, completed, items, offset, collaborating, at } = progress;
-    const running = progress.running || collaborating;
+    const running = Boolean(progress.running || collaborating || progress.trace?.active);
     const done = completed === total;
     const [expanded, setExpanded] = useState(null);
     const [all, setAll] = useState(false);
-    const open = expanded ?? !done;
+    const open = expanded ?? (!done || running);
     const active = items.findIndex(item => item.status === "in_progress");
     const focus = active >= 0 ? active : items.findIndex(item => item.status === "pending");
     const start = all ? 0 : Math.max(0, Math.min(focus - 1, items.length - 4));
@@ -95,9 +112,12 @@ function createActivity(React) {
       items.length > 4 ? h("button", { type: "button", className: "wl-link", "aria-expanded": all, onClick: () => setAll(!all) },
         all ? t("feed.less") : t("feed.more").replace("{n}", String(items.length - 4))) : null,
       items.length < total ? h("small", null, t("step.range").replace("{from}", String(offset + start + 1)).replace("{to}", String(offset + start + visible.length))) : null,
+      recentWork(progress.trace, t),
       h("div", { className: "xx-step-foot" },
-        h("small", { title: stamp(at), role: "status" }, collaborating ? t("step.collaborating") : running ? t("step.running")
+        h("small", { title: stamp(at), role: "status" }, progress.trace?.commandPending ? t("step.commandPending")
+          : collaborating ? t("step.collaborating") : running ? t("step.running")
           : sent ? t("step.queued") : outcome && outcome.at === at && !outcome.ok ? t("step.check") : stamp(at)),
+        Number.isFinite(progress.trace?.elapsed) ? h("small", null, t("step.elapsed") + " " + elapsed(progress.trace.elapsed)) : null,
         !done && !running && !sent && !state.data.sessionBusy ? h("div", { className: "xx-step-actions" },
           onQuickAction ? h("button", { type: "button", className: "wl-link",
             onClick: () => onQuickAction(t("step.prompt")) }, t(key ? "step.edit" : "step.resume")) : null,

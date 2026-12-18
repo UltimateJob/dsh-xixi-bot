@@ -64,6 +64,7 @@ Open [New plan](docs/create-plan.png) to choose a date and recurrence. In Settin
 - **Track progress.** **Activity** shows pending approvals and active tasks first. Select an empty subagent, background job or task result row to draft an instruction. Expand populated groups to inspect progress, outputs, skills, MCP tools, visited sites and source files. Quick actions replace the draft text and keep attachments and references. You decide when to send it.
 - **Resume work.** On the main branch, **Checklist** shows four steps from the last list in the most recent 1,500 session events. Expand it for up to 30 steps. When Xixi is idle and the list is current, **Continue now** immediately requests a progress check and continuation under existing permissions. Your draft stays intact. Choose **Add instructions** to change the request first. If only **Resume task** appears, review and send the draft.
 - **Find results.** Expand **Delivered files** to copy paths or reveal files on supported desktops. Deliveries are grouped by time. Search names and folders locally when the list exceeds four files. Intermediate files appear under **Working files**. Use the DSH cards in chat to download files.
+- **Check project progress.** Xixi updates the checklist counts. Expand **Latest** for up to five action categories and timestamps from the checklist turn. Elapsed time covers only that turn. A command response does not establish that tests passed. Ask Xixi to check the files and distinguish verified work from outstanding checks.
 - **Schedule a reminder.** Set one-off, daily or weekly follow-ups under **Plans**. Use the pencil to edit the task, time or recurrence. Drafts proposed by Xixi and paused plans stay inactive after edits until you enable them.
 - **Manage access.** Configure GitHub, GitLab, Feishu, WeCom and email connectors in **Settings**. Review requests that need your approval in **Activity**.
 
@@ -76,6 +77,8 @@ Plans use the DSH host’s time zone. If the host sleeps or DSH stops, each over
 The main branch also checks DSH’s durable queues. A pending task remains delivered even after five minutes. A plan removed from the queue shows that the occurrence did not run. **Check and resend** checks the receipt sent to Xixi and never repeats the original task. If a model hits its output limit, the panel keeps the partial reply and flags it for review.
 
 ## Automatic memory
+
+For files confirmed by DSH in the same turn, Xixi strips matching local Markdown link destinations before screening the reply for a recent summary. The checklist activity log excludes command arguments and terminal output.
 
 When you ask Xixi to remember a preference, Activity reports whether long-term memory changed. If a reply links to local files, Xixi may process just the explicit preference and omit the reply. Continuing immediately after a turn that saved memory may make one additional call to the same model. It uses only the screened final reply to refresh the recent summary, without consulting or changing long-term notes.
 

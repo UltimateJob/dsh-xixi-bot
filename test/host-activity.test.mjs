@@ -206,3 +206,69 @@ test('background integrity checks identify the program without exposing file arg
   assert.equal(jobs[0].label, 'shasum')
   assert.doesNotMatch(JSON.stringify(jobs), /SECRET/)
 })
+
+test('the recent operations strip is scoped to the checklist turn, bounded and free of arguments and output', async () => {
+  const events = [{ type: 'turn/start', time: 1000 }, list(active)]
+  function tool(name, failed = false) {
+    const callId = 'id' + events.length
+    events.push({ type: 'tool/call', data: { name, callId, arguments: 'SECRET' } })
+    events.push({ type: 'tool/result', time: 1100 + events.length, data: { message: { toolCallId: callId, isError: failed, content: 'SECRET' } } })
+  }
+  tool('bash')
+  tool('read')
+  tool('personal_bot_connector_save')
+  tool('apply_patch')
+  tool('pwsh', true)
+  events.push(list(done))
+  tool('job_output')
+  events.push({ type: 'deliverables/presented', time: 7200, data: { files: [{ path: '/out.md' }] } })
+  const session = { get seq() { return events.length }, readEvents: () => events }
+  const bot = { session, status: 'running' }
+  const feed = new ActivityFeed()
+  const read = async () => (await feed.read({ agents: new Map([['bot', bot]]) }, 'bot')).progress.trace
+  const live = await read()
+  assert.equal(live.active, true)
+  assert.deepEqual(live.recent.map(row => row.kind), ['delivered', 'job', 'command', 'write', 'read'])
+  assert.equal(live.recent[2].failed, true)
+  assert.doesNotMatch(JSON.stringify(live), /SECRET|connector|out.md/)
+  bot.status = 'idle'
+  assert.equal((await read()).elapsed, undefined)
+  events.push({ type: 'turn/end', time: 8200 })
+  const completed = await read()
+  assert.equal(completed.elapsed, 7)
+  assert.equal(completed.active, false)
+  events.push({ type: 'turn/start', time: 9000 })
+  tool('write')
+  assert.deepEqual(await read(), completed)
+  events.push(list(active))
+  assert.deepEqual((await read()).recent, [])
+})
+
+test('a pending command stops showing when the call settles or its turn is no longer active', async () => {
+  const events = [{ type: 'turn/start', time: 1000 }, list(active),
+    { type: 'tool/call', data: { name: 'bash', callId: 'c', arguments: 'SECRET' } }]
+  const session = { get seq() { return events.length }, readEvents: () => events }
+  const bot = { session, status: 'running' }
+  const feed = new ActivityFeed()
+  const read = async () => (await feed.read({ agents: new Map([['bot', bot]]) }, 'bot')).progress.trace
+  assert.equal((await read()).commandPending, true)
+  bot.status = 'idle'
+  assert.equal((await read()).commandPending, undefined)
+  bot.status = 'running'
+  events.push({ type: 'tool/result', time: 2000, data: { message: { toolCallId: 'c' } } })
+  const trace = await read()
+  assert.equal(trace.commandPending, undefined)
+  assert.equal(trace.recent[0].kind, 'command')
+})
+
+test('reading back an output does not duplicate it as a source across different path spellings', () => {
+  const events = []
+  for (const [i, path] of ['in.txt', 'out.md', '/work/out.md', '/other/out.md'].entries()) {
+    events.push({ type: 'tool/call', data: { name: 'read', callId: String(i), arguments: JSON.stringify({ file_path: path }) } },
+      { type: 'tool/result', data: { message: { toolCallId: String(i) } } })
+  }
+  events.push({ type: 'deliverables/presented', seq: 12, data: { files: [{ path: '/work/out.md' }] } })
+  const snapshot = projectEvents(events, 'bot', 30, '/work')
+  assert.deepEqual(snapshot.sources.map(item => item.label), ['in.txt', '/other/out.md'])
+  assert.equal(snapshot.outputs[0].delivery.seq, 12)
+})

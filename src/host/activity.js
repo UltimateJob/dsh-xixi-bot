@@ -5,6 +5,20 @@ import { safeInput } from './memory-model.js'
 // arguments, URL query strings or tool results across the panel API.
 const WINDOW = 1500
 const LIMIT = 30
+// Only retain categories and timestamps. A shell result is evidence of a
+// response, not proof that a test passed or a process finished.
+const steps = new Map([
+  ['bash', 'command'], ['pwsh', 'command'], ['read', 'read'], ['read_image', 'read'],
+  ['glob', 'search'], ['grep', 'search'], ['apply_patch', 'write'], ['write', 'write'],
+  ['edit', 'write'], ['personal_bot_create_workspace', 'workspace'], ['subagent', 'delegate'],
+  ['job_output', 'job'], ['job_list', 'job'], ['personal_bot_agenda', 'agenda'],
+])
+
+function recordStep(trace, kind, time, failed = false) {
+  if (!trace || !kind || !Number.isFinite(time) || time < trace.start) return
+  trace.recent.unshift({ kind, at: time, failed })
+  if (trace.recent.length > 5) trace.recent.pop()
+}
 const short = value => typeof value === 'string' ? value.replace(/[\u0000-\u001f\u202a-\u202e\u2066-\u2069]/g, ' ').trim().slice(0, 320) : ''
 
 // A checklist snapshot replaces the entire previous one, even on clear.
@@ -96,21 +110,27 @@ function projectActivity(events, owner, agentLimit, cwd) {
   const blocking = new Map()
   let children = new Set()
   const key = name => typeof cwd === 'string' && isAbsolute(cwd) ? resolve(cwd, name) : name
-  let latest, resumeFrom
+  let latest, resumeFrom, trace
   for (const { type, data, time, seq } of events.slice(-WINDOW)) {
     if (type === 'turn/start') {
       children = new Set()
       resumeFrom = undefined
+      trace = Number.isFinite(time) ? { start: time, recent: [] } : undefined
+    }
+    if (type === 'turn/end' && trace) {
+      if (Number.isFinite(time) && time >= trace.start) trace.end = time
+      trace = undefined
     }
     if (type === 'deliverables/presented' || type === 'user/message' && data?.source?.kind === 'user') resumeFrom = undefined
     if (latest && (type === 'turn/start' || type === 'turn/end')) latest.currentTurn = false
     if (type === 'todo/write') {
-      latest = { todos: data?.todos, time, currentTurn: true, children }
+      latest = { todos: data?.todos, time, currentTurn: true, children, trace }
       resumeFrom = Number.isSafeInteger(seq) && seq >= 0 ? seq : undefined
       continue
     }
     if (!data) continue
     if (type === 'deliverables/presented' && Array.isArray(data.files)) {
+      if (data.files.length) recordStep(trace, 'delivered', time)
       for (const [index, file] of data.files.entries()) {
         const label = short(file?.path)
         if (label && label === file.path && isAbsolute(label)) {
@@ -131,7 +151,7 @@ function projectActivity(events, owner, agentLimit, cwd) {
       // DSH creates jobs even for blocking shell calls. Suppress only jobs
       // tied to a known foreground call, including their live registry rows.
       const callId = data.toolCall?.callId
-      if (data.kind === 'bash' && foregroundBash(calls.get(callId))) {
+      if (data.kind === 'bash' && foregroundBash(calls.get(callId)?.call)) {
         foreground.add(data.jobId)
         if (type === 'job/registered') blocking.set(callId, jobRow(data))
       }
@@ -139,11 +159,13 @@ function projectActivity(events, owner, agentLimit, cwd) {
       if (foreground.has(data.jobId)) continue
       groups.jobs.set(data.jobId, jobRow(data))
     } else if (type === 'tool/call' && data.callId) {
-      calls.set(data.callId, data)
+      calls.set(data.callId, { call: data, trace })
     } else if (type === 'tool/result') {
       const id = data.message?.toolCallId
-      const call = calls.get(id)
+      const entry = calls.get(id)
+      const call = entry?.call
       calls.delete(id)
+      if (call && entry.trace === trace) recordStep(trace, steps.get(call.name), time, Boolean(data.error || data.message?.isError))
       // A command can outlive its tool call (DSH promoteOnTimeout). Its
       // result precedes settlement, so restore the still-active job.
       const promoted = blocking.get(id)
@@ -155,11 +177,21 @@ function projectActivity(events, owner, agentLimit, cwd) {
       if (call && !data.error && !data.message.isError) recordTool(groups, call, time, key)
     }
   }
+  // Files read back for verification should have one home in the panel.
+  // Resolve absolute and relative spellings against this session only.
+  for (const label of groups.sources.keys()) {
+    if (groups.outputs.has(key(label))) groups.sources.delete(label)
+  }
+  if (trace) {
+    for (const entry of calls.values()) {
+      if (entry.trace === trace && steps.get(entry.call.name) === 'command') trace.commandPending = true
+    }
+  }
   const rows = Object.fromEntries(Object.entries(groups).map(([key, items]) =>
     [key, [...items.values()].sort((a, b) => Number(b.tool === 'present') - Number(a.tool === 'present') || b.at - a.at)
       .slice(0, key === 'agents' ? agentLimit : LIMIT)]))
   return { data: { ...rows, progress: latest ? checklist(latest.todos, latest.time, latest.currentTurn) : null },
-    foreground, checklistChildren: latest?.children, resumeFrom }
+    foreground, checklistChildren: latest?.children, resumeFrom, trace: latest?.trace }
 }
 
 export class ActivityFeed {
@@ -180,7 +212,7 @@ export class ActivityFeed {
         if (this.pending === pending) this.pending = null
       })
     }
-    const { data, foreground, checklistChildren, resumeFrom } = await pending.read
+    const { data, foreground, checklistChildren, resumeFrom, trace } = await pending.read
     const jobs = new Map(data.jobs.map(row => [row.id, row]))
     try {
       for (const job of ctx.get?.('jobs')?.list(owner) ?? []) {
@@ -202,6 +234,14 @@ export class ActivityFeed {
         live?.status === 'running' && live.session === session && session?.seq === seq,
     }
     const result = { ...data, progress, agents: visible(agents), jobs: visible([...jobs.values()]) }
+    if (progress && trace) {
+      const active = progress.currentTurn && live?.status === 'running' && live.session === session && session?.seq === seq
+      // Don't count downtime after an interrupted turn. Never mutate cached history.
+      const until = active ? Date.now() : trace.end
+      progress.trace = { recent: trace.recent, active: Boolean(active),
+        ...(active && trace.commandPending && { commandPending: true }),
+        ...(until >= trace.start && { elapsed: Math.floor((until - trace.start) / 1000) }) }
+    }
     if (progress && progress.completed < progress.total && !progress.collaborating &&
         !progress.running && resumeFrom !== undefined && (!live || (live.session === session && session?.seq === seq))) {
       result.resumeFrom = resumeFrom

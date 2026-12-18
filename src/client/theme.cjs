@@ -128,6 +128,17 @@ module.exports = `
 .xx-steps li[data-step=paused] > span { color: #bd7622; }
 .xx-steps small { font-size: 12px; font-variant-numeric: tabular-nums; }
 .xx-steps > small { display: block; }
+.xx-steps li[data-step=running] { font-weight: 550; }
+.xx-recent { margin: 10px 0 6px; border-top: 1px solid var(--xx-line); font-size: 12px; color: var(--xx-muted); }
+.xx-recent summary, .xx-recent > div { display: flex; gap: 6px; align-items: center; padding-block: 4px; }
+.xx-recent summary { cursor: pointer; list-style: none; min-height: 28px; color: var(--xx-ink); }
+.xx-recent summary::-webkit-details-marker { display: none; }
+.xx-recent summary:focus-visible { outline: 2px solid var(--xx-blue); outline-offset: 1px; }
+.xx-recent summary > svg { flex: none; color: var(--xx-muted); transform: rotate(-90deg); }
+.xx-recent[open] summary > svg { transform: none; }
+.xx-recent time { margin-inline-start: auto; color: var(--xx-muted); font-variant-numeric: tabular-nums; }
+.xx-recent > div, .xx-recent > small { padding-inline-start: 18px; }
+.xx-recent > small { display: block; margin: 4px 0 8px; line-height: 1.5; }
 .xx-step-foot { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
 .xx-feed .wl-group > .wl-link { margin: 2px 0 9px 42px; }
 .wl-icon { color: color-mix(in srgb, var(--xx-blue) 45%, var(--xx-muted)); background: var(--xx-wash); border-radius: 7px; }

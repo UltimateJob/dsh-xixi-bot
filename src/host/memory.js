@@ -56,7 +56,9 @@ function readReply(turn, data) {
   const text = blocks.filter(block => block.type === 'text').map(block => block.text).join('\n').trim()
   if (!text || text.length > 6000 || excludedReply(text)) return
   const cleaned = withoutLocalLinks(text)
-  const safe = safeInput(cleaned) && (turn.resumed || safeInput(text))
+  // Native links may include angle brackets or a random workspace ID. Only
+  // exempt exact paths delivered in this turn from the original screening.
+  const safe = safeInput(cleaned) && (turn.resumed || safeInput(turn.delivered ? withoutLocalLinks(text, turn.delivered) : text))
   turn.preferenceOnly = safe && cleaned === text ? undefined : preferenceOnly(turn.human, cleaned)
   if (!safe && !turn.preferenceOnly) return
   const { provider, model } = message.source
@@ -180,6 +182,13 @@ export class ConversationMemory {
     }
     const turn = this.turn
     if (!turn || turn.id !== id) return
+    if (type === 'deliverables/presented' && Array.isArray(data?.files)) {
+      const paths = turn.delivered ??= new Set()
+      for (const file of data.files.slice(0, 30)) {
+        if (paths.size < 30 && typeof file?.path === 'string' && file.path.length <= 1024) paths.add(file.path)
+      }
+      return
+    }
     if (type === 'user/message' || type === 'assistant/message') {
       if (surfaceOp !== undefined && surfaceOp !== 'append') return
       if (type === 'assistant/message') return readReply(turn, data)

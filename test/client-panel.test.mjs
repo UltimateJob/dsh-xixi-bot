@@ -2649,3 +2649,15 @@ test("search delivered files locally and reveal only through authenticated event
   const disabled = renderPaneComponent(row.type, { ...row.props, canReveal: false });
   assert.doesNotMatch(collectText(disabled.tree), /feed.reveal/);
 });
+
+test("an active turn with all boxes checked stays visible until final delivery", () => {
+  const { Activity } = requireCjs("../src/client/activity.cjs").createActivity(fakeReact);
+  const trace = { recent: [{ kind: "write", at: 4444 }, { kind: "command", at: 3333, failed: true }], active: true, elapsed: 3662 };
+  const progress = { completed: 1, total: 1, offset: 0, items: [{ status: "completed", text: "Build" }], trace };
+  const [slot] = Activity({ t: paneT, state: { data: { activity: { progress } } } });
+  const view = renderPaneComponent(slot.type, slot.props);
+  assert.match(collectText(view.tree), /step.log.write/);
+  assert.match(collectText(view.tree), /step.log.failed/);
+  assert.match(collectText(view.tree), /01:01:02/);
+  assert.doesNotMatch(collectText(view.tree), /step.direct/);
+});
