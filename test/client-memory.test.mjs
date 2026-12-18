@@ -145,3 +145,11 @@ test('clear all requires a supported host, explicit confirmation and an unchange
   await ui.click('memory.confirm')
   assert.deepEqual(ui.writes, [{ action: 'clearMemories', memoryRevision: 1 }])
 })
+
+test('only confirmed preference writes show a long-term save acknowledgement', () => {
+  const view = (phase, preference) => render({ memoryStatus: { phase, preference } })
+  assert.equal(view('updated', 'saved').visible('memory.saved'), true)
+  assert.equal(view('updated').visible('memory.saved'), false)
+  assert.equal(view('updated', 'unchanged').visible('memory.unchanged'), true)
+  assert.equal(view('pending', 'saved').visible('memory.saved'), false)
+})

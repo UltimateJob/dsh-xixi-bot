@@ -582,3 +582,70 @@ test('explicit preferences can survive a withheld file-related answer without tr
   await f.end(5)
   assert.equal(f.calls.length, 1)
 })
+
+test('local destinations never reach memory and explicit requests report actual writes', async () => {
+  const f = fixture()
+  const preference = '请记住我的固定偏好，' + request.split('。')[0] + '。'
+  const prompt = preference + '请生成 report.md。等我点击继续执行以后，再交付。'
+  const reply = '已核对 [字段](</private/tmp/work.n8JhK1f0/fields.csv>)。'
+  f.start(1, prompt)
+  f.reply(1, reply)
+  await f.end(1)
+  const input = JSON.parse(f.requests[0].messages[0].content[0].text)
+  assert.deepEqual(input.human, [preference])
+  assert.equal(input.assistant, '')
+  assert.equal(f.state().recentMemory, undefined)
+  assert.equal(f.state().memories[0].text, entry.text)
+  assert.equal(f.memory.status().preference, 'saved')
+  f.start(2, prompt)
+  f.reply(2, reply)
+  await f.end(2)
+  assert.equal(f.memory.status().preference, 'unchanged')
+  f.start(3, prompt)
+  f.reply(3, '已核对 [字段](/tmp/不要记住/fields.csv)。')
+  await f.end(3)
+  assert.equal(f.calls.length, 2)
+  assert.equal(f.memory.status().preference, 'unchanged')
+  f.start(4, request)
+  f.reply(4, '查看 [模板](/Users/owner/notes.md)。')
+  await f.end(4)
+  assert.equal(JSON.parse(f.requests[2].messages[0].content[0].text).assistant, '查看 [模板]。')
+  assert.equal(f.memory.status().preference, undefined)
+  assert.equal(f.state().recentMemory.text, useful.recent)
+})
+
+test('a resume after saving just a preference can still summarize the outcome', async () => {
+  const f = fixture()
+  f.start(1, '请记住我的偏好。' + request)
+  f.reply(1, '已核对 [字段](</tmp/work.3848bwwnd1/data.csv>)。')
+  await f.end(1)
+  assert.equal(f.state().recentMemory, undefined)
+  f.start(2, 'internal-only', 'personal-bot/resume')
+  f.reply(2)
+  await f.end(2)
+  assert.equal(f.state().recentMemory.text, useful.recent)
+  assert.equal(f.state().memories.length, 1)
+})
+
+test('owner resume updates only recent memory and only immediately after a remembered turn', async () => {
+  const f = fixture({ stream: (_, i) => chunks(i === 1 ? useful : {
+    recent: '对账报告已经交付，异常记录已列在末尾。',
+    long: [{ text: '用户偏好每月生成报告。', evidence: '每月生成报告' }],
+  }) })
+  const resume = turn => {
+    f.start(turn, '每月生成报告。internal-only', 'personal-bot/resume')
+    f.reply(turn, '已生成 [报告](</tmp/work.3848bwwnd1/audit.md>)。')
+    return f.end(turn)
+  }
+  await resume(1)
+  assert.equal(f.calls.length, 0)
+  await f.run(2)
+  await resume(3)
+  const input = JSON.parse(f.requests[1].messages[0].content[0].text)
+  assert.deepEqual(input, { human: [], assistant: '已生成 [报告]。', known: [] })
+  assert.match(f.state().recentMemory.text, /已经交付/)
+  assert.deepEqual(f.state().memories.map(note => note.text), [entry.text])
+  await f.run(4, '不要记住这个任务。')
+  await resume(5)
+  assert.equal(f.calls.length, 2)
+})

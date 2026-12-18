@@ -252,7 +252,55 @@ export class PersonalBotService {
     // Owner decisions, memory and plans remain available independently.
     const owner = this.registeredBot()?.sessionId
     const activity = await boundedHostCall(this.feed.read(this.ctx, owner), 800).catch(() => null)
-    return { ...this.personalState(), activity: this.registeredBot()?.sessionId === owner ? activity : null }
+    const state = this.personalState()
+    if (activity && this.registeredBot()?.sessionId === owner) {
+      const key = this.resumeKey(owner, activity)
+      if (key) state.resumeKey = key
+      const live = this.ctx.agents?.get?.(owner)
+      if (live && (live.status === 'running' || live.status === 'stopping' ||
+          live.inbox?.nextTurn?.length || live.inbox?.nextStep?.length)) state.sessionBusy = true
+      try { state.canReveal = this.ctx.get?.('desktopFiles')?.hostDesktop?.()?.available === true } catch {}
+      return { ...state, activity }
+    }
+    return { ...state, activity: null }
+  }
+
+  resumeKey(owner, activity) {
+    if (!owner || !Number.isSafeInteger(activity?.resumeFrom) || this._disposed || this._hiding ||
+        this._isArchived(owner) || this.agenda.read().takeover || this.registeredBot()?.sessionId !== owner ||
+        this.confirmations.list(() => true).length ||
+        activity.jobs?.some(job => ['running', 'stopping'].includes(job.status)) ||
+        activity.agents?.some(child => ['running', 'stopping'].includes(child.status))) return
+    const agent = this.ctx.agents?.get?.(owner)
+    if (agent && (!this.isRegisteredBot(agent) || agent.status !== 'idle' ||
+        agent.inbox?.nextTurn?.length || agent.inbox?.nextStep?.length)) return
+    const key = noticeId(JSON.stringify([owner, activity.resumeFrom, activity.progress.at]))
+    if (key !== this.resuming && key !== this.lastResume) return key
+  }
+
+  async resumeChecklist(key) {
+    const owner = this.registeredBot()?.sessionId
+    if (!owner || typeof key !== 'string' || !/^[a-f0-9]{32}$/.test(key) || this.resuming) throw invalidArgument('Checklist unavailable')
+    const agent = this.ctx.agents?.get?.(owner) ??
+      (await boundedHostCall(this.ctx.sessionController.resolveAgent(owner)))?.agent
+    if (!agent || this.ctx.agents.get(owner) !== agent) throw invalidArgument('Session unavailable')
+    const seq = agent.session.seq
+    const activity = await boundedHostCall(this.feed.read(this.ctx, owner))
+    if (this.resuming || !Number.isSafeInteger(seq) || agent.session.seq !== seq ||
+        this.ctx.agents.get(owner) !== agent || this.resumeKey(owner, activity) !== key) {
+      throw invalidArgument('Checklist changed')
+    }
+    // Reserve before entering the host. A lost acknowledgement must not
+    // cause a second follow-up. The owner can still send a manual message.
+    this.resuming = this.lastResume = key
+    try {
+      await boundedHostCall(agent.followup(createTextUserMessage({
+        source: { kind: 'personal-bot/resume' },
+        text: '用户点击了继续执行。先用 personal_bot_agenda 的 progress 读取清单，核对原始要求、现有文件、后台任务和子智能体结果。仅继续未完成的步骤。不要重复派发、重做已交付内容或重试结果不明的操作。目标不明确或上一步结果不确定时先询问。此操作不新增任何权限，外发、破坏性和敏感操作仍须用户确认。',
+      })))
+    } finally {
+      this.resuming = undefined
+    }
   }
 
   personalState() {
@@ -287,6 +335,7 @@ export class PersonalBotService {
   }
 
   async ownerAction(input) {
+    if (input.action === 'resumeChecklist') return this.resumeChecklist(input.key)
     if (input.action === 'decide') return this.confirmations.settle(input.id, input.allow)
     if (input.action === 'retryNotice') {
       const sessionId = this.registeredBot()?.sessionId

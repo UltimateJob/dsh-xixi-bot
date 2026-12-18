@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
-import { candidates, canonical, canRememberWithoutReply, distill, safeInput, terms } from './memory-model.js'
+import { candidates, canonical, distill, excludedReply, preferenceOnly, requestedMemory, safeInput, terms, withoutLocalLinks } from './memory-model.js'
 
 const source = z.enum(['bot', 'local', 'model'])
 export const memoryFields = {
@@ -54,12 +54,14 @@ function readReply(turn, data) {
   if (!Array.isArray(blocks) || blocks.some(block => !['text', 'reasoning'].includes(block?.type))) return
   // No reasoning, replayState, tool arguments/results or intermediate replies.
   const text = blocks.filter(block => block.type === 'text').map(block => block.text).join('\n').trim()
-  if (!text || text.length > 6000) return
-  const safe = safeInput(text)
-  if (!safe && !canRememberWithoutReply(turn.human, text)) return
+  if (!text || text.length > 6000 || excludedReply(text)) return
+  const cleaned = withoutLocalLinks(text)
+  const safe = safeInput(cleaned) && (turn.resumed || safeInput(text))
+  turn.preferenceOnly = safe && cleaned === text ? undefined : preferenceOnly(turn.human, cleaned)
+  if (!safe && !turn.preferenceOnly) return
   const { provider, model } = message.source
   turn.route = provider && model ? { provider, model } : null
-  turn.assistant = safe ? text : ''
+  turn.assistant = turn.preferenceOnly ? '' : cleaned
 }
 
 function alreadySaved(state, turn) {
@@ -127,7 +129,7 @@ function commit(state, turn, result, previous) {
   }
   advanceMemory(state)
   state.memoryCursor = { id: turn.id, turn: turn.number }
-  return true
+  return changed ? 'long' : 'recent'
 }
 
 // Observe only live events. Serialize model calls in completion order without
@@ -147,11 +149,13 @@ export class ConversationMemory {
 
   status() {
     const phase = this.agenda.read().autoMemory === false ? 'paused' : this.queued ? 'pending' : this.last.phase
-    return { phase, reason: phase === this.last.phase ? this.last.reason : null, updatedAt: this.last.updatedAt }
+    return { phase, reason: phase === this.last.phase ? this.last.reason : null, updatedAt: this.last.updatedAt,
+      ...(phase === this.last.phase && this.last.preference && { preference: this.last.preference }) }
   }
 
-  report(phase, reason = null) {
+  report(phase, reason = null, preference) {
     this.last = { phase, reason, updatedAt: Date.now() }
+    if (preference) this.last.preference = preference
   }
 
   reset() {
@@ -179,7 +183,16 @@ export class ConversationMemory {
     if (type === 'user/message' || type === 'assistant/message') {
       if (surfaceOp !== undefined && surfaceOp !== 'append') return
       if (type === 'assistant/message') return readReply(turn, data)
-      if (data?.role !== 'user' || data.source?.kind !== 'user') return
+      if (data?.role !== 'user') return
+      if (data.source?.kind === 'personal-bot/resume') {
+        // A button is not owner-authored evidence. Only refresh the recent
+        // summary if the immediately preceding turn passed memory checks.
+        turn.resumed = !turn.human.length && state.memoryCursor?.id === id &&
+          state.memoryCursor.turn === turn.number - 1 && (!state.recentMemory || state.recentMemory.source === 'model')
+        return
+      }
+      if (data.source?.kind !== 'user') return
+      turn.resumed = false
       const text = directText(data.content)
       if (!text || text.length > 3000 || turn.human.length >= 3 || !safeInput(text)) {
         this.turn = null
@@ -191,8 +204,10 @@ export class ConversationMemory {
     }
     if (type !== 'turn/end' || data?.turn !== turn.number) return
     this.turn = null
-    if (!turn.human.length || data.reason?.kind !== 'completed') return
-    if (turn.assistant == null) return this.report('skipped', 'no_safe_reply')
+    if ((!turn.human.length && !turn.resumed) || data.reason?.kind !== 'completed') return
+    turn.requested = requestedMemory(turn.human)
+    if (turn.assistant == null) return this.report('skipped', 'no_safe_reply', turn.requested && 'unchanged')
+    if (turn.preferenceOnly) turn.human = turn.preferenceOnly
     // Resolve a legacy event's missing route now. A later model switch must
     // not send an already queued conversation to a different provider.
     if (!turn.route) {
@@ -218,7 +233,7 @@ export class ConversationMemory {
       state.autoMemory !== false && !alreadySaved(state, turn)
     const state = this.agenda.read()
     if (!current(state)) return
-    const previous = candidates(state, turn.human)
+    const previous = turn.resumed ? [] : candidates(state, turn.human)
     const controller = new AbortController()
     const { signal } = controller
     this.active = controller
@@ -237,10 +252,12 @@ export class ConversationMemory {
       this.active = null
     }
     if (!current(this.agenda.read())) return
-    if (result.phase) return this.report(result.phase, result.reason)
+    if (result.phase) return this.report(result.phase, result.reason, turn.requested && 'unchanged')
+    if (turn.resumed) result.long = []
     const written = await this.agenda.change(state => current(state) && commit(state, turn, result, previous))
     if (turn.epoch !== this.epoch) return
-    if (written) this.report('updated')
-    else this.report('skipped', 'unchanged')
+    const preference = turn.requested && (written === 'long' ? 'saved' : 'unchanged')
+    if (written) this.report('updated', null, preference)
+    else this.report('skipped', 'unchanged', preference)
   }
 }

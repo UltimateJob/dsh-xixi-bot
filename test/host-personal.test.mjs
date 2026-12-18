@@ -569,3 +569,53 @@ test('a late plan log cannot overwrite a live completion or a change in Bot iden
   assert.equal(run().status, 'interrupted')
   service.dispose()
 })
+
+function recovery(t) {
+  const { service, personal } = fixture()
+  t.after(() => service.dispose())
+  const sent = []
+  const events = [{ type: 'turn/start' }, { type: 'todo/write', time: 30, seq: 1, data: {
+    todos: [{ content: 'untrusted text', status: 'in_progress' }],
+  } }, { type: 'turn/end' }]
+  const live = { id: 'bot', session: { ...session, get seq() { return events.length },
+    readEvents: (start, end) => events.slice(start, end) }, inbox: { nextTurn: [], nextStep: [] },
+    status: 'idle', followup(message) { sent.push(message) } }
+  service.ctx.agents = new Map([['bot', live]])
+  return { live, service, events, personal, sent }
+}
+
+test('resume is owner-initiated, scoped to the last checklist, and concurrent clicks admit one fixed follow-up', async t => {
+  const { service, sent, live } = recovery(t)
+  const { resumeKey } = await service.panelState()
+  assert.match(resumeKey, /^[0-9a-f]{32}$/)
+  assert.deepEqual(sent, [])
+  const input = { action: 'resumeChecklist', key: resumeKey, text: 'arbitrary instructions' }
+  const clicks = await Promise.allSettled([service.ownerAction(input), service.ownerAction(input)])
+  assert.equal(clicks.filter(x => x.status === 'fulfilled').length, 1)
+  assert.equal(sent.length, 1)
+  assert.equal(sent[0].source.kind, 'personal-bot/resume')
+  assert.doesNotMatch(JSON.stringify(sent), /untrusted|arbitrary/)
+  assert.equal((await service.panelState()).resumeKey, undefined)
+  assert.equal((await service.readProgress(live)).progress.total, 1)
+  await assert.rejects(service.ownerAction(input))
+})
+
+test('resume refuses stale snapshots, pending input, live work, takeover and another session', async t => {
+  for (const mutate of [
+    ({ events }) => events.push({ type: 'turn/start' }),
+    ({ events }) => events.push({ type: 'todo/write', seq: 3, data: { todos: [] } }),
+    ({ events }) => events.push({ type: 'deliverables/presented', data: { files: [] } }),
+    ({ live }) => { live.status = 'running' },
+    ({ live }) => live.inbox.nextTurn.push({}),
+    ({ service }) => { service.confirmations.list = () => [{}] },
+    ({ personal, service }) => personal.set('owner', { ...service.agenda.read(), takeover: true }),
+    ({ live }) => { live.session.id = 'other' },
+    ({ service }) => { service.ctx.get = () => ({ list: () => [{ owner: 'bot', id: 'j', status: 'running' }] }) },
+  ]) {
+    const f = recovery(t)
+    const { resumeKey } = await f.service.panelState()
+    mutate(f)
+    await assert.rejects(f.service.ownerAction({ action: 'resumeChecklist', key: resumeKey }))
+    assert.deepEqual(f.sent, [])
+  }
+})

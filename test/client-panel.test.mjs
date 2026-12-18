@@ -2361,18 +2361,22 @@ test("a long checklist keeps the current step visible and expands in original or
   assert.deepEqual(rows(), progress.items.map(item => item.text));
 });
 
-test("only native deliveries get a delivered badge and the copy button uses the full path", async () => {
+test("native deliveries stay separate from working files and copy the full path", async () => {
   const { Activity } = requireCjs("../src/client/activity.cjs").createActivity(fakeReact);
   const copied = [];
   const outputs = [{ label: "/work/核对报告 #1.md", tool: "present" }, { label: "/work/notes.txt", tool: "edit" }];
   const groups = Activity({ t: paneT, state: { data: { activity: { outputs } } },
     canCopy: true, onCopy: value => { copied.push(value); return true; } });
-  const slot = groups.find(node => node.props.kind === "outputs");
+  const slot = groups.find(node => node.props.kind === "deliveries");
+  const working = groups.find(node => node.props.kind === "outputs");
+  assert.equal(working.props.folded, true);
+  assert.deepEqual(working.props.items, [outputs[1]]);
+  assert.deepEqual(slot.props.items, [outputs[0]]);
   const group = renderPaneComponent(slot.type, slot.props);
-  const [file, edited] = collectNodes(group.tree, node => node.type?.name === "Row")
-    .map(row => renderPaneComponent(row.type, row.props));
-  assert.match(collectText(file.tree), /feed.delivered/);
-  assert.doesNotMatch(collectText(edited.tree), /feed.delivered/);
+  const row = findNode(group.tree, node => node.type?.name === "Row");
+  const file = renderPaneComponent(row.type, row.props);
+  assert.match(collectText(group.tree), /feed.deliveries/);
+  assert.match(collectText(file.tree), /feed.copyPath/);
   await findNode(file.tree, node => node.type === "button").props.onClick();
   assert.deepEqual(copied, [outputs[0].label]);
 });
@@ -2593,4 +2597,55 @@ test("receipt cards distinguish pending verification, cancellations and truncate
   const limit = collectText(card("unknown", { failureReason: "max-tokens", resultText: "partial" }));
   assert.match(limit, /detail\.results\.limit/);
   assert.match(limit, /partial/);
+});
+
+test("direct resume sends only the host key and hides actions after acknowledgement", async () => {
+  const { Activity } = requireCjs("../src/client/activity.cjs").createActivity(fakeReact);
+  const progress = { at: 22, completed: 0, total: 1, offset: 0, items: [{ status: "pending", text: "Private" }] };
+  const requests = [];
+  const state = { data: { activity: { progress }, resumeKey: "abc" }, request: async change => { requests.push(change); return true; } };
+  const [slot] = Activity({ t: paneT, state, onQuickAction: () => assert.fail() });
+  const view = renderPaneComponent(slot.type, slot.props);
+  await findNode(view.tree, node => node.props.className === "xx-resume").props.onClick();
+  view.flush();
+  assert.deepEqual(requests, [{ action: "resumeChecklist", key: "abc" }]);
+  assert.match(collectText(view.tree), /step.queued/);
+  assert.doesNotMatch(collectText(view.tree), /step.direct|step.edit/);
+});
+
+test("search delivered files locally and reveal only through authenticated event coordinates", async () => {
+  const { Activity } = requireCjs("../src/client/activity.cjs").createActivity(fakeReact);
+  const outputs = Array.from({ length: 5 }, (_, index) => ({
+    label: "/my folder/audit-" + index + ".md", tool: "present", at: index,
+    delivery: { sessionId: "a&b", seq: 33, index },
+  }));
+  const [slot] = Activity({ t: paneT, state: { data: { canReveal: true, activity: { outputs } } } });
+  const group = renderPaneComponent(slot.type, slot.props);
+  const search = value => {
+    findNode(group.tree, node => node.type === "input").props.onChange({ target: { value } });
+    group.flush();
+  };
+  search("missing");
+  assert.match(collectText(group.tree), /feed.noFiles/);
+  search(" ＡＵＤＩＴ-4 ");
+  const rows = collectNodes(group.tree, node => node.type?.name === "Row");
+  assert.equal(rows.length, 1);
+  const row = rows[0];
+  const file = renderPaneComponent(row.type, row.props);
+  const original = globalThis.window;
+  const calls = [];
+  try {
+    globalThis.window = { fetch: async (url, opts) => { calls.push([url, opts]); return { status: 404 }; } };
+    await findNode(file.tree, node => node.type === "button").props.onClick();
+    file.flush();
+    assert.equal(calls[0][0], "/api/present.open?sessionId=a%26b&seq=33&index=4&action=reveal");
+    assert.equal(calls[0][1].method, "POST");
+    assert.equal(calls[0][1].credentials, "same-origin");
+    assert.match(collectText(file.tree), /feed.revealFailed/);
+  } finally {
+    if (original === undefined) delete globalThis.window;
+    else globalThis.window = original;
+  }
+  const disabled = renderPaneComponent(row.type, { ...row.props, canReveal: false });
+  assert.doesNotMatch(collectText(disabled.tree), /feed.reveal/);
 });

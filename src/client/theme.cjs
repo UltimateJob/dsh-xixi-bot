@@ -106,7 +106,16 @@ module.exports = `
 .xx-feed .wl-row .wl-info { padding-top: 6px; font-size: 12px; }
 .xx-feed .wl-icon[data-tone] { corner-shape: round; }
 .xx-feed .wl-status { flex: none; }
-.xx-feed .xx-delivered { flex: none; color: var(--xx-muted); font-size: 11px; }
+.xx-feed .xx-batch { display: block; font-size: 11.5px; color: var(--xx-muted); margin: 5px 12px 3px; font-variant-numeric: tabular-nums; }
+.xx-feed .wl-group[data-activity=deliveries] .wl-label { color: var(--xx-ink); }
+.xx-feed .wl-group[data-activity=deliveries] .wl-icon { color: var(--xx-blue); }
+.xx-feed .wl-info .wl-head { justify-content: flex-start; gap: 14px; flex-wrap: wrap; }
+.xx-feed .xx-find-file { display: block; box-sizing: border-box; width: calc(100% - 20px); margin: 0 10px 9px; padding: 7px 10px; border: 0; border-radius: 8px; background: var(--xx-surface); color: var(--xx-ink); font: inherit; font-size: 12.5px; }
+.xx-feed .xx-find-file:focus-visible { outline: 1px solid var(--xx-blue); }
+.xx-step-actions { display: flex; gap: 12px; align-items: center; margin-inline-start: auto; flex-wrap: wrap; }
+.xx-steps .xx-resume { color: white; background: var(--xx-blue); border-radius: 8px; padding: 6px 11px; font-size: 12.5px; font-weight: 550; }
+.xx-steps .xx-resume:disabled { opacity: .55; }
+.xx-steps .xx-resume:hover { filter: brightness(.95); }
 .xx-steps { padding: 0 8px 10px 3px; }
 .xx-track { height: 4px; border-radius: 8px; background: var(--xx-edge); overflow: hidden; }
 .xx-track span { display: block; height: 100%; background: var(--xx-blue); border-radius: inherit; }

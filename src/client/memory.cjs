@@ -88,7 +88,9 @@ function createMemory(React, stamp) {
     const fullList = items.length + legacy.length >= 50;
     const phase = memoryStatus?.phase;
     const activity = !autoMemory ? null : phase === "pending" ? "memory.pending" :
-      ["failed", "unavailable"].includes(phase) ? "memory.unavailable" : null;
+      ["failed", "unavailable"].includes(phase) ? "memory.unavailable" :
+      memoryStatus?.preference === "saved" ? "memory.saved" :
+      memoryStatus?.preference === "unchanged" ? "memory.unchanged" : null;
     const open = longOpen ?? (!recent && items.length > 0);
     const full = expanded === recent?.updatedAt;
     const text = recent?.text || "";

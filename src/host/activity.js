@@ -96,20 +96,26 @@ function projectActivity(events, owner, agentLimit, cwd) {
   const blocking = new Map()
   let children = new Set()
   const key = name => typeof cwd === 'string' && isAbsolute(cwd) ? resolve(cwd, name) : name
-  let latest
-  for (const { type, data, time } of events.slice(-WINDOW)) {
-    if (type === 'turn/start') children = new Set()
+  let latest, resumeFrom
+  for (const { type, data, time, seq } of events.slice(-WINDOW)) {
+    if (type === 'turn/start') {
+      children = new Set()
+      resumeFrom = undefined
+    }
+    if (type === 'deliverables/presented' || type === 'user/message' && data?.source?.kind === 'user') resumeFrom = undefined
     if (latest && (type === 'turn/start' || type === 'turn/end')) latest.currentTurn = false
     if (type === 'todo/write') {
       latest = { todos: data?.todos, time, currentTurn: true, children }
+      resumeFrom = Number.isSafeInteger(seq) && seq >= 0 ? seq : undefined
       continue
     }
     if (!data) continue
     if (type === 'deliverables/presented' && Array.isArray(data.files)) {
-      for (const file of data.files) {
+      for (const [index, file] of data.files.entries()) {
         const label = short(file?.path)
         if (label && label === file.path && isAbsolute(label)) {
-          groups.outputs.set(key(label), { label, at: time, tool: 'present' })
+          const delivery = Number.isSafeInteger(seq) && seq >= 0 ? { sessionId: owner, seq, index } : undefined
+          groups.outputs.set(key(label), { label, at: time, tool: 'present', ...(delivery && { delivery }) })
         }
       }
     } else if (type === 'subagent/catalog' && data.childId && data.childId !== owner) {
@@ -153,7 +159,7 @@ function projectActivity(events, owner, agentLimit, cwd) {
     [key, [...items.values()].sort((a, b) => Number(b.tool === 'present') - Number(a.tool === 'present') || b.at - a.at)
       .slice(0, key === 'agents' ? agentLimit : LIMIT)]))
   return { data: { ...rows, progress: latest ? checklist(latest.todos, latest.time, latest.currentTurn) : null },
-    foreground, checklistChildren: latest?.children }
+    foreground, checklistChildren: latest?.children, resumeFrom }
 }
 
 export class ActivityFeed {
@@ -174,7 +180,7 @@ export class ActivityFeed {
         if (this.pending === pending) this.pending = null
       })
     }
-    const { data, foreground, checklistChildren } = await pending.read
+    const { data, foreground, checklistChildren, resumeFrom } = await pending.read
     const jobs = new Map(data.jobs.map(row => [row.id, row]))
     try {
       for (const job of ctx.get?.('jobs')?.list(owner) ?? []) {
@@ -195,7 +201,12 @@ export class ActivityFeed {
       running: data.progress.currentTurn && data.progress.items.some(item => item.status === 'in_progress') &&
         live?.status === 'running' && live.session === session && session?.seq === seq,
     }
-    return { ...data, progress, agents: visible(agents), jobs: visible([...jobs.values()]) }
+    const result = { ...data, progress, agents: visible(agents), jobs: visible([...jobs.values()]) }
+    if (progress && progress.completed < progress.total && !progress.collaborating &&
+        !progress.running && resumeFrom !== undefined && (!live || (live.session === session && session?.seq === seq))) {
+      result.resumeFrom = resumeFrom
+    }
+    return result
   }
 
   async events(ctx, pending) {

@@ -6,7 +6,7 @@ window.__ModuleLoader__.load({
     var exports = module.exports;
     Object.defineProperty(exports, Symbol.toStringTag, { value: "Module" });
     const __react = require("react");
-    globalThis.__DPB_BUILT_AT__ = 1797582227734;
+    globalThis.__DPB_BUILT_AT__ = 1797584824213;
     const __modules = Object.create(null);
     __modules["./constants.cjs"] = function (module, exports, require) {
 "use strict";
@@ -857,6 +857,17 @@ const zh = Object.freeze({
   "feed.work": "工作动态",
   "feed.progress": "任务清单",
   "feed.delivered": "已交付",
+  "feed.deliveries": "交付文件",
+  "feed.copyPath": "复制路径",
+  "feed.find": "搜索文件名或目录",
+  "feed.noFiles": "没有匹配的文件",
+  "feed.reveal": "在文件夹中显示",
+  "feed.revealFailed": "未能定位文件。请检查文件是否已移动，或复制路径查看。",
+  "step.direct": "继续执行",
+  "step.directHint": "让汐汐核对已有结果并继续未完成的步骤",
+  "step.edit": "补充说明",
+  "step.queued": "已请汐汐继续",
+  "step.check": "请先核对会话进度",
   "step.running": "进行中",
   "step.collaborating": "子智能体正在处理",
   "step.paused": "上次停在这里",
@@ -869,7 +880,7 @@ const zh = Object.freeze({
   "feed.agents": "子智能体",
   "feed.jobs": "后台进程",
   "feed.skills": "技能与 MCP",
-  "feed.outputs": "产出",
+  "feed.outputs": "工作文件",
   "feed.web": "网页查阅",
   "feed.sources": "来源文件",
   "feed.child": "子智能体",
@@ -1203,6 +1214,17 @@ const en = Object.freeze({
   "feed.work": "Work activity",
   "feed.progress": "Checklist",
   "feed.delivered": "Delivered",
+  "feed.deliveries": "Delivered files",
+  "feed.copyPath": "Copy path",
+  "feed.find": "Search files or folders",
+  "feed.noFiles": "No matching files",
+  "feed.reveal": "Show in folder",
+  "feed.revealFailed": "Could not locate the file. Check whether it moved or copy its path.",
+  "step.direct": "Continue now",
+  "step.directHint": "Ask Xixi to check existing results and finish the remaining steps",
+  "step.edit": "Add instructions",
+  "step.queued": "Asked Xixi to continue",
+  "step.check": "Check progress in chat first",
   "step.running": "In progress",
   "step.collaborating": "Subagent working",
   "step.paused": "Last active step",
@@ -1215,7 +1237,7 @@ const en = Object.freeze({
   "feed.agents": "Subagents",
   "feed.jobs": "Background jobs",
   "feed.skills": "Skills & MCP",
-  "feed.outputs": "Outputs",
+  "feed.outputs": "Working files",
   "feed.web": "Sites visited",
   "feed.sources": "Source files",
   "feed.child": "Subagent",
@@ -3011,6 +3033,7 @@ const paths = {
   agents: "M5 7h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2Zm7 0V3H9m0 9v3m6-3v3",
   skills: "M10 3h4v6h6v6h-6v6h-4v-6H4V9h6z",
   outputs: "M5 3h9l5 5v13H5zM14 3v5h5M9 12h6m-6 4h4",
+  deliveries: "M3 14v5h18v-5M12 3v11m-4-4 4 4 4-4",
   sources: "M3 5h7l2 3h9v12H3z",
   web: "M22 12A10 10 0 1 1 2 12a10 10 0 0 1 20 0ZM2 12h20M12 2c-6 6-6 14 0 20 6-6 6-14 0-20Z",
   picture: "M3 4h18v16H3zM3 17l5-5 4 4 3-3 6 6M15 9h1",
@@ -3060,7 +3083,15 @@ function createActivity(React) {
 
   const Memory = require("./memory.cjs").createMemory(React, stamp);
 
-  function Progress({ progress, t, onQuickAction }) {
+  function Progress({ progress, t, onQuickAction, state }) {
+    const [outcome, setOutcome] = useState(null);
+    const key = state.data.resumeKey;
+    const sent = outcome?.ok && outcome.at === progress.at;
+    async function resume() {
+      if (!key || sent || state.busy) return;
+      const ok = await state.request({ action: "resumeChecklist", key });
+      setOutcome({ ok, at: progress.at });
+    }
     const { total, completed, items, offset, collaborating, at } = progress;
     const running = progress.running || collaborating;
     const done = completed === total;
@@ -3088,57 +3119,91 @@ function createActivity(React) {
         all ? t("feed.less") : t("feed.more").replace("{n}", String(items.length - 4))) : null,
       items.length < total ? h("small", null, t("step.range").replace("{from}", String(offset + start + 1)).replace("{to}", String(offset + start + visible.length))) : null,
       h("div", { className: "xx-step-foot" },
-        h("small", { title: stamp(at) }, collaborating ? t("step.collaborating") : running ? t("step.running") : stamp(at)),
-        !done && !running && onQuickAction ? h("button", { type: "button", className: "wl-link",
-          onClick: () => onQuickAction(t("step.prompt")) }, t("step.resume")) : null));
+        h("small", { title: stamp(at), role: "status" }, collaborating ? t("step.collaborating") : running ? t("step.running")
+          : sent ? t("step.queued") : outcome && outcome.at === at && !outcome.ok ? t("step.check") : stamp(at)),
+        !done && !running && !sent && !state.data.sessionBusy ? h("div", { className: "xx-step-actions" },
+          onQuickAction ? h("button", { type: "button", className: "wl-link",
+            onClick: () => onQuickAction(t("step.prompt")) }, t(key ? "step.edit" : "step.resume")) : null,
+          key ? h("button", { type: "button", className: "xx-resume", onClick: resume,
+            disabled: state.busy, title: t("step.directHint") }, t("step.direct")) : null) : null));
     return group(t, "progress", completed + " / " + total, open, () => setExpanded(!open), body);
   }
 
-  function Row({ item, kind, t, onCopy, canCopy, onOpen }) {
+  function Row({ item, kind, t, onCopy, canCopy, onOpen, canReveal }) {
     const [copied, setCopied] = useState(false);
+    const [revealing, setRevealing] = useState(null);
+    async function reveal() {
+      if (revealing === "busy") return;
+      setRevealing("busy");
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 8000);
+      try {
+        const { sessionId, seq, index } = item.delivery;
+        const query = new URLSearchParams({ sessionId, seq, index, action: "reveal" });
+        const result = await window.fetch("/api/present.open?" + query, {
+          method: "POST", credentials: "same-origin", redirect: "error", signal: controller.signal,
+        });
+        setRevealing(result.status === 204 ? null : "failed");
+      } catch { setRevealing("failed"); }
+      finally { clearTimeout(timeout); }
+    }
     const agent = kind === "agents";
-    const file = kind === "outputs" || kind === "sources";
+    const file = kind === "outputs" || kind === "sources" || kind === "deliveries";
     const picture = file && /\.(png|jpe?g|webp|gif|svg|avif)$/i.test(item.label);
     const name = agent ? item.name || t("feed.child") : null;
     const label = file ? item.label.split(/[\\/]/).pop() : kind === "web" ? item.label.replace(/^https?:\/\//, "") : item.label;
     const color = agent ? [...name].reduce((sum, ch) => sum + ch.charCodeAt(0), 0) % 5 : null;
     const status = item.status && t("feed." + item.status);
     const text = kind === "jobs" ? item.id : item.label || name;
-    const delivered = kind === "outputs" && item.tool === "present";
+    const delivered = kind === "deliveries";
     const detail = [!delivered && item.tool, file || kind === "web" ? item.label : null, kind === "jobs" && item.id].filter(Boolean).join(" · ");
     return h("details", { className: "wl-row", onToggle: () => setCopied(false) },
       h("summary", { title: [name, item.label, status].filter(Boolean).join(" · ") },
         h("span", { className: "wl-icon", "data-tone": color, "data-picture": picture || undefined },
-          agent ? null : glyph(picture ? "picture" : kind, 15)),
+          agent ? null : glyph(picture ? "picture" : delivered ? "outputs" : kind, 15)),
         h("span", { className: "wl-label" }, name ? h("strong", null, name) : null,
           name && label ? " · " : null, label),
-        delivered ? h("small", { className: "xx-delivered" }, t("feed.delivered")) : null,
         status ? h("span", { className: "wl-status", "data-status": item.status, role: "img", "aria-label": status, title: status },
           glyph(item.status === "stopping" ? "killed" : item.status, 14)) : null,
         glyph("arrow", 13)),
       h("div", { className: "wl-info" },
         detail ? h("span", null, detail) : null,
         h("small", null, [status, stamp(item.at)].filter(Boolean).join(" · ")),
+        revealing === "failed" ? h("small", { role: "alert" }, t("feed.revealFailed")) : null,
         h("div", { className: "wl-head" },
+          delivered && canReveal && item.delivery ? h("button", { type: "button", className: "wl-link",
+            disabled: revealing === "busy", onClick: reveal }, t("feed.reveal")) : null,
           agent && !item.external && onOpen ? h("button", { type: "button", className: "wl-link", onClick: () => onOpen(item.id) }, t("panel.open")) : null,
           canCopy && text ? h("button", { type: "button", className: "wl-link", "aria-live": "polite",
             onClick: async () => setCopied(await onCopy(text)) },
-            t(copied ? "detail.results.copied" : kind === "jobs" ? "feed.copyJob" : "detail.results.copy")) : null)));
+            t(copied ? "detail.results.copied" : kind === "jobs" ? "feed.copyJob" : file ? "feed.copyPath" : "detail.results.copy")) : null)));
   }
 
-  function Group({ kind, items, onQuickAction, ...props }) {
+  function Group({ kind, items, onQuickAction, folded, ...props }) {
     const { t } = props;
-    const [open, setOpen] = useState(["agents", "jobs", "outputs"].includes(kind));
+    const [expanded, setOpen] = useState(null);
+    const open = expanded ?? (!folded && ["agents", "jobs", "outputs", "deliveries"].includes(kind));
     const [all, setAll] = useState(false);
+    const [query, setQuery] = useState("");
     if (!items?.length) {
       if (!["agents", "jobs"].includes(kind)) return null;
       return activityAction(kind, t("feed." + kind), t("feed.start." + kind),
         () => onQuickAction(t("feed.prompt." + kind)));
     }
+    const deliveries = kind === "deliveries";
+    const needle = query.trim().normalize("NFKC").toLowerCase();
+    const rows = needle ? items.filter(row => row.label.normalize("NFKC").toLowerCase().includes(needle)) : items;
     const body = h(React.Fragment, null,
-      (all ? items : items.slice(0, 4)).map(item => h(Row, { ...props, key: item.id || item.label, kind, item })),
-      items.length > 4 ? h("button", { type: "button", className: "wl-link", onClick: () => setAll(!all) },
-        all ? t("feed.less") : t("feed.more").replace("{n}", String(items.length - 4))) : null);
+      deliveries && (items.length > 4 || query) ? h("input", { type: "search", className: "xx-find-file", value: query,
+        placeholder: t("feed.find"), "aria-label": t("feed.find"), autoComplete: "off", spellCheck: false,
+        onChange: e => { setQuery(e.target.value); setAll(false); } }) : null,
+      rows.length ? null : h("p", { className: "dpb-char__note", role: "status" }, t("feed.noFiles")),
+      (all ? rows : rows.slice(0, 4)).map((item, i) => h(React.Fragment, { key: item.id || item.label },
+        deliveries && item.at && rows[i-1]?.at !== item.at
+          ? h("small", { className: "xx-batch" }, stamp(item.at)) : null,
+        h(Row, { ...props, kind, item }))),
+      rows.length > 4 ? h("button", { type: "button", className: "wl-link", onClick: () => setAll(!all) },
+        all ? t("feed.less") : t("feed.more").replace("{n}", String(rows.length - 4))) : null);
     return group(t, kind, items.length, open, () => setOpen(!open), body);
   }
 
@@ -3147,11 +3212,14 @@ function createActivity(React) {
     const data = state.data.activity;
     if (!data) return h("p", { className: "dpb-char__note" }, t("feed.unavailable"));
     const primary = ["agents", "jobs"];
-    const kinds = [...primary.filter(kind => data[kind]?.length), "outputs", "skills", "web", "sources",
+    const deliveries = data.outputs?.filter(row => row.tool === "present") || [];
+    const outputs = data.outputs?.filter(row => row.tool !== "present") || [];
+    const kinds = [...(deliveries.length ? ["deliveries"] : []), ...primary.filter(kind => data[kind]?.length), "outputs", "skills", "web", "sources",
       ...primary.filter(kind => !data[kind]?.length)];
     const groups = kinds.map(kind =>
-      h(Group, { key: kind, kind, t, items: data[kind], ...props }));
-    if (data.progress?.items?.length) groups.unshift(h(Progress, { key: "progress", t, progress: data.progress, onQuickAction: props.onQuickAction }));
+      h(Group, { key: kind, kind, t, items: kind === "outputs" ? outputs : kind === "deliveries" ? deliveries : data[kind],
+        folded: kind === "outputs" && deliveries.length > 0, canReveal: state.data.canReveal, ...props }));
+    if (data.progress?.items?.length) groups.unshift(h(Progress, { key: "progress", t, state, progress: data.progress, onQuickAction: props.onQuickAction }));
     return groups;
   }
 
@@ -3251,7 +3319,9 @@ function createMemory(React, stamp) {
     const fullList = items.length + legacy.length >= 50;
     const phase = memoryStatus?.phase;
     const activity = !autoMemory ? null : phase === "pending" ? "memory.pending" :
-      ["failed", "unavailable"].includes(phase) ? "memory.unavailable" : null;
+      ["failed", "unavailable"].includes(phase) ? "memory.unavailable" :
+      memoryStatus?.preference === "saved" ? "memory.saved" :
+      memoryStatus?.preference === "unchanged" ? "memory.unchanged" : null;
     const open = longOpen ?? (!recent && items.length > 0);
     const full = expanded === recent?.updatedAt;
     const text = recent?.text || "";
@@ -3391,6 +3461,8 @@ const zh = {
   "memory.model": "汐汐整理",
   "memory.pending": "汐汐正在整理这轮对话…",
   "memory.unavailable": "这轮未能生成摘要，原有记忆已保留。",
+  "memory.saved": "长期记忆已更新",
+  "memory.unchanged": "这次没有更改长期记忆，可展开查看或手动添加。",
   "memory.legacy": "旧版记录",
   "memory.review": "这些记录仅供你查看。编辑并保存后，汐汐才能使用。",
   "memory.bot": "汐汐整理",
@@ -3424,6 +3496,8 @@ const en = {
   "memory.model": "Summarized by Xixi",
   "memory.pending": "Xixi is summarizing this turn…",
   "memory.unavailable": "No summary was saved for this turn. Earlier memories are unchanged.",
+  "memory.saved": "Long-term memory updated",
+  "memory.unchanged": "No long-term notes changed. Review them or add a note.",
   "memory.legacy": "Legacy notes",
   "memory.review": "Only you can see these notes. Edit and save one to make it available to Xixi.",
   "memory.bot": "Summarized by Xixi",
@@ -4144,7 +4218,16 @@ module.exports = `
 .xx-feed .wl-row .wl-info { padding-top: 6px; font-size: 12px; }
 .xx-feed .wl-icon[data-tone] { corner-shape: round; }
 .xx-feed .wl-status { flex: none; }
-.xx-feed .xx-delivered { flex: none; color: var(--xx-muted); font-size: 11px; }
+.xx-feed .xx-batch { display: block; font-size: 11.5px; color: var(--xx-muted); margin: 5px 12px 3px; font-variant-numeric: tabular-nums; }
+.xx-feed .wl-group[data-activity=deliveries] .wl-label { color: var(--xx-ink); }
+.xx-feed .wl-group[data-activity=deliveries] .wl-icon { color: var(--xx-blue); }
+.xx-feed .wl-info .wl-head { justify-content: flex-start; gap: 14px; flex-wrap: wrap; }
+.xx-feed .xx-find-file { display: block; box-sizing: border-box; width: calc(100% - 20px); margin: 0 10px 9px; padding: 7px 10px; border: 0; border-radius: 8px; background: var(--xx-surface); color: var(--xx-ink); font: inherit; font-size: 12.5px; }
+.xx-feed .xx-find-file:focus-visible { outline: 1px solid var(--xx-blue); }
+.xx-step-actions { display: flex; gap: 12px; align-items: center; margin-inline-start: auto; flex-wrap: wrap; }
+.xx-steps .xx-resume { color: white; background: var(--xx-blue); border-radius: 8px; padding: 6px 11px; font-size: 12.5px; font-weight: 550; }
+.xx-steps .xx-resume:disabled { opacity: .55; }
+.xx-steps .xx-resume:hover { filter: brightness(.95); }
 .xx-steps { padding: 0 8px 10px 3px; }
 .xx-track { height: 4px; border-radius: 8px; background: var(--xx-edge); overflow: hidden; }
 .xx-track span { display: block; height: 100%; background: var(--xx-blue); border-radius: inherit; }
