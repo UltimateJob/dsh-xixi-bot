@@ -1463,12 +1463,17 @@ function BotResultCard(props) {
       h("span", { className: "dpb-char__state-dot", "data-state": result.state, title: resultStateLabel(t, result.state), "aria-label": resultStateLabel(t, result.state) }),
       h("span", { className: "dpb-char__result-title", title: result.targetTitle || result.targetSessionId }, shortTitle(t, result)),
     ),
+    result.deliveryPending ? h("p", { className: "dpb-char__note" }, t("panel.checking")) : null,
     result.deliveryFailed ? h("p", { className: "dpb-char__note dpb-char__note--error" }, t("panel.delivery"), " ", h("button", { type: "button", className: "dpb-char__row-button", onClick: () => props.onRetry(result.taskId) }, t("plan.retry"))) : null,
     result.instruction ? h("p", { className: "dpb-char__result-instruction", title: result.instruction }, result.instruction) : null,
+    result.failureReason === "max-tokens" && result.resultText
+      ? h("p", { className: "dpb-char__note dpb-char__note--error" }, t("detail.results.limit")) : null,
     h(
       "p",
       { className: "dpb-char__result-text" },
       result.resultText
+        || (result.failureReason === "max-tokens" && t("detail.results.limit"))
+        || (result.failureReason === "queue-canceled" && t("plan.canceled"))
         || (result.state === "failed"
           ? t("detail.results.failedText")
           : result.state === "unknown"
@@ -2520,9 +2525,10 @@ function createComponents(store) {
     // moment succeeds. The timer is chained to each answer, so a count change
     // does not restart the interval.
     const hasActiveTasks = activeTasks.length > 0;
+    const awaitingStatus = hasActiveTasks || results.some(result => result.deliveryPending);
     const characterStalled = (snapshot.characterFailures || 0) >= STATUS_POLL_MAX_FAILURES;
     useEffect(() => {
-      if (!active || !detailOpen || !hasActiveTasks || characterStalled) return undefined;
+      if (!active || !detailOpen || !awaitingStatus || characterStalled) return undefined;
       let cancelled = false;
       let timer = null;
       const schedule = () => {
@@ -2539,7 +2545,7 @@ function createComponents(store) {
         cancelled = true;
         if (timer !== null) clearTimeout(timer);
       };
-    }, [active, detailOpen, hasActiveTasks, characterStalled]);
+    }, [active, detailOpen, awaitingStatus, characterStalled]);
     useEffect(() => {
       if (!active || !detailOpen) return;
       setNow(Date.now());

@@ -6,7 +6,7 @@ window.__ModuleLoader__.load({
     var exports = module.exports;
     Object.defineProperty(exports, Symbol.toStringTag, { value: "Module" });
     const __react = require("react");
-    globalThis.__DPB_BUILT_AT__ = 1797578197481;
+    globalThis.__DPB_BUILT_AT__ = 1797579151043;
     const __modules = Object.create(null);
     __modules["./constants.cjs"] = function (module, exports, require) {
 "use strict";
@@ -932,6 +932,7 @@ const zh = Object.freeze({
   "plan.waiting": "尚未触发",
   "plan.sent": "已交给汐汐",
   "plan.failed": "未能送达",
+  "plan.canceled": "已从队列移除，本次未执行",
   "plan.unconfirmed": "投递结果未知，请先核对对话",
   "plan.pause": "暂停",
   "plan.enable": "启用",
@@ -948,9 +949,9 @@ const zh = Object.freeze({
   "plan.take": "我来接管",
   "plan.taken": "已暂停新的桌面操作，正在执行的步骤可能仍会完成。",
   "plan.error": "暂时无法刷新，显示的内容可能已过期。",
-  "plan.unconfirmed": "未能确认操作结果。请刷新核对，避免重复提交。",
+  "plan.changeUnconfirmed": "未能确认操作结果。请刷新核对，避免重复提交。",
   "plan.refresh": "刷新",
-  "plan.retry": "补发回执",
+  "plan.retry": "核对并补发",
   "panel.activity": "动态",
   "panel.settings": "设置",
   "panel.open": "打开会话",
@@ -959,7 +960,8 @@ const zh = Object.freeze({
   "panel.review": "帮我复核最近派发的任务，列出做完的事、缺少的验证和需要我决定的问题。",
   "panel.check": "复核任务",
   "panel.off": "此设备未授予通知权限",
-  "panel.delivery": "回执未送达",
+  "panel.delivery": "未确认汐汐收到回执",
+  "panel.checking": "正在确认汐汐是否收到回执…",
   "nav.label": "我的汐汐",
   "name": "DSH Xixi Bot",
   "avatar.label": "DSH Xixi Bot · 汐汐",
@@ -1013,6 +1015,7 @@ const zh = Object.freeze({
   "detail.results.unknown": "结果未知",
   "detail.results.emptyResult": "（没有文字结果）",
   "detail.results.failedText": "任务失败，没有返回文字结果。",
+  "detail.results.limit": "模型输出达到上限，任务是否完成仍需核对。",
   "detail.results.unknownText": "结果未确认，目标会话的状态无法核实。",
   "detail.results.reason": "原因",
   "detail.results.ask": "让汐汐细说",
@@ -1274,6 +1277,7 @@ const en = Object.freeze({
   "plan.waiting": "Not run yet",
   "plan.sent": "Sent to Xixi",
   "plan.failed": "Delivery failed",
+  "plan.canceled": "Removed from the queue before execution",
   "plan.unconfirmed": "Delivery uncertain. Check the conversation.",
   "plan.pause": "Pause",
   "plan.enable": "Enable",
@@ -1290,9 +1294,9 @@ const en = Object.freeze({
   "plan.take": "Take control",
   "plan.taken": "New desktop actions are paused. Steps in progress may still finish.",
   "plan.error": "Unable to refresh. The information shown may be out of date.",
-  "plan.unconfirmed": "The result is unknown. Refresh and check before submitting again.",
+  "plan.changeUnconfirmed": "The result is unknown. Refresh and check before submitting again.",
   "plan.refresh": "Refresh",
-  "plan.retry": "Resend receipt",
+  "plan.retry": "Check and resend",
   "panel.activity": "Activity",
   "panel.settings": "Settings",
   "panel.open": "Open session",
@@ -1301,7 +1305,8 @@ const en = Object.freeze({
   "panel.review": "Review recent tasks. Summarize what is done, what still needs verification and what needs my decision.",
   "panel.check": "Review work",
   "panel.off": "Notifications are unavailable on this device",
-  "panel.delivery": "Undelivered",
+  "panel.delivery": "Receipt delivery unconfirmed",
+  "panel.checking": "Checking receipt delivery…",
   "nav.label": "My Xixi",
   "name": "DSH Xixi Bot",
   "avatar.label": "DSH Xixi Bot · Xixi",
@@ -1353,6 +1358,7 @@ const en = Object.freeze({
   "detail.results.completed": "Completed",
   "detail.results.failed": "Failed",
   "detail.results.unknown": "Unknown",
+  "detail.results.limit": "The model reached its output limit. Check whether the task finished.",
   "detail.results.emptyResult": "(no text result)",
   "detail.results.failedText": "The task failed and returned no text.",
   "detail.results.unknownText": "The result is unconfirmed; the target session's state could not be verified.",
@@ -1792,6 +1798,7 @@ function normalizeTask(row, terminal) {
     ...task,
     ...(row.noticeId ? { noticeId: row.noticeId } : {}),
     ...(row.notificationStatus === "failed" ? { deliveryFailed: true } : {}),
+    ...(["sending", "pending"].includes(row.notificationStatus) ? { deliveryPending: true } : {}),
     resultText: textOf(row.resultText),
     resultEmpty: row.resultEmpty === true,
     failureReason: typeof row.failureReason === "string" ? row.failureReason : null,
@@ -2671,7 +2678,7 @@ function createPlans(React) {
     }
 
     const statusKey = status => ["finished", "interrupted"].includes(status) ? "schedule." + status : "plan." + status;
-    const warning = status => ["interrupted", "failed", "unconfirmed"].includes(status);
+    const warning = status => ["interrupted", "failed", "unconfirmed", "canceled"].includes(status);
     function receipts(runs) {
       return h("details", { className: "xp-receipts" },
         h("summary", null, t("schedule.runs") + " (" + runs.length + ")"),
@@ -2935,7 +2942,7 @@ function createPersonalControls(React) {
     const heading = key => h("h3", { className: "dpb-char__section-title" }, t("plan." + key));
     const section = (...children) => h("section", { className: "dpb-char__section dpb-personal" }, ...children);
     const alert = error ? h("p", { role: "alert", className: "dpb-char__note dpb-char__note--error" },
-      t(error === "change" ? "plan.unconfirmed" : "plan.error"), " ", action("refresh", () => request())) : null;
+      t(error === "change" ? "plan.changeUnconfirmed" : "plan.error"), " ", action("refresh", () => request())) : null;
     if (!data) return alert || note(t("detail.results.loading"));
     if (page === "settings") {
       const changed = draft !== null && draft !== data.preferences;
@@ -5738,12 +5745,17 @@ function BotResultCard(props) {
       h("span", { className: "dpb-char__state-dot", "data-state": result.state, title: resultStateLabel(t, result.state), "aria-label": resultStateLabel(t, result.state) }),
       h("span", { className: "dpb-char__result-title", title: result.targetTitle || result.targetSessionId }, shortTitle(t, result)),
     ),
+    result.deliveryPending ? h("p", { className: "dpb-char__note" }, t("panel.checking")) : null,
     result.deliveryFailed ? h("p", { className: "dpb-char__note dpb-char__note--error" }, t("panel.delivery"), " ", h("button", { type: "button", className: "dpb-char__row-button", onClick: () => props.onRetry(result.taskId) }, t("plan.retry"))) : null,
     result.instruction ? h("p", { className: "dpb-char__result-instruction", title: result.instruction }, result.instruction) : null,
+    result.failureReason === "max-tokens" && result.resultText
+      ? h("p", { className: "dpb-char__note dpb-char__note--error" }, t("detail.results.limit")) : null,
     h(
       "p",
       { className: "dpb-char__result-text" },
       result.resultText
+        || (result.failureReason === "max-tokens" && t("detail.results.limit"))
+        || (result.failureReason === "queue-canceled" && t("plan.canceled"))
         || (result.state === "failed"
           ? t("detail.results.failedText")
           : result.state === "unknown"
@@ -6795,9 +6807,10 @@ function createComponents(store) {
     // moment succeeds. The timer is chained to each answer, so a count change
     // does not restart the interval.
     const hasActiveTasks = activeTasks.length > 0;
+    const awaitingStatus = hasActiveTasks || results.some(result => result.deliveryPending);
     const characterStalled = (snapshot.characterFailures || 0) >= STATUS_POLL_MAX_FAILURES;
     useEffect(() => {
-      if (!active || !detailOpen || !hasActiveTasks || characterStalled) return undefined;
+      if (!active || !detailOpen || !awaitingStatus || characterStalled) return undefined;
       let cancelled = false;
       let timer = null;
       const schedule = () => {
@@ -6814,7 +6827,7 @@ function createComponents(store) {
         cancelled = true;
         if (timer !== null) clearTimeout(timer);
       };
-    }, [active, detailOpen, hasActiveTasks, characterStalled]);
+    }, [active, detailOpen, awaitingStatus, characterStalled]);
     useEffect(() => {
       if (!active || !detailOpen) return;
       setNow(Date.now());

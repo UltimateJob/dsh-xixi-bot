@@ -72,6 +72,8 @@ Plans use the DSH host’s time zone. If the host sleeps or DSH stops, each over
 
 **Sent to Xixi** means the message entered the queue. **Turn finished** means DSH recorded a normal end to the model turn. Check the conversation for the actual outcome. Recurring plans keep up to ten run records. Changing the task text marks older records as **Before edit**. On restart Xixi checks the conversation log for missing receipts and avoids automatically resending uncertain deliveries.
 
+The main branch also checks DSH’s durable queues. A pending task remains delivered even after five minutes. A plan removed from the queue shows that the occurrence did not run. **Check and resend** checks the receipt sent to Xixi and never repeats the original task. If a model hits its output limit, the panel keeps the partial reply and flags it for review.
+
 ## Automatic memory
 
 Automatic memory is on by default. Each eligible conversation turn triggers one extra call to the same model, which may incur additional charges. The request includes your text for that turn, Xixi’s final public reply and up to six screened, model-generated notes for comparison. Local ranking favors notes related to the current topic, with newer notes winning ties. It omits tools, reasoning, images and raw tool results. The public reply can still contain information from tools.

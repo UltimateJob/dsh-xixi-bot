@@ -181,7 +181,7 @@ export function pruneTaskRecords(tasks, { now, retentionDays, maxTerminal = 2000
  * @param {{kind?: string}|null|undefined} reason
  */
 export function turnEndSucceeded(reason) {
-  return reason?.kind === 'completed' || reason?.kind === 'max-tokens'
+  return reason?.kind === 'completed'
 }
 
 /**
@@ -217,7 +217,7 @@ export function claimedTurn(events, task) {
     const source = event.data.source
     // Older logs can omit the source. An explicit conflicting origin is never a match.
     if (source && source.kind !== 'agent-message') continue
-    if (source && task.senderSessionId && source.senderSessionId !== task.senderSessionId) continue
+    if (source && source.senderSessionId !== (task.senderSessionId ?? task.botSessionId)) continue
     return open
   }
   return null

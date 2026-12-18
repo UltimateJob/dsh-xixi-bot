@@ -97,7 +97,7 @@ function createPersonalControls(React) {
     const heading = key => h("h3", { className: "dpb-char__section-title" }, t("plan." + key));
     const section = (...children) => h("section", { className: "dpb-char__section dpb-personal" }, ...children);
     const alert = error ? h("p", { role: "alert", className: "dpb-char__note dpb-char__note--error" },
-      t(error === "change" ? "plan.unconfirmed" : "plan.error"), " ", action("refresh", () => request())) : null;
+      t(error === "change" ? "plan.changeUnconfirmed" : "plan.error"), " ", action("refresh", () => request())) : null;
     if (!data) return alert || note(t("detail.results.loading"));
     if (page === "settings") {
       const changed = draft !== null && draft !== data.preferences;

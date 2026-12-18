@@ -235,7 +235,7 @@ function createPlans(React) {
     }
 
     const statusKey = status => ["finished", "interrupted"].includes(status) ? "schedule." + status : "plan." + status;
-    const warning = status => ["interrupted", "failed", "unconfirmed"].includes(status);
+    const warning = status => ["interrupted", "failed", "unconfirmed", "canceled"].includes(status);
     function receipts(runs) {
       return h("details", { className: "xp-receipts" },
         h("summary", null, t("schedule.runs") + " (" + runs.length + ")"),

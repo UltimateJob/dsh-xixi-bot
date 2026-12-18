@@ -493,3 +493,79 @@ test('release invalidates earlier same-machine input and control changes across 
   await restored.ownerAction({ ...claim, cloudControl, value: false })
   assert.notEqual(restored.personalState().cloudControl, cloudControl)
 })
+
+test('periodic checks repair missed plan results and canceled input without another delivery', async t => {
+  const { service } = fixture()
+  t.after(() => service.dispose())
+  const { agenda } = service
+  const at = Date.now() - 900000
+  const create = async () => {
+    const { id } = await agenda.edit({ ...item, at: new Date(at + 60000).toISOString() }, at)
+    await agenda.tick(async () => true, at + 60001)
+    return () => agenda.read().plans.find(plan => plan.id === id).runs[0]
+  }
+  const first = await create()
+  const pending = await create()
+  let reads = 0
+  const message = run => ({ id: run().messageId, source: { kind: 'personal-bot/schedule' } })
+  const queue = run => ({ type: 'agent/inbox/spliced', data: { target: 'next-turn', start: 0, inserted: [message(run)] } })
+  const events = [...occurrence(message(first), 3), queue(pending)]
+  service.ctx.sessionQuery = { readSession: async () => { reads++; return { events } } }
+  await service.reconcile()
+  assert.equal(first().status, 'finished')
+  assert.equal(pending().status, 'sent')
+  await service.reconcile()
+  assert.equal(reads, 1)
+  const missing = await create()
+  events.push({ type: 'agent/inbox/spliced', data: {
+    target: 'next-turn', start: 0, removedCount: 1, inserted: [], outcome: 'canceled',
+  } })
+  await service.reconcile()
+  assert.equal(reads, 2, 'a new run must bypass the old backoff')
+  assert.equal(pending().status, 'canceled')
+  assert.equal(missing().status, 'unconfirmed')
+  events.push(...occurrence(message(missing), 4))
+  await service.recover()
+  assert.equal(missing().status, 'finished')
+  await agenda.tick(() => assert.fail('duplicate delivery'), Date.now())
+  assert.deepEqual(service.notices().plans.map(row => row.state).sort(), ['canceled', 'finished', 'finished'])
+})
+
+test('an interrupted plan write does not abort startup and is repaired at the next check', async () => {
+  const { service, personal } = fixture()
+  await service.agenda.edit(item, now)
+  await service.agenda.tick(async () => true, now + 70000)
+  const run = () => service.agenda.read().plans[0].runs[0]
+  const events = occurrence({ source: { kind: 'personal-bot/schedule' }, id: run().messageId }, 2)
+  service.ctx.sessionQuery = { readSession: async () => ({ events }) }
+  const put = personal.put
+  personal.put = async () => { throw Error('write temporarily unavailable') }
+  await service.recover()
+  assert.equal(run().status, 'sent')
+  personal.put = put
+  await service.reconcile()
+  assert.equal(run().status, 'finished')
+  service.dispose()
+})
+
+test('a late plan log cannot overwrite a live completion or a change in Bot identity', async () => {
+  const { service } = fixture()
+  await service.agenda.edit(item, now)
+  await service.agenda.tick(async () => true, now + 70000)
+  const run = () => service.agenda.read().plans[0].runs[0]
+  const log = occurrence({ source: { kind: 'personal-bot/schedule' }, id: run().messageId }, 2)
+  const gate = Promise.withResolvers()
+  service.ctx.sessionQuery = { readSession: () => gate.promise }
+  const checking = service.reconcile()
+  service.bots.set('default', { sessionId: 'new' })
+  gate.resolve({ events: log })
+  await checking
+  assert.equal(run().status, 'sent')
+  const stale = Promise.withResolvers()
+  const repairing = service.agenda.recoverRuns(() => stale.promise)
+  await service.agenda.settle(new Set([run().messageId]), { kind: 'aborted' })
+  stale.resolve(log)
+  await repairing
+  assert.equal(run().status, 'interrupted')
+  service.dispose()
+})

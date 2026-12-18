@@ -98,6 +98,7 @@ function normalizeTask(row, terminal) {
     ...task,
     ...(row.noticeId ? { noticeId: row.noticeId } : {}),
     ...(row.notificationStatus === "failed" ? { deliveryFailed: true } : {}),
+    ...(["sending", "pending"].includes(row.notificationStatus) ? { deliveryPending: true } : {}),
     resultText: textOf(row.resultText),
     resultEmpty: row.resultEmpty === true,
     failureReason: typeof row.failureReason === "string" ? row.failureReason : null,

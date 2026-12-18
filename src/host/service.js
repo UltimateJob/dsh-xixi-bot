@@ -12,6 +12,7 @@ import { ConversationMemory, cleanMemoryState } from './memory.js'
 import { rankedNotes } from './memory-model.js'
 import { capabilityHint, connectorGuide, readCapabilities, visibleTools } from './capabilities.js'
 import { ActivityFeed } from './activity.js'
+import { inboxEvidence } from './inbox.js'
 import { PersonalAgenda, Confirmations } from './personal.js'
 import { createHash, randomUUID } from 'node:crypto'
 import { mkdir, realpath, readFile } from 'node:fs/promises'
@@ -184,6 +185,8 @@ export class PersonalBotService {
     this._targetChains = new Map()
     this._connectorVersions = new Map()
     this._notifyInFlight = new Set()
+    this._nextPlanCheck = 0
+    this._checkedRuns = new Set()
     /** Resolvers waiting for a target Session's next `turn/start`. */
     this._turnWaiters = new Map()
     this._lastPruneAt = 0
@@ -284,13 +287,26 @@ export class PersonalBotService {
     if (input.action === 'decide') return this.confirmations.settle(input.id, input.allow)
     if (input.action === 'retryNotice') {
       const sessionId = this.registeredBot()?.sessionId
+      const previous = this.tasks.get(input.id)
+      if (!sessionId || previous?.botSessionId !== sessionId || previous.notificationStatus !== 'failed'
+        || !isTerminalState(previous.state)) throw invalidArgument('This receipt cannot be resent')
+      // A failure can mean that only the acknowledgement was lost. A read
+      // failure must not turn a user click into a second delivery.
+      let accepted = false
+      if (previous.notificationMessageId) {
+        const { events } = await boundedHostCall(this.ctx.sessionQuery.readSession(sessionId))
+        const proof = inboxEvidence(events)(previous.notificationMessageId, 'agent-message', previous.targetSessionId)
+        if (proof === 'unavailable') throw invalidArgument('Cannot verify the previous receipt')
+        accepted = ['pending', 'claimed', 'recorded'].includes(proof)
+      }
       await this.tasks.update(input.id, task => {
-        if (!sessionId || task.botSessionId !== sessionId || task.notificationStatus !== 'failed') {
+        if (this._disposed || this.registeredBot()?.sessionId !== sessionId || task.botSessionId !== sessionId
+          || task.notificationStatus !== 'failed' || task.notificationMessageId !== previous.notificationMessageId) {
           throw invalidArgument('This receipt cannot be resent')
         }
-        return { ...task, notificationStatus: 'pending', notificationError: null }
+        return { ...task, notificationStatus: accepted ? 'sent' : 'pending', notificationError: null, updatedAt: Date.now() }
       })
-      this._scheduleNotification(input.id)
+      if (!accepted) this._scheduleNotification(input.id)
       return
     }
     if (['autoMemory', 'clearRecent', 'forget', 'remember'].includes(input.action)) this.memory.reset()
@@ -784,7 +800,7 @@ export class PersonalBotService {
     const tasks = profile ? this._recentResults(this._allTasks().filter(task => task.botSessionId === profile.sessionId))
       .map(task => ({ id: noticeId(task.taskId), state: task.state })) : []
     const plans = this.agenda.read().plans.flatMap(plan => (plan.runs ?? [])
-      .filter(run => !run.previous && ['finished', 'failed', 'interrupted'].includes(run.status))
+      .filter(run => !run.previous && ['finished', 'failed', 'interrupted', 'canceled'].includes(run.status))
       .map(run => ({ id: noticeId(run.messageId), state: run.status })))
     const approvals = this.confirmations.list(({ id }, ttl) => ({ id: noticeId(id), ttl }))
     return { ok: true, tasks, plans, approvals }
@@ -1528,7 +1544,10 @@ export class PersonalBotService {
     for (const task of this._allTasks()) {
       if (task.botSessionId !== fromId) continue
       await this.tasks.update(task.taskId, current => (
-        current.botSessionId === fromId ? { ...current, botSessionId: toId } : current
+        current.botSessionId === fromId ? {
+          ...current, botSessionId: toId,
+          ...(current.messageId && !current.senderSessionId ? { senderSessionId: fromId } : {}),
+        } : current
       ))
     }
   }
@@ -2070,13 +2089,15 @@ export class PersonalBotService {
     if (agent.status === 'running') return this._requeueTask(taskId)
     try {
       await boundedHostCall(agent.steer(message))
-    } catch (error) {
-      this._log('warn', `steering the target session failed: ${String(error?.message ?? error)}`)
-      await this._failTask(
-        taskId,
-        `${ERROR_CODES.DELIVERY_UNKNOWN}: delivery outcome is unknown; the task will not be retried`,
-        'unknown',
-      )
+    } catch {
+      // The queue write can succeed even if the host loses its response.
+      // Inspect the exact message under the target lock, never steer twice.
+      if (this._disposed) return
+      await this._recoverInFlight(withBaseline)
+      if (isTerminalState(this.tasks.get(taskId)?.state)) {
+        this._scheduleNotification(taskId)
+        this._pumpRequested = true
+      }
       return
     }
     const deliveredAt = Date.now()
@@ -2232,7 +2253,8 @@ export class PersonalBotService {
     const turn = start.data.turn
     const current = this.tasks.get(taskId)
     if (!current || isTerminalState(current.state)) return
-    const outcome = turnEndSucceeded(reason) ? 'completed' : 'failed'
+    // Hitting the model's output ceiling does not confirm that the work finished.
+    const outcome = turnEndSucceeded(reason) ? 'completed' : reason?.kind === 'max-tokens' ? 'unknown' : 'failed'
     let resultText = ''
     let resultEmpty = true
     let resultTruncated = false
@@ -2258,7 +2280,7 @@ export class PersonalBotService {
             resultText,
             resultEmpty,
             resultTruncated,
-            failureReason: outcome === 'failed' ? turnEndKind : null,
+            failureReason: outcome === 'completed' ? null : turnEndKind,
             turnEndKind,
             notificationStatus: latest.notificationStatus === 'none' ? 'pending' : latest.notificationStatus,
           },
@@ -2321,6 +2343,7 @@ export class PersonalBotService {
   async _markNotification(taskId, status, patch = {}) {
     try {
       await this.tasks.update(taskId, current => {
+        if (patch.notificationMessageId && current.notificationMessageId !== patch.notificationMessageId) return current
         if (current.notificationStatus === status) return current
         if (status === 'failed' && !['pending', 'sending'].includes(current.notificationStatus)) return current
         if (status === 'sent' && current.notificationStatus !== 'sending') return current
@@ -2421,9 +2444,9 @@ export class PersonalBotService {
       }
       try {
         await boundedHostCall(agent.followup(message))
-      } catch (error) {
-        this._log('warn', `could not deliver task notification: ${String(error?.message ?? error)}`)
-        await this._markNotification(taskId, 'failed', { notificationError: 'Bot session did not accept the notification' })
+      } catch {
+        // Keep the persisted sending state until we can inspect the queue.
+        this._log('warn', 'Task notification acknowledgement missing, checking the Bot inbox')
         return
       }
       await this._markNotification(taskId, 'sent', { notificationMessageId: message.id })
@@ -2436,43 +2459,67 @@ export class PersonalBotService {
   // Startup recovery, pruning
   // ---------------------------------------------------------------------
 
-  async recover() {
+  async _recoverBotInbox(startup = false) {
     const sessionId = this.registeredBot()?.sessionId
-    // Share a single snapshot across plan recovery and interrupted receipts.
-    // A notification is confirmed only by its own message from its target.
-    let snapshot
-    const history = () => snapshot ??= boundedHostCall(this.ctx.sessionQuery.readSession(sessionId))
-      .then(result => result.events)
-    if (sessionId) {
-      await this.agenda.recoverRuns(history)
-        .catch(() => this._log('warn', 'Could not reconcile schedule receipts'))
+    if (!sessionId || this._hiding || this._disposed) return
+    const pending = this._allTasks().filter(task => isTerminalState(task.state)
+      && task.notificationStatus === 'sending' && task.botSessionId === sessionId
+      && !this._notifyInFlight.has(task.taskId))
+    const now = Date.now()
+    const runs = this.agenda.pendingRuns()
+    const checkPlans = runs.length > 0 && (startup || now >= this._nextPlanCheck
+      || runs.some(run => !this._checkedRuns.has(run.messageId)))
+    if (!pending.length && !checkPlans) return
+    const current = () => !this._disposed && !this._hiding && this.registeredBot()?.sessionId === sessionId
+    // Read the Bot log once per pass, even after a restart with many lost acknowledgements.
+    let events
+    try {
+      const snapshot = await boundedHostCall(this.ctx.sessionQuery.readSession(sessionId))
+      events = snapshot.events
+      if (!Array.isArray(events)) throw new Error('Missing session log')
+    } catch {
+      this._log('warn', 'Could not inspect the Bot inbox. Will retry without resending.')
+      return
     }
-    let receipts
+    if (!current()) return
+    if (pending.length) {
+      const evidence = inboxEvidence(events)
+      for (const task of pending) {
+        if (!current()) return
+        const id = task.notificationMessageId
+        const proof = id && evidence(id, 'agent-message', task.targetSessionId)
+        if (proof === 'unavailable') continue
+        const accepted = ['pending', 'recorded', 'claimed'].includes(proof)
+        await this._markNotification(task.taskId, accepted ? 'sent' : 'failed', {
+          notificationMessageId: id,
+          notificationError: accepted ? null : 'Could not confirm delivery of this receipt',
+        })
+      }
+    }
+    if (checkPlans && current()) {
+      try {
+        await this.agenda.recoverRuns(() => events, current)
+      } catch {
+        // A failed plan write must not keep the rest of the plugin offline.
+        this._log('warn', 'Plan receipt repair failed. Will retry on the next check.')
+        return
+      }
+      // A receipt with no evidence may stay uncertain indefinitely. Do not
+      // reload a long, dormant conversation every minute for such entries.
+      this._checkedRuns = new Set(runs.map(run => run.messageId))
+      const recent = runs.some(run => now - run.at < 600_000)
+      this._nextPlanCheck = Date.now() + (recent ? 60_000 : 900_000)
+    }
+  }
+
+  async recover() {
+    await this._recoverBotInbox(true)
     for (const task of this._allTasks()) {
       if (this._disposed) return
-      if (isInFlightState(task.state)) {
-        await this._recoverInFlight(task)
-        continue
-      }
-      if (!isTerminalState(task.state) || task.notificationStatus !== 'sending') continue
-      if (sessionId && task.botSessionId === sessionId && task.notificationMessageId) {
-        if (!receipts) {
-          receipts = new Map()
-          const events = await history().catch(() => [])
-          for (const { type, data, surfaceOp } of events) {
-            if (type === 'user/message' && (surfaceOp === undefined || surfaceOp === 'append')
-              && data?.source?.kind === 'agent-message' && data.id) {
-              receipts.set(data.id, data.source.senderSessionId)
-            }
-          }
-        }
-        if (receipts.get(task.notificationMessageId) === task.targetSessionId) {
-          await this._markNotification(task.taskId, 'sent')
-          continue
-        }
-      }
-      await this._markNotification(task.taskId, 'failed', {
-        notificationError: 'notification delivery was interrupted by a restart',
+      if (!isInFlightState(task.state)) continue
+      await this._withTargetLock(task.targetSessionId, async () => {
+        const latest = this.tasks.get(task.taskId)
+        if (latest && isInFlightState(latest.state)) await this._recoverInFlight(latest)
       })
     }
   }
@@ -2495,7 +2542,7 @@ export class PersonalBotService {
     }
   }
 
-  async _recoverInFlight(task, liveCheck = false) {
+  async _recoverInFlight(task) {
     const targetId = task.targetSessionId
     const baseline = task.baselineSeq
     if (!Number.isInteger(baseline) || (task.state === 'dispatching' && !task.messageId)) {
@@ -2505,19 +2552,40 @@ export class PersonalBotService {
     let snapshot
     try {
       snapshot = await boundedHostCall(this.ctx.sessionQuery.readSession(targetId))
-    } catch {
-      if (liveCheck) return
-      await this._forceTerminal(task.taskId, 'unknown', 'the target session could not be inspected after restart; completion is unknown')
+    } catch (error) {
+      // A busy store on startup is not proof of lost work. The maintenance
+      // pass will re-read this exact delivery, without resending the task.
+      if (this._disposed || error?.code !== 'SESSION_QUERY_SESSION_NOT_FOUND') return
+      await this._forceTerminal(task.taskId, 'unknown', 'the target session no longer exists; completion is unknown')
       return
     }
+    if (this._disposed) return
     if (this._isArchived(targetId)) {
       await this._forceTerminal(task.taskId, 'failed', 'the target session was archived after delivery')
       return
     }
-    const events = snapshot.events
+    const events = snapshot?.events
+    if (!Array.isArray(events)) return
     const first = claimedTurn(events, task)
     if (!first) {
+      const proof = inboxEvidence(events)(task.messageId, 'agent-message', task.senderSessionId ?? task.botSessionId, baseline)
       const expired = Date.now() - (task.deliveredAt ?? task.updatedAt) >= 300_000
+      if (proof === 'pending' || (proof === 'claimed' && !expired)) {
+        // The five-minute timeout is for missing evidence, not queued work.
+        if (task.state !== 'delivered') {
+          const now = Date.now()
+          await this.tasks.update(task.taskId, current => {
+            if (current.state !== task.state || current.messageId !== task.messageId) return current
+            return transitionTask(current, 'delivered', { at: now,
+              patch: { deliveredAt: current.deliveredAt ?? task.dispatchingAt ?? now, turn: null, turnStartSeq: null } })
+          }).catch(() => this._log('warn', 'Could not save queue recovery. Will retry on the next check.'))
+        }
+        return
+      }
+      if (proof === 'canceled') {
+        await this._forceTerminal(task.taskId, 'failed', 'queue-canceled')
+        return
+      }
       if (task.state === 'dispatching' || task.state === 'running' || expired) {
         await this._forceTerminal(task.taskId, 'unknown', 'No matching message was confirmed. Check the target before retrying.')
       }
@@ -2586,13 +2654,14 @@ export class PersonalBotService {
     if (this._checking || this._disposed) return
     this._checking = true
     try {
+      await this._recoverBotInbox()
       for (const task of this._allTasks()) {
         if (this._disposed) return
         if (isInFlightState(task.state) && Date.now() - task.updatedAt > 60_000) {
           await this._withTargetLock(task.targetSessionId, async () => {
             const latest = this.tasks.get(task.taskId)
             if (!latest || !isInFlightState(latest.state)) return
-            await this._recoverInFlight(latest, true)
+            await this._recoverInFlight(latest)
           })
         }
         if (this.tasks.get(task.taskId)?.notificationStatus === 'pending') this._scheduleNotification(task.taskId)

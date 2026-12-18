@@ -2576,3 +2576,18 @@ test("a notice clicked outside the panel activates Xixi and targets the matching
   assert.ok(requests.every(path => path.startsWith("GET ")));
   renderer.unmount();
 });
+
+test("receipt cards distinguish pending verification, cancellations and truncated model replies", () => {
+  function card(state, fields) {
+    return renderPaneComponent(PanelModule.BotResultCard, {
+      t: paneT, result: resultTaskFixture("test", state, fields), canCopy: false,
+    }).tree;
+  }
+  const verifying = collectText(card("completed", { deliveryPending: true }));
+  assert.match(verifying, /panel\.checking/);
+  assert.doesNotMatch(verifying, /plan\.retry/);
+  assert.match(collectText(card("failed", { failureReason: "queue-canceled", resultText: "" })), /plan\.canceled/);
+  const limit = collectText(card("unknown", { failureReason: "max-tokens", resultText: "partial" }));
+  assert.match(limit, /detail\.results\.limit/);
+  assert.match(limit, /partial/);
+});

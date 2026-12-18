@@ -1,11 +1,12 @@
 import { randomUUID } from 'node:crypto'
+import { inboxEvidence } from './inbox.js'
 import { memoryFields } from './memory.js'
 import { cloudSchema } from './cloud.js'
 import { z } from 'zod'
 
 const receipt = z.object({
   messageId: z.string(), due: z.number().int(), at: z.number().int(),
-  status: z.enum(['unconfirmed', 'sent', 'failed', 'finished', 'interrupted']),
+  status: z.enum(['unconfirmed', 'sent', 'failed', 'finished', 'interrupted', 'canceled']),
   previous: z.boolean().optional(),
 })
 const planSchema = z.object({
@@ -65,7 +66,8 @@ function collectRun(observer, sessionId, event) {
   }
   const turn = observer.turn
   if (!turn || sessionId !== turn.sessionId) return
-  if (type === 'user/message' && event.surfaceOp !== 'replace' && data?.source?.kind === 'personal-bot/schedule' && data.id) {
+  if (type === 'user/message' && (event.surfaceOp === undefined || event.surfaceOp === 'append')
+    && data?.source?.kind === 'personal-bot/schedule' && data.id) {
     turn.ids.add(data.id)
   }
   if (type === 'turn/end' && data?.turn === turn.number) {
@@ -203,13 +205,21 @@ export class PersonalAgenda {
   // unrelated turn nor an accepted followup proves execution.
   settle(ids, reason) {
     if (!ids.size || !reason?.kind) return
+    return this.applyOutcomes(new Map([...ids].map(id => [id, reason.kind === 'completed' ? 'finished' : 'interrupted'])))
+  }
+
+  applyOutcomes(outcomes) {
+    if (!outcomes.size) return
     return this.change(state => {
       let changed = false
       for (const plan of state.plans) {
         for (const run of plan.runs ?? []) {
-          if (!ids.has(run.messageId) || !['sent', 'unconfirmed'].includes(run.status)) continue
-          run.status = reason.kind === 'completed' ? 'finished' : 'interrupted'
-          if (run === plan.runs[0] && plan.lastAt === run.at) plan.last = 'sent'
+          const status = outcomes.get(run.messageId)
+          if (!status || status === run.status || !['sent', 'unconfirmed'].includes(run.status)) continue
+          run.status = status
+          if (run === plan.runs[0] && plan.lastAt === run.at) {
+            plan.last = status === 'canceled' ? 'failed' : status === 'unconfirmed' ? 'unconfirmed' : 'sent'
+          }
           changed = true
         }
       }
@@ -222,16 +232,34 @@ export class PersonalAgenda {
     if (result) return this.settle(result.ids, result.reason)
   }
 
-  async recoverRuns(readEvents) {
-    const pending = new Set(this.read().plans.flatMap(plan => (plan.runs ?? [])
-      .filter(run => ['sent', 'unconfirmed'].includes(run.status)).map(run => run.messageId)))
+  pendingRuns() {
+    return this.read().plans.flatMap(plan => (plan.runs ?? [])
+      .filter(run => ['sent', 'unconfirmed'].includes(run.status)))
+  }
+
+  async recoverRuns(readEvents, current = () => true) {
+    const pending = new Map(this.pendingRuns().map(run => [run.messageId, run]))
     if (!pending.size) return
+    const events = await readEvents()
+    if (!current()) return
+    const evidence = inboxEvidence(events)
+    const outcomes = new Map()
+    for (const [id, run] of pending) {
+      const state = evidence(id, 'personal-bot/schedule')
+      if (state === 'canceled') outcomes.set(id, 'canceled')
+      else if (['pending', 'claimed', 'recorded'].includes(state)) outcomes.set(id, 'sent')
+      else if (state === null && Date.now() - run.at >= 300_000) outcomes.set(id, 'unconfirmed')
+    }
     // Replay in isolation so live events arriving during the read are safe.
     const replay = {}
-    for (const event of await readEvents()) {
+    for (const event of events) {
       const result = collectRun(replay, 'history', event)
-      if (result) await this.settle(result.ids.intersection(pending), result.reason)
+      if (!result) continue
+      for (const id of result.ids) {
+        if (pending.has(id)) outcomes.set(id, result.reason.kind === 'completed' ? 'finished' : 'interrupted')
+      }
     }
+    await this.applyOutcomes(outcomes)
   }
 
   async tick(deliver, now = Date.now()) {

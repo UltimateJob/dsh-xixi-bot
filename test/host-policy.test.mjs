@@ -252,7 +252,7 @@ test('pruning keeps active tasks and drops expired or excess terminal tasks', ()
 
 test('turn end classification and descriptions', () => {
   assert.equal(turnEndSucceeded({ kind: 'completed' }), true)
-  assert.equal(turnEndSucceeded({ kind: 'max-tokens' }), true)
+  assert.equal(turnEndSucceeded({ kind: 'max-tokens' }), false)
   assert.equal(turnEndSucceeded({ kind: 'aborted', reason: { kind: 'user' } }), false)
   assert.equal(turnEndSucceeded({ kind: 'error', error: { code: 'HTTP' } }), false)
   assert.equal(turnEndSucceeded({ kind: 'blocked' }), false)

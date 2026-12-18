@@ -1782,3 +1782,115 @@ test('notices are profile-scoped, content-free and not authorization handles', a
   assert.deepEqual(service.notices().tasks, tasks)
   assert.deepEqual(createHarness({ withBot: false }).service.notices().tasks, [])
 })
+
+function queuedMessage(id, senderSessionId, seq = 10) {
+  return { type: 'agent/inbox/spliced', seq, data: {
+    target: 'next-step', start: 0, inserted: [{ id, source: { kind: 'agent-message', senderSessionId } }],
+  } }
+}
+
+test('durable inbox evidence survives slow queues and rejects stale, replaced or foreign messages', async () => {
+  const pending = queuedMessage('ours', 'bot-session')
+  const remove = { type: pending.type, seq: 11, data: {
+    target: 'next-step', removedCount: 1, start: 0, outcome: 'canceled', inserted: [],
+  } }
+  for (const [events, expected] of [
+    [[pending], 'delivered'],
+    [[pending, remove], 'failed'],
+    [[pending, { ...remove, data: { ...remove.data, inserted: pending.data.inserted } }], 'delivered'],
+    [[pending, { ...remove, data: { ...remove.data, inserted: queuedMessage('new', 'bot-session').data.inserted } }], 'failed'],
+    [[queuedMessage('ours', 'bot-session', 9)], 'unknown'],
+    [[queuedMessage('ours', 'wrong')], 'unknown'],
+    [[queuedMessage('different', 'bot-session')], 'unknown'],
+    [[{ ...pending, data: { ...pending.data, start: 1 } }], 'unknown'],
+  ]) {
+    const { service, tasks, addSession, state } = createHarness({ initialTasks: {
+      work: makeTaskRecord({ id: 'work', state: 'dispatching', baselineSeq: 10, messageId: 'ours', dispatchingAt: 1 }),
+    } })
+    addSession({ id: 'target-1', workspaceId: 'ws-1' })
+    state.logs.set('target-1', events)
+    await service.recover()
+    assert.equal(tasks.get('work').state, expected)
+    if (expected === 'failed') assert.equal(tasks.get('work').failureReason, 'queue-canceled')
+    if (expected === 'delivered') {
+      await service.recover()
+      assert.equal(tasks.get('work').state, 'delivered')
+    }
+    assert.equal(state.steerCalls.length, 0)
+    assert.equal(state.followups.length, 0)
+  }
+})
+
+test('a lost steer acknowledgement does not release the next task to the same target', async () => {
+  const { service, tasks, state, addSession } = createHarness({ initialTasks: {
+    one: makeTaskRecord({ id: 'one' }), two: makeTaskRecord({ id: 'two' }),
+  } })
+  const { agent } = addSession({ id: 'target-1', workspaceId: 'ws-1' })
+  const sent = []
+  agent.steer = message => {
+    sent.push(message)
+    state.logs.set(agent.id, [queuedMessage(message.id, message.source.senderSessionId)])
+    throw Error('lost acknowledgement')
+  }
+  await service.pump()
+  await service.pump()
+  assert.equal(sent.length, 1)
+  assert.equal(tasks.get('one').state, 'delivered')
+  assert.equal(tasks.get('two').state, 'queued')
+  assert.equal(state.followups.length, 0)
+})
+
+test('an unavailable log is retried without duplicating task or receipt after restart', async () => {
+  const { service, tasks, state, ctx, addSession } = createHarness({ initialTasks: {
+    one: makeTaskRecord({ id: 'one', state: 'dispatching', baselineSeq: 10, messageId: 'input' }),
+    two: makeTaskRecord({ id: 'two', state: 'completed', notificationStatus: 'sending', notificationMessageId: 'receipt' }),
+  } })
+  addSession({ id: 'target-1', workspaceId: 'ws-1' })
+  const read = ctx.sessionQuery.readSession
+  ctx.sessionQuery.readSession = async () => { throw Error('busy') }
+  await service.recover()
+  assert.equal(tasks.get('one').state, 'dispatching')
+  assert.equal(tasks.get('two').notificationStatus, 'sending')
+  state.logs.set('target-1', [queuedMessage('input', 'bot-session')])
+  state.logs.set('bot-session', [queuedMessage('receipt', 'target-1')])
+  ctx.sessionQuery.readSession = read
+  await service.reconcile()
+  assert.equal(tasks.get('one').state, 'delivered')
+  assert.equal(tasks.get('two').notificationStatus, 'sent')
+  assert.deepEqual(state.steerCalls, [])
+  assert.deepEqual(state.followups, [])
+})
+
+test('receipt retry checks the durable queue even when older builds recorded a failure', async () => {
+  const { service, tasks, state, ctx } = createHarness({ initialTasks: {
+    work: makeTaskRecord({ id: 'work', state: 'completed', notificationStatus: 'failed', notificationMessageId: 'receipt' }),
+  } })
+  const retry = () => service.ownerAction({ action: 'retryNotice', id: 'work' })
+  const read = ctx.sessionQuery.readSession
+  ctx.sessionQuery.readSession = async () => { throw Error('busy') }
+  await assert.rejects(retry)
+  ctx.sessionQuery.readSession = read
+  state.logs.set('bot-session', [queuedMessage('receipt', 'target-1')])
+  await retry()
+  assert.equal(tasks.get('work').notificationStatus, 'sent')
+  await assert.rejects(retry)
+  assert.deepEqual(state.followups, [])
+})
+
+test('token exhaustion retains partial output without certifying completion', async () => {
+  const { service, state, tasks, addSession } = createHarness({ initialTasks: {
+    work: makeTaskRecord({ id: 'work', state: 'delivered', baselineSeq: 10, messageId: 'ours' }),
+  } })
+  addSession({ id: 'target-1', workspaceId: 'ws-1' })
+  state.logs.set('target-1', [
+    { type: 'turn/start', seq: 10, data: { turn: 2 } },
+    { type: 'user/message', seq: 11, data: queuedMessage('ours', 'bot-session').data.inserted[0] },
+    { type: 'assistant/message', seq: 12, data: { turn: 2, message: { content: [{ type: 'text', text: 'partial' }] } } },
+    { type: 'turn/end', seq: 13, data: { turn: 2, reason: { kind: 'max-tokens' } } },
+  ])
+  await service.recover()
+  const task = tasks.get('work')
+  assert.equal(task.state, 'unknown')
+  assert.equal(task.failureReason, 'max-tokens')
+  assert.equal(task.resultText, 'partial')
+})

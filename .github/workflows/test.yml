@@ -49,3 +49,5 @@ jobs:
       - run: |
           export PATH="$RUNNER_TEMP/harness/node_modules/.bin:$PATH"
           node scripts/check-compat.mjs "$(command -v dsh)"
+      - if: matrix.dsh != 'latest'
+        run: node scripts/check-inbox.mjs "$RUNNER_TEMP/harness"
