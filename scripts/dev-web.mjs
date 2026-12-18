@@ -457,7 +457,7 @@ function isAlive(pid) {
 }
 
 function processCommand(pid) {
-  const result = spawnSync('ps', ['-p', String(pid), '-o', 'command='], { encoding: 'utf8' });
+  const result = spawnSync('ps', ['-ww', '-p', String(pid), '-o', 'command='], { encoding: 'utf8' });
   if (result.error || result.status !== 0) return '';
   return result.stdout.trim();
 }
@@ -468,15 +468,22 @@ function processStartTime(pid) {
   return result.stdout.trim() || null;
 }
 
+export function matchesDevWeb(pid, marker, command, started) {
+  if (!marker || marker.pid !== pid || !started || started !== marker.processStartedAt) return false;
+  if (typeof marker.tmpDir !== 'string' || !path.isAbsolute(marker.tmpDir) || !Number.isInteger(marker.port)) return false;
+  const args = ` web --patch ${path.join(marker.tmpDir, 'mock.patch.yml')} --no-open --port ${marker.port}`;
+  if (!command.endsWith(args)) return false;
+  const launcher = command.slice(0, -args.length);
+  // Desktop execs its bundled CLI. npm can preserve the .bin symlink or
+  // show the package entrypoint. Scope all three to our exact patch path.
+  return /[\\/]dsh-desktop-host[\\/]lib[\\/]cli\.js$/.test(launcher)
+    || /[\\/]@deepseek-ai[\\/]dsh[\\/]lib[\\/]bin\.js$/.test(launcher)
+    || (typeof marker.dshBin === 'string' && path.isAbsolute(marker.dshBin)
+      && (launcher === marker.dshBin || launcher.endsWith(' ' + marker.dshBin)));
+}
+
 function isOurDshWeb(pid, marker) {
-  const command = processCommand(pid);
-  if (!command) return false;
-  if (!/dsh-desktop-host[\\/]lib[\\/]cli\.js\s+web(?:\s|$)/.test(command)) return false;
-  if (marker?.processStartedAt) {
-    const started = processStartTime(pid);
-    if (started && started !== marker.processStartedAt) return false;
-  }
-  return true;
+  return matchesDevWeb(pid, marker, processCommand(pid), processStartTime(pid));
 }
 
 function readPid(tmpDir) {
@@ -846,6 +853,7 @@ async function stopInstance(tmpDir, { quiet = false } = {}) {
   const deadline = Date.now() + 10_000;
   while (Date.now() < deadline && isAlive(pid)) await sleep(200);
   if (isAlive(pid)) {
+    if (!isOurDshWeb(pid, marker)) throw new CliError('The original DSH process changed; refusing to force-stop it');
     try {
       process.kill(pid, 'SIGKILL');
     } catch (error) {
@@ -969,4 +977,4 @@ async function main() {
   }
 }
 
-await main();
+if (process.argv[1] && path.resolve(process.argv[1]) === SCRIPT_PATH) await main();
