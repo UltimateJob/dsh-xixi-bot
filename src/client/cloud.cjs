@@ -31,7 +31,7 @@ function createCloud(React) {
     const [live, setLive] = useState(true);
     const [wide, setWide] = useState(false);
     const [keyboard, setKeyboard] = useState(false);
-    const { takeover } = state.data;
+    const { takeover, cloudSession } = state.data;
     const controls = {
       browser: "M22 12A10 10 0 1 1 2 12a10 10 0 0 1 20 0ZM2 12h20M12 2q-9 10 0 20 9-10 0-20Z",
       files: "M3 6q0-1 1-1h6l2 3h8q1 0 1 1v10H3ZM3 10h18",
@@ -61,21 +61,21 @@ function createCloud(React) {
       // will start the display if needed, without replaying any input.
       // The error already suspends polling; preserve the owner's live choice.
       setFrame(null);
-      setError(["AUTH", "DESKTOP", "HOST_KEY", "TAKEOVER", "INVALID", "LIMIT"].includes(e.message) ? e.message : "OFFLINE");
+      setError(["AUTH", "DESKTOP", "HOST_KEY", "TAKEOVER", "INVALID", "LIMIT", "CHANGED"].includes(e.message) ? e.message : "OFFLINE");
       sink.current?.blur();
       composing.current = false;
       setKeyboard(false);
       setText("");
     };
     async function capture(type, signal) {
-      const frame = await request({ type }, signal);
+      const frame = await request({ type, cloudSession }, signal);
       if (!frame.image) throw new Error("DESKTOP");
       return frame;
     }
     if (!writes.current) writes.current = inputQueue({
-      claim: () => current.current.request({ action: "takeover", value: true }),
+      claim: () => current.current.request({ action: "takeover", value: true, cloudSession }),
       dispatch: async (input, signal) => {
-        const result = await request(input, signal);
+        const result = await request({ ...input, cloudSession }, signal);
         if (result.dispatched === false) throw new Error("DESKTOP");
         // Older hosts acknowledge input without returning a screenshot.
         return result.image ? result : capture("observe", signal);
@@ -137,7 +137,7 @@ function createCloud(React) {
     function control() {
       if (takeover) {
         resetInput();
-        void state.request({ action: "takeover", value: false });
+        void state.request({ action: "takeover", value: false, cloudSession });
       } else if (frame) {
         sink.current?.focus({ preventScroll: true });
         send({ type: "focus" });
@@ -257,7 +257,7 @@ function createCloud(React) {
     const field = (key, label, placeholder) => h("label", null, t(label),
       h("input", { type: "text", value: form[key], autoComplete: "off", spellCheck: false,
         onChange: e => setForm({ ...form, [key]: e.target.value }), placeholder, disabled: busy }));
-    const explain = (code, setup = true) => t((!setup || ["OFFLINE", "DESKTOP"].includes(code) ? "cloud." : "setup.") + code);
+    const explain = (code, setup = true) => t((!setup || ["OFFLINE", "DESKTOP", "CHANGED"].includes(code) ? "cloud." : "setup.") + code);
     const act = async (fn) => {
       setBusy(true); setError(""); setInfo("");
       try { await fn(); }
@@ -266,7 +266,7 @@ function createCloud(React) {
       } finally { setBusy(false); }
     };
     const update = async input => {
-      await request(input);
+      await request({ ...input, cloudSession: state.data.cloudSession });
       await state.request();
     };
     const cancel = () => act(async () => {

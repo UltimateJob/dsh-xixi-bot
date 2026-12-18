@@ -2216,7 +2216,7 @@ function BotCharacterPane(props) {
     ),
     h("div", { className: "dpb-char__page", hidden: page !== "plans" }, controls("plans")),
     h("div", { className: "dpb-char__page", hidden: page !== "settings" },
-    h(Computer, { t, state: personal }),
+    h(Computer, { key: personal.data?.cloudSession, t, state: personal }),
     controls("settings"),
     h(BotConnectorsSection, { t, connectors, personal }),
     h(
@@ -2329,7 +2329,7 @@ function createComponents(store) {
     const active = usePanelInfo((info) => info.activePanelId === PANEL_ID);
     const [checked, setChecked] = useState(false);
     const [detailOpen, setDetails] = useState(false);
-    const [cloudOpen, setCloudOpen] = useState(false);
+    const [openConnection, setCloudOpen] = useState(false);
     const [pageRequest, setPageRequest] = useState(null);
     function setDetailOpen(value, page = "activity") {
       setCloudOpen(false);
@@ -2473,7 +2473,9 @@ function createComponents(store) {
       || (view.view === "error" && view.source === "attach")
     );
     const personal = usePersonal(active && chatMode);
-    personal.openCloud = () => { setDetails(false); setCloudOpen(true); };
+    const connection = personal.data?.cloudSession ?? JSON.stringify(personal.data?.cloud);
+    const cloudOpen = !!openConnection && openConnection === connection && !!personal.data?.cloud;
+    personal.openCloud = () => { setDetails(false); setCloudOpen(connection); };
     const draftId = personal.data?.cloudSetup?.draft?.id;
     const shownDraft = useRef(null);
     useEffect(() => {
@@ -2737,7 +2739,7 @@ function createComponents(store) {
             ),
           ),
           cloudOpen && personal.data?.cloud ? h(Viewer, {
-            key: JSON.stringify(personal.data.cloud), t, state: personal, close: () => setCloudOpen(false),
+            key: connection, t, state: personal, close: () => setCloudOpen(false),
             approvals: () => { setDetailOpen(true); },
           }) : null,
           detailOpen

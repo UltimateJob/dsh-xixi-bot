@@ -84,6 +84,16 @@ async function smoke(cli) {
     assert.equal(updated.plans[0].text, 'Updated schedule')
     const removed = await api('personal', { action: 'remove', id: plan.id, revision: updated.plans[0].revision })
     assert.equal(removed.plans.length, 0)
+    // Configuration only. No SSH endpoint, key or network access is needed.
+    const target = { user: 'test', host: 'test.invalid', port: 22, key: 'unused' }
+    const first = await api('personal', { action: 'cloud', target })
+    assert.ok(first.cloudSession)
+    const next = await api('personal', { action: 'cloud', target, cloudSession: first.cloudSession })
+    assert.notEqual(next.cloudSession, first.cloudSession)
+    const stale = await api('cloud', { type: 'key', key: 'Tab', cloudSession: first.cloudSession })
+    assert.deepEqual(stale, { ok: false, code: 'CHANGED' })
+    const disconnected = await api('personal', { action: 'cloud', target: null, cloudSession: next.cloudSession })
+    assert.equal(disconnected.cloud, null)
     console.log('Passed Web bundle, session creation, identity, status, connectors, preferences, memory, schedule and tool checks')
   } finally {
     if (web?.pid && web.exitCode === null && !web.signalCode) {

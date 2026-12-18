@@ -374,3 +374,24 @@ test('a stalled resolution cannot block another plan or dispatch after timeout',
   await new Promise(resolve => setImmediate(resolve))
   assert.deepEqual(sent, [second.runs[0].messageId])
 })
+
+test('stale tabs cannot claim, release or remove a replacement cloud connection', async t => {
+  const { service } = fixture()
+  t.after(() => service.dispose())
+  const target = { host: 'test.invalid', port: 22, user: 'test', key: 'test' }
+  await service.ownerAction({ action: 'cloud', target })
+  const { cloudSession } = service.personalState()
+  assert.ok(cloudSession)
+  await service.ownerAction({ action: 'takeover', cloudSession, value: true })
+  await service.ownerAction({ action: 'cloud', target, cloudSession })
+  const next = service.personalState().cloudSession
+  assert.notEqual(next, cloudSession)
+  for (const value of [false, true]) {
+    await assert.rejects(service.ownerAction({ action: 'takeover', value, cloudSession }), /changed/)
+  }
+  await assert.rejects(service.ownerAction({ action: 'cloud', target: null, cloudSession }), /changed/)
+  assert.deepEqual(service.personalState().cloud, target)
+  assert.equal(service.personalState().takeover, true)
+  await service.ownerAction({ action: 'takeover', value: false, cloudSession: next })
+  assert.equal(service.personalState().takeover, false)
+})

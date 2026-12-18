@@ -90,3 +90,36 @@ test('connection checks use a fixed non-capturing probe and recheck takeover aft
   }
   await assert.rejects(cloud.bot(agent, request))
 })
+
+test('a replaced connection rejects obsolete owner input and late frames, including reconnects to the same address', async () => {
+  const { cloud, state } = setup()
+  state.takeover = true
+  state.cloudSession = 'first'
+  let calls = 0
+  cloud.run = async () => {
+    calls++
+    state.cloudSession = 'second'
+    return { image: 'old' }
+  }
+  await assert.rejects(cloud.owner({ type: 'observe', cloudSession: 'first' }), /CHANGED/)
+  for (const action of [{ type: 'click', x: 1, y: 1 }, { type: 'type', text: 'abc' }, { type: 'start' }]) {
+    await assert.rejects(cloud.owner({ ...action, cloudSession: 'first' }), /CHANGED/)
+    await assert.rejects(cloud.owner(action), /CHANGED/)
+  }
+  assert.equal(calls, 1)
+  cloud.run = async () => ({ image: 'new' })
+  assert.equal((await cloud.owner({ type: 'observe', cloudSession: 'second' })).image, 'new')
+})
+
+test('an interrupted observation cannot save an obsolete screenshot as a model attachment', async () => {
+  const { cloud, state } = setup()
+  cloud.run = async () => {
+    state.takeover = true
+    cloud.interrupt()
+    return { image: 'aGk=', window: 'Editor', windowId: '15' }
+  }
+  let saved = false
+  await assert.rejects(cloud.bot(agent, { type: 'observe' }, undefined, { async saveImage() { saved = true } }))
+  assert.equal(saved, false)
+  assert.equal(cloud.frame, null)
+})

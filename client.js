@@ -6,7 +6,7 @@ window.__ModuleLoader__.load({
     var exports = module.exports;
     Object.defineProperty(exports, Symbol.toStringTag, { value: "Module" });
     const __react = require("react");
-    globalThis.__DPB_BUILT_AT__ = 1797570205598;
+    globalThis.__DPB_BUILT_AT__ = 1797570932618;
     const __modules = Object.create(null);
     __modules["./constants.cjs"] = function (module, exports, require) {
 "use strict";
@@ -822,6 +822,7 @@ const zh = Object.freeze({
   "cloud.HOST_KEY": "请先在 DSH 主机的终端用 SSH 核对并信任该服务器的指纹。",
   "cloud.OFFLINE": "连接失败，请检查 SSH、网络和远程 Python 3。",
   "cloud.TAKEOVER": "请先接管桌面。",
+  "cloud.CHANGED": "云电脑连接已更换，请重新打开桌面。",
   "cloud.NOT_CONFIGURED": "请先连接云电脑。",
   "cloud.DESKTOP": "暂时无法获取桌面。请核对图形组件，稍后刷新。",
   "cloud.INVALID": "请检查地址、端口、普通用户名和密钥名。",
@@ -1136,6 +1137,7 @@ const en = Object.freeze({
   "cloud.HOST_KEY": "Verify the host fingerprint in the DSH host terminal first.",
   "cloud.OFFLINE": "Check SSH, network access and remote Python 3.",
   "cloud.TAKEOVER": "Take control first.",
+  "cloud.CHANGED": "The connection changed. Reopen the cloud desktop.",
   "cloud.NOT_CONFIGURED": "Connect a cloud computer first.",
   "cloud.DESKTOP": "Desktop unavailable. Check the graphics dependencies and refresh.",
   "cloud.INVALID": "Check the address, port, non-root user and key name.",
@@ -2634,6 +2636,9 @@ function createPersonalControls(React) {
 
     async function request(change) {
       if (pending.current || typeof window === "undefined" || !window.fetch) return false;
+      if (change && ["takeover", "cloud"].includes(change.action)) {
+        change = { cloudSession: data?.cloudSession, ...change };
+      }
       const id = ++epoch.current;
       if (change) {
         pending.current = true;
@@ -3266,7 +3271,7 @@ function createCloud(React) {
     const [live, setLive] = useState(true);
     const [wide, setWide] = useState(false);
     const [keyboard, setKeyboard] = useState(false);
-    const { takeover } = state.data;
+    const { takeover, cloudSession } = state.data;
     const controls = {
       browser: "M22 12A10 10 0 1 1 2 12a10 10 0 0 1 20 0ZM2 12h20M12 2q-9 10 0 20 9-10 0-20Z",
       files: "M3 6q0-1 1-1h6l2 3h8q1 0 1 1v10H3ZM3 10h18",
@@ -3296,21 +3301,21 @@ function createCloud(React) {
       // will start the display if needed, without replaying any input.
       // The error already suspends polling; preserve the owner's live choice.
       setFrame(null);
-      setError(["AUTH", "DESKTOP", "HOST_KEY", "TAKEOVER", "INVALID", "LIMIT"].includes(e.message) ? e.message : "OFFLINE");
+      setError(["AUTH", "DESKTOP", "HOST_KEY", "TAKEOVER", "INVALID", "LIMIT", "CHANGED"].includes(e.message) ? e.message : "OFFLINE");
       sink.current?.blur();
       composing.current = false;
       setKeyboard(false);
       setText("");
     };
     async function capture(type, signal) {
-      const frame = await request({ type }, signal);
+      const frame = await request({ type, cloudSession }, signal);
       if (!frame.image) throw new Error("DESKTOP");
       return frame;
     }
     if (!writes.current) writes.current = inputQueue({
-      claim: () => current.current.request({ action: "takeover", value: true }),
+      claim: () => current.current.request({ action: "takeover", value: true, cloudSession }),
       dispatch: async (input, signal) => {
-        const result = await request(input, signal);
+        const result = await request({ ...input, cloudSession }, signal);
         if (result.dispatched === false) throw new Error("DESKTOP");
         // Older hosts acknowledge input without returning a screenshot.
         return result.image ? result : capture("observe", signal);
@@ -3372,7 +3377,7 @@ function createCloud(React) {
     function control() {
       if (takeover) {
         resetInput();
-        void state.request({ action: "takeover", value: false });
+        void state.request({ action: "takeover", value: false, cloudSession });
       } else if (frame) {
         sink.current?.focus({ preventScroll: true });
         send({ type: "focus" });
@@ -3492,7 +3497,7 @@ function createCloud(React) {
     const field = (key, label, placeholder) => h("label", null, t(label),
       h("input", { type: "text", value: form[key], autoComplete: "off", spellCheck: false,
         onChange: e => setForm({ ...form, [key]: e.target.value }), placeholder, disabled: busy }));
-    const explain = (code, setup = true) => t((!setup || ["OFFLINE", "DESKTOP"].includes(code) ? "cloud." : "setup.") + code);
+    const explain = (code, setup = true) => t((!setup || ["OFFLINE", "DESKTOP", "CHANGED"].includes(code) ? "cloud." : "setup.") + code);
     const act = async (fn) => {
       setBusy(true); setError(""); setInfo("");
       try { await fn(); }
@@ -3501,7 +3506,7 @@ function createCloud(React) {
       } finally { setBusy(false); }
     };
     const update = async input => {
-      await request(input);
+      await request({ ...input, cloudSession: state.data.cloudSession });
       await state.request();
     };
     const cancel = () => act(async () => {
@@ -6092,7 +6097,7 @@ function BotCharacterPane(props) {
     ),
     h("div", { className: "dpb-char__page", hidden: page !== "plans" }, controls("plans")),
     h("div", { className: "dpb-char__page", hidden: page !== "settings" },
-    h(Computer, { t, state: personal }),
+    h(Computer, { key: personal.data?.cloudSession, t, state: personal }),
     controls("settings"),
     h(BotConnectorsSection, { t, connectors, personal }),
     h(
@@ -6205,7 +6210,7 @@ function createComponents(store) {
     const active = usePanelInfo((info) => info.activePanelId === PANEL_ID);
     const [checked, setChecked] = useState(false);
     const [detailOpen, setDetails] = useState(false);
-    const [cloudOpen, setCloudOpen] = useState(false);
+    const [openConnection, setCloudOpen] = useState(false);
     const [pageRequest, setPageRequest] = useState(null);
     function setDetailOpen(value, page = "activity") {
       setCloudOpen(false);
@@ -6349,7 +6354,9 @@ function createComponents(store) {
       || (view.view === "error" && view.source === "attach")
     );
     const personal = usePersonal(active && chatMode);
-    personal.openCloud = () => { setDetails(false); setCloudOpen(true); };
+    const connection = personal.data?.cloudSession ?? JSON.stringify(personal.data?.cloud);
+    const cloudOpen = !!openConnection && openConnection === connection && !!personal.data?.cloud;
+    personal.openCloud = () => { setDetails(false); setCloudOpen(connection); };
     const draftId = personal.data?.cloudSetup?.draft?.id;
     const shownDraft = useRef(null);
     useEffect(() => {
@@ -6613,7 +6620,7 @@ function createComponents(store) {
             ),
           ),
           cloudOpen && personal.data?.cloud ? h(Viewer, {
-            key: JSON.stringify(personal.data.cloud), t, state: personal, close: () => setCloudOpen(false),
+            key: connection, t, state: personal, close: () => setCloudOpen(false),
             approvals: () => { setDetailOpen(true); },
           }) : null,
           detailOpen

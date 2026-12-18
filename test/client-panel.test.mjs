@@ -1284,6 +1284,34 @@ test("a new cloud draft opens settings once and waits for the user to close an a
   renderer.unmount();
 });
 
+test("switching connections closes the previous viewer without opening the replacement desktop", async () => {
+  let poll;
+  let cloudSession = "first";
+  const { renderer } = mountPanel(async url => response(200, url.endsWith("/status")
+    ? { ok: true, counts: {}, results: [], active: [] }
+    : { ok: true, state: "ready", bot: bot() }), {
+    window: {
+      fetch: async () => response(200, { requests: [], cloud: { host: "test.invalid" }, cloudSession }),
+      setTimeout: callback => { poll = callback; }, clearTimeout: () => {},
+      addEventListener: () => {}, removeEventListener: () => {},
+      clearInterval: () => {}, setInterval: () => {},
+    },
+  });
+  const desktop = () => findComponent(renderer, "Viewer");
+  const button = () => findNode(renderer.tree, n => n.type === "button" && n.props["aria-label"] === "cloud.title");
+  renderer.render();
+  await waitFor(() => button(), renderer);
+  button().props.onClick();
+  renderer.flush();
+  assert.ok(desktop());
+  cloudSession = "second";
+  await poll();
+  renderer.flush();
+  assert.equal(desktop(), null);
+  assert.equal(button().props["aria-expanded"], false);
+  renderer.unmount();
+});
+
 test("cloud refresh restores a disconnected display without replaying input or changing control", async () => {
   const source = readFileSync(path.join(ROOT, "src/client/cloud.cjs"), "utf8");
   for (const takeover of [false, true]) {
@@ -1291,9 +1319,10 @@ test("cloud refresh restores a disconnected display without replaying input or c
     let poll;
     const module = { exports: {} };
     const ownerActions = [];
-    const state = { data: { takeover }, request: async input => { ownerActions.push(input); return true; } };
+    const state = { data: { takeover, cloudSession: "bound" }, request: async input => { ownerActions.push(input); return true; } };
     const fetch = async (_url, options) => {
-      const { type } = JSON.parse(options.body);
+      const { type, cloudSession } = JSON.parse(options.body);
+      assert.equal(cloudSession, "bound");
       calls.push(type);
       if (type === "key") throw new Error("OFFLINE"); // Input delivery is uncertain.
       const result = type === "observe" ? { ok: false, code: "DESKTOP" } : { ok: true, image: "new" };

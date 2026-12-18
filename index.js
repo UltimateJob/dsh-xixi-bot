@@ -149,11 +149,12 @@ export async function apply(ctx, config) {
           const input = await request.json()
           if (['pair', 'trust', 'cancel'].includes(input.type)) {
             if (!setupAllowed(request.headers)) return new Response(null, { status: 403 })
+            if (input.cloudSession !== service.agenda.read().cloudSession) throw new Error('CHANGED')
             return Response.json(service.cloudSetup.owner(input), { headers })
           }
           return Response.json(await service.cloud.owner(input, request.signal), { headers })
         } catch (error) {
-          const code = ['AUTH', 'HOST_KEY', 'OFFLINE', 'DESKTOP', 'TAKEOVER', 'NOT_CONFIGURED', 'BUSY'].includes(error.message) ? error.message : 'INVALID'
+          const code = ['AUTH', 'HOST_KEY', 'OFFLINE', 'DESKTOP', 'TAKEOVER', 'NOT_CONFIGURED', 'BUSY', 'CHANGED'].includes(error.message) ? error.message : 'INVALID'
           return Response.json({ ok: false, code }, { headers })
         }
       },

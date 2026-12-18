@@ -94,12 +94,17 @@ export class CloudComputer {
   async owner(input, signal) {
     const action = operation.parse(input)
     if (action.type === 'probe') return this.run(cloudSchema.parse(input.target), action, signal)
-    const { cloud, takeover } = this.agenda.read()
+    const { cloud, takeover, cloudSession } = this.agenda.read()
+    if (cloudSession !== input.cloudSession) throw new Error('CHANGED')
     if (!cloud || action.type === 'run') throw new Error('NOT_CONFIGURED')
     if (!['observe', 'start'].includes(action.type) && !takeover) throw new Error('TAKEOVER')
-    if (action.type === 'observe') return this.run(cloud, action, signal)
-    this.frame = null
-    return this.run(cloud, { ...action, ownerFrame: true }, AbortSignal.any([this.stop.signal, ...(signal ? [signal] : [])]))
+    const observing = action.type === 'observe'
+    if (!observing) this.frame = null
+    const abort = observing ? signal : AbortSignal.any([this.stop.signal, ...(signal ? [signal] : [])])
+    const result = await this.run(cloud, observing ? action : { ...action, ownerFrame: true }, abort)
+    if (this.agenda.read().cloudSession !== cloudSession) throw new Error('CHANGED')
+    abort?.throwIfAborted()
+    return result
   }
 
   async bot(agent, input, signal, attachments) {
@@ -142,6 +147,7 @@ export class CloudComputer {
       if (action.type === 'observe') {
         if (!attachments?.saveImage) throw new Error('Image attachments are unavailable')
         const { image, window, windowId } = await this.run(cloud, action, abort)
+        validate()
         const attachment = await attachments.saveImage({ data: Buffer.from(image, 'base64'), mediaType: 'image/jpeg', name: 'desktop.jpg' })
         validate()
         if (this.desktop.report().paused) this.desktop.resume()

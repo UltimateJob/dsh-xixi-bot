@@ -272,8 +272,8 @@ export class PersonalBotService {
       return
     }
     if (['autoMemory', 'clearRecent', 'forget', 'remember'].includes(input.action)) this.memory.reset()
-    if (input.action === 'cloud') this.cloudSetup.cancel()
     await this.agenda.edit(input)
+    if (input.action === 'cloud') this.cloudSetup.cancel()
     if (input.action === 'cloud' || input.action === 'takeover') this.cloud.interrupt()
     if (input.action === 'takeover') {
       if (input.value) {

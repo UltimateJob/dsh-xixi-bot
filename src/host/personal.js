@@ -33,6 +33,7 @@ function schedule(input, now) {
 
 export const personalSchema = z.object({
   cloud: cloudSchema.nullable().optional(),
+  cloudSession: z.string().uuid().optional(),
   ...memoryFields,
   preferences: z.string().max(2000),
   plans: z.array(planSchema).max(50),
@@ -96,10 +97,14 @@ export class PersonalAgenda {
 
   edit(input, now = Date.now()) {
     return this.change(state => {
+      if ((input.action === 'cloud' || input.action === 'takeover') && input.cloudSession !== state.cloudSession) {
+        throw new Error('Cloud connection changed')
+      }
       switch (input.action) {
         case 'cloud':
           if (input.target === null) state.cloud = null
           else state.cloud = cloudSchema.parse(input.target)
+          state.cloudSession = randomUUID()
           return
         case 'clearRecent':
           if (!state.recentMemory || state.recentMemory.updatedAt !== input.updatedAt) throw new Error('Memory changed')

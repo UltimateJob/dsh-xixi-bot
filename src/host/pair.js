@@ -226,6 +226,7 @@ export class CloudSetup {
       await this.agenda.change(state => {
         signal.throwIfAborted()
         state.cloud = target
+        state.cloudSession = randomUUID()
       })
       this.interrupt()
       job.stage = 'done'

@@ -31,6 +31,9 @@ function createPersonalControls(React) {
 
     async function request(change) {
       if (pending.current || typeof window === "undefined" || !window.fetch) return false;
+      if (change && ["takeover", "cloud"].includes(change.action)) {
+        change = { cloudSession: data?.cloudSession, ...change };
+      }
       const id = ++epoch.current;
       if (change) {
         pending.current = true;
