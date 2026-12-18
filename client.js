@@ -6,7 +6,7 @@ window.__ModuleLoader__.load({
     var exports = module.exports;
     Object.defineProperty(exports, Symbol.toStringTag, { value: "Module" });
     const __react = require("react");
-    globalThis.__DPB_BUILT_AT__ = 1797586288920;
+    globalThis.__DPB_BUILT_AT__ = 1797589968755;
     const __modules = Object.create(null);
     __modules["./constants.cjs"] = function (module, exports, require) {
 "use strict";
@@ -856,6 +856,27 @@ const zh = Object.freeze({
   "feed.conflict": "未保存。请保留草稿，刷新后重试。",
   "feed.work": "工作动态",
   "feed.progress": "任务清单",
+  "feed.projects": "最近项目",
+  "project.active": "进行中",
+  "project.delivered": "有交付",
+  "project.recorded": "已记录",
+  "project.paused": "待继续",
+  "project.unconfirmed": "待核实",
+  "project.interrupted": "已中断",
+  "project.find": "搜索项目名称",
+  "project.number": "项目编号",
+  "project.empty": "没有找到这个项目",
+  "project.review": "核对进度",
+  "project.continue": "接着做",
+  "project.draft": "起草请求，确认后再发送",
+  "project.remove": "移除记录",
+  "project.changed": "记录已变化，请刷新后再试。",
+  "project.cancel": "取消",
+  "project.confirm": "仅移除该项目的进度记录，保留工作区、文件和聊天。",
+  "project.prompt.review": "请只读核对项目 id:{ref} 的进度。用项目编号查找对应记录和文件，分开说明已交付、尚未验证和受阻事项。查不到请停下，不要改动任何项目。",
+  "project.prompt.continue": "请用项目编号 id:{ref} 查阅对应项目的进度，核对原始要求、工作区和实际文件，只继续这个项目的未完成步骤。项目或结果不明确时先问我，不能重试结果不明的操作。",
+  "step.quiet": "最近 {n} 分钟没有新的步骤或操作回执。可在会话中查看是否需要协助。",
+  "step.approvals": "有操作等待你确认，请查看上方请求。",
   "feed.delivered": "已交付",
   "feed.deliveries": "交付文件",
   "feed.copyPath": "复制路径",
@@ -1227,6 +1248,27 @@ const en = Object.freeze({
   "feed.conflict": "Not saved. Keep a copy and reload before retrying.",
   "feed.work": "Work activity",
   "feed.progress": "Checklist",
+  "feed.projects": "Recent projects",
+  "project.active": "In progress",
+  "project.delivered": "Files delivered",
+  "project.recorded": "Recorded",
+  "project.paused": "Paused",
+  "project.unconfirmed": "Unconfirmed",
+  "project.interrupted": "Interrupted",
+  "project.find": "Search project names",
+  "project.number": "Project ID",
+  "project.empty": "No matching project",
+  "project.review": "Check progress",
+  "project.continue": "Continue",
+  "project.draft": "Review a draft before sending",
+  "project.remove": "Remove record",
+  "project.changed": "The record changed. Refresh and try again.",
+  "project.cancel": "Cancel",
+  "project.confirm": "Remove this progress history only. Keep the workspace, files and chat.",
+  "project.prompt.review": "Check project id:{ref} by its reference and verify the matching files. Report deliveries, unverified items and blockers. Stop if no match is found. Do not modify any project.",
+  "project.prompt.continue": "Look up project id:{ref} by its reference. Verify its original requirements, workspace and files. Continue only unfinished steps in that project. Ask before proceeding if unclear. Do not retry uncertain actions.",
+  "step.quiet": "No new step or action result for {n} min. Check the chat for anything that needs your attention.",
+  "step.approvals": "Review the pending request above.",
   "feed.delivered": "Delivered",
   "feed.deliveries": "Delivered files",
   "feed.copyPath": "Copy path",
@@ -3052,6 +3094,7 @@ module.exports = { createPersonalControls, confirmationFields };
 "use strict";
 
 const paths = {
+  projects: "M3 6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z M8 12h8m-8 4h5",
   add: "M5 12h14M12 5v14",
   progress: "m3 6 2 2 4-4m3 2h9M3 12l2 2 4-4m3 2h9M3 19h5m4 0h9",
   pending: "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0",
@@ -3164,6 +3207,8 @@ function createActivity(React) {
         all ? t("feed.less") : t("feed.more").replace("{n}", String(items.length - 4))) : null,
       items.length < total ? h("small", null, t("step.range").replace("{from}", String(offset + start + 1)).replace("{to}", String(offset + start + visible.length))) : null,
       recentWork(progress.trace, t),
+      progress.trace?.quietMinutes ? h("small", { className: "xx-quiet" },
+        state.data.requests?.length ? t("step.approvals") : t("step.quiet").replace("{n}", String(progress.trace.quietMinutes))) : null,
       h("div", { className: "xx-step-foot" },
         h("small", { title: stamp(at), role: "status" }, progress.trace?.commandPending ? t("step.commandPending")
           : collaborating ? t("step.collaborating") : running ? t("step.running")
@@ -3255,10 +3300,67 @@ function createActivity(React) {
     return group(t, kind, items.length, open, () => setOpen(!open), body);
   }
 
+  function Project({ item, state, t, onQuickAction }) {
+    const [confirm, setConfirm] = useState(null);
+    const [failed, setFailed] = useState(false);
+    const latest = item.history[0];
+    const incomplete = latest.progress && latest.progress.completed < latest.progress.total;
+    const status = item.active ? "active" : latest.state === "recorded" && incomplete ? "paused" : latest.state;
+    const reference = item.ref.slice(0, 8);
+    const counts = entry => entry.progress ? entry.progress.completed + "/" + entry.progress.total : "";
+    const actions = item.active ? [] : ["review", ...(incomplete || latest.state === "interrupted" ? ["continue"] : [])];
+    async function forget() {
+      const ok = await state.request({ action: "forgetProject", ref: item.ref, revision: confirm });
+      setConfirm(null);
+      setFailed(!ok);
+    }
+    return h("details", { className: "xx-project", onToggle: event => {
+      if (!event.currentTarget.open) { setConfirm(null); setFailed(false); }
+    } },
+      h("summary", null, glyph("arrow", 13), h("strong", { title: item.title }, item.title),
+        h("small", null, counts(latest)), h("span", { "data-phase": status }, t("project." + status))),
+      h("div", { className: "xx-history" },
+        item.history.map((entry, i) => h("div", { key: entry.turn },
+          h("time", null, stamp(entry.at)),
+          h("span", null, [i ? t("project." + entry.state) : "", i ? counts(entry) : "", ...entry.files].filter(Boolean).join(" · ")))),
+        h("small", null, t("project.number") + " " + reference),
+        failed ? h("small", { role: "alert" }, t("project.changed")) : null,
+        confirm === item.revision ? h(React.Fragment, null,
+          h("small", null, t("project.confirm")),
+          h("div", { className: "xx-project-actions" },
+            h("button", { type: "button", className: "wl-link", onClick: () => setConfirm(null) }, t("project.cancel")),
+            h("button", { type: "button", className: "wl-link", onClick: forget, disabled: state.busy }, t("project.remove"))))
+          : h("div", { className: "xx-project-actions" },
+            onQuickAction && actions.map(action => h("button", { key: action, type: "button", className: "wl-link",
+              title: t("project.draft"), "aria-label": t("project." + action) + " · " + item.title,
+              onClick: () => onQuickAction(t("project.prompt." + action).replace("{ref}", reference)) },
+              t("project." + action))),
+            !item.active ? h("button", { type: "button", className: "wl-link xx-remove",
+              onClick: () => setConfirm(item.revision) }, t("project.remove")) : null)));
+  }
+
+  function Projects({ state, t, onQuickAction }) {
+    const [open, setOpen] = useState(true);
+    const [query, setQuery] = useState("");
+    const [all, setAll] = useState(false);
+    const projects = state.data.projects;
+    const normalize = text => text.normalize("NFKC").toLowerCase().trim();
+    const matches = projects.filter(item => normalize(item.title).includes(normalize(query)));
+    return group(t, "projects", projects.length, open, () => setOpen(!open), h(React.Fragment, null,
+      projects.length > 4 || query ? h("input", { type: "search", className: "xx-find-file", value: query,
+        placeholder: t("project.find"), "aria-label": t("project.find"), autoComplete: "off",
+        onChange: event => { setQuery(event.target.value); setAll(false); } }) : null,
+      !matches.length ? h("p", { className: "dpb-char__note", role: "status" }, t("project.empty")) : null,
+      (all ? matches : matches.slice(0, 3)).map(item => h(Project, { key: item.ref, item, t, state, onQuickAction })),
+      matches.length > 3 ? h("button", { type: "button", className: "wl-link", onClick: () => setAll(!all) },
+        all ? t("feed.less") : t("feed.more").replace("{n}", String(matches.length - 3))) : null));
+  }
+
   function Activity({ state, t, ...props }) {
     if (!state.data) return null;
     const data = state.data.activity;
-    if (!data) return h("p", { className: "dpb-char__note" }, t("feed.unavailable"));
+    const projects = state.data.projects?.length ? h(Projects, { key: "projects", t, state, onQuickAction: props.onQuickAction }) : null;
+    if (!data) return h(React.Fragment, null, projects, h("p", { className: "dpb-char__note" }, t("feed.unavailable")));
     const primary = ["agents", "jobs"];
     const deliveries = data.outputs?.filter(row => row.tool === "present") || [];
     const outputs = data.outputs?.filter(row => row.tool !== "present") || [];
@@ -3267,6 +3369,7 @@ function createActivity(React) {
     const groups = kinds.map(kind =>
       h(Group, { key: kind, kind, t, items: kind === "outputs" ? outputs : kind === "deliveries" ? deliveries : data[kind],
         folded: kind === "outputs" && deliveries.length > 0, canReveal: state.data.canReveal, ...props }));
+    if (projects) groups.unshift(projects);
     if (data.progress?.items?.length) groups.unshift(h(Progress, { key: "progress", t, state, progress: data.progress, onQuickAction: props.onQuickAction }));
     return groups;
   }
@@ -4266,6 +4369,26 @@ module.exports = `
 .xx-feed .wl-row .wl-info { padding-top: 6px; font-size: 12px; }
 .xx-feed .wl-icon[data-tone] { corner-shape: round; }
 .xx-feed .wl-status { flex: none; }
+.xx-project { margin: 0 6px 4px; font-size: 12.5px; }
+.xx-project summary { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 4px 8px; border-radius: 8px; color: var(--xx-muted); cursor: pointer; list-style: none; }
+.xx-project summary::-webkit-details-marker { display: none; }
+.xx-project summary:focus-visible { outline: 2px solid var(--xx-blue); }
+.xx-project summary:hover { background: var(--xx-surface); }
+.xx-project[open] summary { background: var(--xx-wash); }
+.xx-project summary > svg { flex: none; }
+.xx-project:not([open]) summary > svg { transform: rotate(-90deg); }
+.xx-project summary > strong { flex: 1; min-width: 0; color: var(--xx-ink); font-size: 13px; font-weight: 530; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.xx-project[open] summary > strong { white-space: normal; overflow-wrap: anywhere; }
+.xx-project summary small, .xx-history time { font-size: 12px; font-variant-numeric: tabular-nums; }
+.xx-project summary > span { max-width: 45%; font-size: 12px; }
+.xx-project [data-phase=active], .xx-project [data-phase=paused] { color: var(--xx-blue); }
+.xx-project [data-phase=delivered] { color: color-mix(in srgb, #188a88 80%, var(--xx-ink)); }
+.xx-history { margin: 4px 9px 10px 14px; padding-inline-start: 13px; border-inline-start: 1px solid var(--xx-edge); color: var(--xx-muted); overflow-wrap: anywhere; }
+.xx-history > div { display: flex; flex-wrap: wrap; column-gap: 9px; align-items: baseline; line-height: 1.6; padding-block: 3px; }
+.xx-history > div span { color: var(--xx-ink); }
+.xx-history .xx-project-actions { margin-top: 5px; gap: 4px 12px; }
+.xx-history .xx-project-actions .xx-remove { margin-inline-start: auto; color: var(--xx-muted); }
+.xx-steps .xx-quiet { margin-block: 6px; line-height: 1.6; }
 .xx-feed .xx-batch { display: block; font-size: 11.5px; color: var(--xx-muted); margin: 5px 12px 3px; font-variant-numeric: tabular-nums; }
 .xx-feed .wl-group[data-activity=deliveries] .wl-label { color: var(--xx-ink); }
 .xx-feed .wl-group[data-activity=deliveries] .wl-icon { color: var(--xx-blue); }

@@ -38,6 +38,7 @@ function needsUpgrade(ctx, service, agent, step) {
     const live = step?.declarations ?? ctx.tools.getAll?.(agent)
     const current = live?.find(tool => tool.name === agenda)?.parameters?.properties
     if (!old.topic && current?.topic) return true
+    if (!old.project && current?.project) return true
     const before = old.operation.enum
     const after = current?.operation?.enum
     if (Array.isArray(before) && Array.isArray(after) && !before.includes('progress') && after.includes('progress')) return true

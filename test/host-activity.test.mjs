@@ -228,6 +228,7 @@ test('the recent operations strip is scoped to the checklist turn, bounded and f
   const read = async () => (await feed.read({ agents: new Map([['bot', bot]]) }, 'bot')).progress.trace
   const live = await read()
   assert.equal(live.active, true)
+  assert.ok(live.quietMinutes >= 2)
   assert.deepEqual(live.recent.map(row => row.kind), ['delivered', 'job', 'command', 'write', 'read'])
   assert.equal(live.recent[2].failed, true)
   assert.doesNotMatch(JSON.stringify(live), /SECRET|connector|out.md/)
@@ -236,6 +237,7 @@ test('the recent operations strip is scoped to the checklist turn, bounded and f
   events.push({ type: 'turn/end', time: 8200 })
   const completed = await read()
   assert.equal(completed.elapsed, 7)
+  assert.equal(completed.quietMinutes, undefined)
   assert.equal(completed.active, false)
   events.push({ type: 'turn/start', time: 9000 })
   tool('write')

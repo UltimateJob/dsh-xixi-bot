@@ -106,6 +106,26 @@ module.exports = `
 .xx-feed .wl-row .wl-info { padding-top: 6px; font-size: 12px; }
 .xx-feed .wl-icon[data-tone] { corner-shape: round; }
 .xx-feed .wl-status { flex: none; }
+.xx-project { margin: 0 6px 4px; font-size: 12.5px; }
+.xx-project summary { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 4px 8px; border-radius: 8px; color: var(--xx-muted); cursor: pointer; list-style: none; }
+.xx-project summary::-webkit-details-marker { display: none; }
+.xx-project summary:focus-visible { outline: 2px solid var(--xx-blue); }
+.xx-project summary:hover { background: var(--xx-surface); }
+.xx-project[open] summary { background: var(--xx-wash); }
+.xx-project summary > svg { flex: none; }
+.xx-project:not([open]) summary > svg { transform: rotate(-90deg); }
+.xx-project summary > strong { flex: 1; min-width: 0; color: var(--xx-ink); font-size: 13px; font-weight: 530; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.xx-project[open] summary > strong { white-space: normal; overflow-wrap: anywhere; }
+.xx-project summary small, .xx-history time { font-size: 12px; font-variant-numeric: tabular-nums; }
+.xx-project summary > span { max-width: 45%; font-size: 12px; }
+.xx-project [data-phase=active], .xx-project [data-phase=paused] { color: var(--xx-blue); }
+.xx-project [data-phase=delivered] { color: color-mix(in srgb, #188a88 80%, var(--xx-ink)); }
+.xx-history { margin: 4px 9px 10px 14px; padding-inline-start: 13px; border-inline-start: 1px solid var(--xx-edge); color: var(--xx-muted); overflow-wrap: anywhere; }
+.xx-history > div { display: flex; flex-wrap: wrap; column-gap: 9px; align-items: baseline; line-height: 1.6; padding-block: 3px; }
+.xx-history > div span { color: var(--xx-ink); }
+.xx-history .xx-project-actions { margin-top: 5px; gap: 4px 12px; }
+.xx-history .xx-project-actions .xx-remove { margin-inline-start: auto; color: var(--xx-muted); }
+.xx-steps .xx-quiet { margin-block: 6px; line-height: 1.6; }
 .xx-feed .xx-batch { display: block; font-size: 11.5px; color: var(--xx-muted); margin: 5px 12px 3px; font-variant-numeric: tabular-nums; }
 .xx-feed .wl-group[data-activity=deliveries] .wl-label { color: var(--xx-ink); }
 .xx-feed .wl-group[data-activity=deliveries] .wl-icon { color: var(--xx-blue); }

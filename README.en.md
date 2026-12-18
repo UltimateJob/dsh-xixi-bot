@@ -76,6 +76,14 @@ Plans use the DSH host’s time zone. If the host sleeps or DSH stops, each over
 
 The main branch also checks DSH’s durable queues. A pending task remains delivered even after five minutes. A plan removed from the queue shows that the occurrence did not run. **Check and resend** checks the receipt sent to Xixi and never repeats the original task. If a model hits its output limit, the panel keeps the partial reply and flags it for review.
 
+## Following a project across turns
+
+On the main branch, ask Xixi to build a project such as TideCalc in a dedicated workspace. After switching projects, open TideCalc under Recent projects in the activity panel. Review progress drafts a read-only request using its reference. For unfinished work, you can also draft a continuation. Edit and send the draft when ready.
+
+- Tracking starts when Xixi creates or reopens a workspace with the workspace tool in that turn. Old chats are not backfilled. Opening multiple workspaces makes checklist attribution uncertain. Ambiguous names and IDs return no match.
+- Up to 20 projects retain three turns each. Entries include identifiers, title, time, turn, status, checklist counts and up to five delivered filenames per turn. They exclude checklist text, file contents and command output. Removing a record keeps the workspace, files and chat.
+- Delivery means DSH reported files. Verify the files and tests separately. After two minutes without a new step or operation receipt on an active task, the panel suggests checking the conversation. Long operations can be quiet.
+
 ## Automatic memory
 
 For files confirmed by DSH in the same turn, Xixi strips matching local Markdown link destinations before screening the reply for a recent summary. The checklist activity log excludes command arguments and terminal output.

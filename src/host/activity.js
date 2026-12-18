@@ -238,7 +238,9 @@ export class ActivityFeed {
       const active = progress.currentTurn && live?.status === 'running' && live.session === session && session?.seq === seq
       // Don't count downtime after an interrupted turn. Never mutate cached history.
       const until = active ? Date.now() : trace.end
+      const last = Math.max(progress.at ?? trace.start, trace.recent[0]?.at ?? trace.start)
       progress.trace = { recent: trace.recent, active: Boolean(active),
+        ...(active && until - last >= 120000 && { quietMinutes: Math.floor((until - last) / 60000) }),
         ...(active && trace.commandPending && { commandPending: true }),
         ...(until >= trace.start && { elapsed: Math.floor((until - trace.start) / 1000) }) }
     }

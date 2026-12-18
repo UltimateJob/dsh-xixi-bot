@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { inboxEvidence } from './inbox.js'
 import { advanceMemory, clearSummary, memoryFields } from './memory.js'
 import { cloudSchema } from './cloud.js'
+import { projectSchema } from './projects.js'
 import { z } from 'zod'
 
 const receipt = z.object({
@@ -33,6 +34,7 @@ function schedule(input, now) {
 }
 
 export const personalSchema = z.object({
+  projects: projectSchema.optional(),
   cloud: cloudSchema.nullable().optional(),
   cloudSession: z.string().uuid().optional(),
   cloudControl: z.string().uuid().optional(),

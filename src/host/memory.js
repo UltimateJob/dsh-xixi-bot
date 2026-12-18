@@ -21,7 +21,7 @@ export const memoryFields = {
 // Legacy automatic notes remain available for owner review in storage. They
 // must not re-enter the assistant's context or become model input.
 export function cleanMemoryState(state) {
-  const { memoryCursor, memoryRevision, recentNoteIds, memories = [], recentMemory, ...rest } = state
+  const { memoryCursor, memoryRevision, recentNoteIds, projects, memories = [], recentMemory, ...rest } = state
   return {
     ...rest,
     memories: memories.filter(note => !note.source || note.source === 'model'),

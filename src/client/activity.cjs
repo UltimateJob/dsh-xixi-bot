@@ -1,6 +1,7 @@
 "use strict";
 
 const paths = {
+  projects: "M3 6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z M8 12h8m-8 4h5",
   add: "M5 12h14M12 5v14",
   progress: "m3 6 2 2 4-4m3 2h9M3 12l2 2 4-4m3 2h9M3 19h5m4 0h9",
   pending: "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0",
@@ -113,6 +114,8 @@ function createActivity(React) {
         all ? t("feed.less") : t("feed.more").replace("{n}", String(items.length - 4))) : null,
       items.length < total ? h("small", null, t("step.range").replace("{from}", String(offset + start + 1)).replace("{to}", String(offset + start + visible.length))) : null,
       recentWork(progress.trace, t),
+      progress.trace?.quietMinutes ? h("small", { className: "xx-quiet" },
+        state.data.requests?.length ? t("step.approvals") : t("step.quiet").replace("{n}", String(progress.trace.quietMinutes))) : null,
       h("div", { className: "xx-step-foot" },
         h("small", { title: stamp(at), role: "status" }, progress.trace?.commandPending ? t("step.commandPending")
           : collaborating ? t("step.collaborating") : running ? t("step.running")
@@ -204,10 +207,67 @@ function createActivity(React) {
     return group(t, kind, items.length, open, () => setOpen(!open), body);
   }
 
+  function Project({ item, state, t, onQuickAction }) {
+    const [confirm, setConfirm] = useState(null);
+    const [failed, setFailed] = useState(false);
+    const latest = item.history[0];
+    const incomplete = latest.progress && latest.progress.completed < latest.progress.total;
+    const status = item.active ? "active" : latest.state === "recorded" && incomplete ? "paused" : latest.state;
+    const reference = item.ref.slice(0, 8);
+    const counts = entry => entry.progress ? entry.progress.completed + "/" + entry.progress.total : "";
+    const actions = item.active ? [] : ["review", ...(incomplete || latest.state === "interrupted" ? ["continue"] : [])];
+    async function forget() {
+      const ok = await state.request({ action: "forgetProject", ref: item.ref, revision: confirm });
+      setConfirm(null);
+      setFailed(!ok);
+    }
+    return h("details", { className: "xx-project", onToggle: event => {
+      if (!event.currentTarget.open) { setConfirm(null); setFailed(false); }
+    } },
+      h("summary", null, glyph("arrow", 13), h("strong", { title: item.title }, item.title),
+        h("small", null, counts(latest)), h("span", { "data-phase": status }, t("project." + status))),
+      h("div", { className: "xx-history" },
+        item.history.map((entry, i) => h("div", { key: entry.turn },
+          h("time", null, stamp(entry.at)),
+          h("span", null, [i ? t("project." + entry.state) : "", i ? counts(entry) : "", ...entry.files].filter(Boolean).join(" · ")))),
+        h("small", null, t("project.number") + " " + reference),
+        failed ? h("small", { role: "alert" }, t("project.changed")) : null,
+        confirm === item.revision ? h(React.Fragment, null,
+          h("small", null, t("project.confirm")),
+          h("div", { className: "xx-project-actions" },
+            h("button", { type: "button", className: "wl-link", onClick: () => setConfirm(null) }, t("project.cancel")),
+            h("button", { type: "button", className: "wl-link", onClick: forget, disabled: state.busy }, t("project.remove"))))
+          : h("div", { className: "xx-project-actions" },
+            onQuickAction && actions.map(action => h("button", { key: action, type: "button", className: "wl-link",
+              title: t("project.draft"), "aria-label": t("project." + action) + " · " + item.title,
+              onClick: () => onQuickAction(t("project.prompt." + action).replace("{ref}", reference)) },
+              t("project." + action))),
+            !item.active ? h("button", { type: "button", className: "wl-link xx-remove",
+              onClick: () => setConfirm(item.revision) }, t("project.remove")) : null)));
+  }
+
+  function Projects({ state, t, onQuickAction }) {
+    const [open, setOpen] = useState(true);
+    const [query, setQuery] = useState("");
+    const [all, setAll] = useState(false);
+    const projects = state.data.projects;
+    const normalize = text => text.normalize("NFKC").toLowerCase().trim();
+    const matches = projects.filter(item => normalize(item.title).includes(normalize(query)));
+    return group(t, "projects", projects.length, open, () => setOpen(!open), h(React.Fragment, null,
+      projects.length > 4 || query ? h("input", { type: "search", className: "xx-find-file", value: query,
+        placeholder: t("project.find"), "aria-label": t("project.find"), autoComplete: "off",
+        onChange: event => { setQuery(event.target.value); setAll(false); } }) : null,
+      !matches.length ? h("p", { className: "dpb-char__note", role: "status" }, t("project.empty")) : null,
+      (all ? matches : matches.slice(0, 3)).map(item => h(Project, { key: item.ref, item, t, state, onQuickAction })),
+      matches.length > 3 ? h("button", { type: "button", className: "wl-link", onClick: () => setAll(!all) },
+        all ? t("feed.less") : t("feed.more").replace("{n}", String(matches.length - 3))) : null));
+  }
+
   function Activity({ state, t, ...props }) {
     if (!state.data) return null;
     const data = state.data.activity;
-    if (!data) return h("p", { className: "dpb-char__note" }, t("feed.unavailable"));
+    const projects = state.data.projects?.length ? h(Projects, { key: "projects", t, state, onQuickAction: props.onQuickAction }) : null;
+    if (!data) return h(React.Fragment, null, projects, h("p", { className: "dpb-char__note" }, t("feed.unavailable")));
     const primary = ["agents", "jobs"];
     const deliveries = data.outputs?.filter(row => row.tool === "present") || [];
     const outputs = data.outputs?.filter(row => row.tool !== "present") || [];
@@ -216,6 +276,7 @@ function createActivity(React) {
     const groups = kinds.map(kind =>
       h(Group, { key: kind, kind, t, items: kind === "outputs" ? outputs : kind === "deliveries" ? deliveries : data[kind],
         folded: kind === "outputs" && deliveries.length > 0, canReveal: state.data.canReveal, ...props }));
+    if (projects) groups.unshift(projects);
     if (data.progress?.items?.length) groups.unshift(h(Progress, { key: "progress", t, state, progress: data.progress, onQuickAction: props.onQuickAction }));
     return groups;
   }

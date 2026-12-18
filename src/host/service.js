@@ -8,6 +8,7 @@
 import { CloudSetup } from './pair.js'
 import { CloudComputer } from './cloud.js'
 import { createProject } from './workspace.js'
+import { ProjectJournal } from './projects.js'
 import { ConversationMemory, cleanMemoryState } from './memory.js'
 import { rankedNotes } from './memory-model.js'
 import { capabilityHint, connectorGuide, readCapabilities, visibleTools } from './capabilities.js'
@@ -164,6 +165,9 @@ export class PersonalBotService {
     this.desktop = createDesktopSession()
     this.feed = new ActivityFeed()
     this.agenda = new PersonalAgenda(personal)
+    this.projects = new ProjectJournal(this.agenda, (owner, workspaceId) =>
+      !this._disposed && owner === this.registeredBot()?.sessionId &&
+      workspaceAllowed(this.config.allowedWorkspaceIds, workspaceId))
     this.memory = new ConversationMemory(this.agenda, {
       ctx,
       isCurrent: id => {
@@ -310,6 +314,7 @@ export class PersonalBotService {
     const mounted = this.mountedTools()
     return {
       ...cleanMemoryState(state),
+      projects: this.projects.list(),
       plans: state.plans.map(plan => plan.runs ? {
         ...plan, runs: plan.runs.map(run => ({ ...run, noticeId: noticeId(run.messageId) })),
       } : plan),
@@ -335,6 +340,7 @@ export class PersonalBotService {
   }
 
   async ownerAction(input) {
+    if (input.action === 'forgetProject') return this.projects.forget(input.ref, input.revision)
     if (input.action === 'resumeChecklist') return this.resumeChecklist(input.key)
     if (input.action === 'decide') return this.confirmations.settle(input.id, input.allow)
     if (input.action === 'retryNotice') {
@@ -401,9 +407,15 @@ export class PersonalBotService {
   }
 
   async createWorkspace(agent, title) {
-    this._assertRegisteredCaller(agent)
+    const { sessionId } = this._assertRegisteredCaller(agent)
     if (!this.config.allowedWorkspaceIds.includes('*')) throw invalidArgument('Workspace scope is restricted')
-    return createProject(this.ctx.workspaceRegistry, title)
+    const turn = this.projects.turn
+    const workspace = await createProject(this.ctx.workspaceRegistry, title)
+    if (turn?.owner === sessionId) {
+      try { await this.projects.bind(turn, workspace) }
+      catch { this._log('warn', 'Could not save project checkpoint') }
+    }
+    return workspace
   }
 
   async readProgress(agent) {
@@ -416,6 +428,17 @@ export class PersonalBotService {
   }
 
   assistantPlan(agent, input) {
+    if (input.operation === 'projects' || input.project !== undefined) {
+      this._assertRegisteredCaller(agent)
+      if (input.operation === 'projects') {
+        return { projects: this.projects.list().map(({ ref, title, active, history }) =>
+          ({ ref, title, active, at: history[0].at, state: history[0].state })) }
+      }
+      if (input.operation !== 'progress' || typeof input.project !== 'string' || !input.project.trim()) {
+        throw invalidArgument('Choose a project for progress')
+      }
+      return this.projects.lookup(input.project.trim().normalize('NFC'))
+    }
     if (input.operation === 'progress') return this.readProgress(agent)
     this._assertRegisteredCaller(agent)
     if (input.operation === 'propose') return this.agenda.edit({ ...input, action: 'propose' })
@@ -2231,6 +2254,14 @@ export class PersonalBotService {
 
   onSessionEvent(session, event) {
     try {
+      if (event?.type === 'todo/write' || event?.type === 'deliverables/presented') {
+        const owner = this.registeredBot()?.sessionId
+        if (owner && String(session?.id) === owner) {
+          this.projects.observe(owner, event)?.catch(() => this._log('warn', 'Could not save project checkpoint'))
+          if (event.type === 'deliverables/presented') this.memory.observe(owner, event)
+        }
+        return
+      }
       if (!event || (event.type !== 'turn/start' && event.type !== 'user/message' && event.type !== 'assistant/message' && event.type !== 'turn/end')) return
       const targetId = String(session?.id)
       if (event.type === 'turn/start') {
@@ -2240,6 +2271,7 @@ export class PersonalBotService {
         }
       }
       if (targetId === this.registeredBot()?.sessionId) {
+        this.projects.observe(targetId, event)?.catch(() => this._log('warn', 'Could not save project checkpoint'))
         this.agenda.observe(targetId, event)?.catch(() => this._log('warn', 'Could not save plan receipt'))
         this.memory.observe(targetId, event)?.catch(() => this._log('warn', 'Could not save recent memory'))
       }

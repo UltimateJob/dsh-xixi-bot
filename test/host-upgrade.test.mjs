@@ -175,6 +175,19 @@ test('progress and present appear on upgrade without repeated declaration resets
   assert.equal(await run(), f.decision)
 })
 
+test('existing progress tools are refreshed once for project-specific lookup', async () => {
+  const f = fixture({ old: current })
+  const schema = extras => tools(current).map(tool => tool.name !== 'personal_bot_agenda' ? tool : {
+    ...tool, parameters: { properties: { operation: { enum: ['read', 'progress'] }, topic: {}, ...extras } },
+  })
+  const live = schema({ project: {} })
+  const run = () => f.run({ toolStep: { agent: f.agent, declarations: live } })
+  f.agent.session.requestHeader = () => ({ tools: schema({}) })
+  assert.equal((await run()).startsRequestSeries, true)
+  f.agent.session.requestHeader = () => ({ tools: live })
+  assert.equal(await run(), f.decision)
+})
+
 test('a prior cloud tool schema refreshes once when right click becomes available', async () => {
   const f = fixture({ old: current })
   const schema = values => tools(current).map(tool => tool.name !== 'personal_bot_cloud' ? tool : {
