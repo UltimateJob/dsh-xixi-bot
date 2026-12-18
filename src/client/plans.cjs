@@ -257,7 +257,7 @@ function createPlans(React) {
       const toggle = enabled ? "plan.pause" : last === "draft" ? "plan.enable" : "schedule.resume";
       const result = last === "failed" || last === "unconfirmed" || last === "sent";
       const status = runs[0]?.at === lastAt && runs.length ? runs[0].status : last;
-      return h("li", { key: id },
+      return h("li", { key: id, "data-notice": runs.map(run => run.noticeId).join(" ") },
         h("time", { dateTime: new Date(history ? lastAt : due).toISOString(), title: stamp.replace("T", " ") + " " + zone },
           h("b", null, time), date),
         h("div", { className: "xp-task" },

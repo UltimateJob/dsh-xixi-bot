@@ -129,7 +129,7 @@ function paneProps(overrides = {}) {
     lastActiveAt: NOW - 60_000,
     now: NOW,
     cwd: "/tmp/personal-bot/home",
-    notifications: false,
+    noticeOptions: {},
     onToggleNotifications: () => {},
     onQuickAction: () => {},
     onRefresh: () => {},
@@ -455,8 +455,10 @@ function collectText(node) {
 
 function mountPanel(fetchImpl, sessionOptions = {}) {
   let registration;
+  const local = new Map();
   const sandbox = {
     window: {
+      localStorage: { getItem: key => local.get(key), setItem: (key, value) => local.set(key, value), removeItem: key => local.delete(key) },
       Notification: sessionOptions.Notification || { permission: "granted" },
       ...sessionOptions.window,
       __ModuleLoader__: {
@@ -500,6 +502,7 @@ function mountPanel(fetchImpl, sessionOptions = {}) {
       },
     },
     uiWorkspace: { openWorkspace() {} },
+    layout: sessionOptions.layout,
     sessions: fakeSessions.sessions,
     uiConversation: { events: { register() { return () => {}; } } },
   };
@@ -1150,13 +1153,14 @@ test("BotPet stops and restarts its animation timers with reduced motion and cle
   }
 });
 
-test("the character pane opens from the header, lists task results, and marks them seen", async () => {
+test("the unread badge targets the newest receipt and only visible results count as seen", async () => {
   const statusBody = {
     ok: true,
     host: { hostname: "studio.local", platform: "darwin" },
     results: [
       {
         taskId: "task-2",
+        noticeId: "b".repeat(32),
         targetSessionId: "session-b",
         targetTitle: "Fix the order page",
         state: "completed",
@@ -1200,9 +1204,10 @@ test("the character pane opens from the header, lists task results, and marks th
   assert.equal(resultsPill.text, "detail.results.new");
   assert.equal(resultsPill.actionLabel, "detail.results.view");
 
-  petProps(renderer).onActivate();
+  resultsPill.onAction();
   await waitFor(() => findComponent(renderer, "BotCharacterPane")?.props.phase === "ready", renderer);
   const pane = findComponent(renderer, "BotCharacterPane");
+  assert.equal(pane.props.pageRequest.id, "b".repeat(32));
   assert.ok(requested.includes("GET /api/personal-bot/status"));
   assert.deepEqual(Array.from(pane.props.results, (result) => result.taskId), ["task-2", "task-1"]);
   assert.equal(pane.props.results[0].resultText, "Shipped the fix.");
@@ -1211,9 +1216,13 @@ test("the character pane opens from the header, lists task results, and marks th
   assert.equal(pane.props.host.platform, "darwin");
   assert.equal(pane.props.cwd, "/tmp/personal-bot/home");
   assert.equal(typeof pane.props.lastActiveAt, "number");
-  assert.equal(pane.props.notifications, false);
+  assert.equal(pane.props.noticeOptions.tasks, false);
 
-  // Opening the pane is what marks results seen.
+  // Opening the pane alone must not consume receipts below the fold.
+  assert.equal(petProps(renderer).badgeCount, 2);
+  pane.props.onSeen(["task-2"]);
+  await waitFor(() => petProps(renderer).badgeCount === 1, renderer);
+  pane.props.onSeen(["task-1"]);
   await waitFor(() => petProps(renderer).badgeCount === 0, renderer);
   assert.equal(petProps(renderer).pill, null);
 
@@ -1234,7 +1243,7 @@ test("the character pane opens from the header, lists task results, and marks th
 
   // The notification switch persists, and the pane closes again.
   findComponent(renderer, "BotCharacterPane").props.onToggleNotifications();
-  await waitFor(() => findComponent(renderer, "BotCharacterPane").props.notifications === true, renderer);
+  await waitFor(() => findComponent(renderer, "BotCharacterPane").props.noticeOptions.tasks === true, renderer);
   findComponent(renderer, "BotCharacterPane").props.onClose();
   await waitFor(() => findComponent(renderer, "BotCharacterPane") === null, renderer);
   assert.equal(petProps(renderer).expanded, false);
@@ -1511,7 +1520,7 @@ test("the character pane lists unfinished tasks, the task summary, and hands eve
   assert.equal(toggle.props["aria-checked"], "false");
   toggle.props.onClick();
   assert.deepEqual([refreshed, closed, toggled], [1, 1, 1]);
-  const on = findNode(renderPaneComponent(PanelModule.BotCharacterPane, paneProps({ notifications: true })).tree, (node) => hasProp(node, "data-personal-bot-notifications"));
+  const on = findNode(renderPaneComponent(PanelModule.BotCharacterPane, paneProps({ noticeOptions: { tasks: true } })).tree, (node) => hasProp(node, "data-personal-bot-notifications"));
   assert.equal(on.props["aria-checked"], "true");
 });
 
@@ -2493,4 +2502,77 @@ test("the viewer stops sending gestures the moment handback starts, before the h
   await releasing;
   assert.deepEqual(f.calls.map(item => item.type), ["start"]);
   f.view.unmount();
+});
+
+test("hidden documents, clipped headings and callbacks after disconnect do not consume receipts", () => {
+  let observer;
+  const doc = {
+    defaultView: { IntersectionObserver: class {
+      constructor(callback) { this.callback = callback; observer = this; }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+      show(target, intersectionRatio) { this.callback([{ target, intersectionRatio }], this); }
+    } },
+    addEventListener(name, fn) { this[name] = fn; },
+    removeEventListener(name) { delete this[name]; },
+  };
+  const cards = ["first", "second"].map(id => ({
+    ownerDocument: doc, querySelector() { return null; }, dataset: { personalBotResult: id },
+  }));
+  const seen = [];
+  const stop = PanelModule.observeReceipts(cards, ids => seen.push(...ids));
+  observer.show(cards[0], 0.4);
+  assert.deepEqual(seen, []);
+  observer.show(cards[0], 0.8);
+  const stale = observer;
+  doc.hidden = true;
+  doc.visibilitychange();
+  stale.show(cards[1], 1);
+  doc.hidden = false;
+  doc.visibilitychange();
+  stale.show(cards[1], 1);
+  assert.deepEqual(seen, ["first"]);
+  stop();
+  observer.show(cards[1], 1);
+  assert.deepEqual(seen, ["first"]);
+  assert.equal(doc.visibilitychange, undefined);
+});
+
+test("a notice clicked outside the panel activates Xixi and targets the matching plan without writing", async () => {
+  let poll, alert, selected;
+  const requests = [];
+  const data = { ok: true, plans: [], tasks: [], approvals: [] };
+  const { renderer, store, panelState } = mountPanel(async (url, init) => {
+    requests.push(init.method + " " + url);
+    if (url.endsWith("/notices")) return response(200, data);
+    if (url.endsWith("/status")) return response(200, { ok: true, counts: {}, results: [], active: [] });
+    return response(200, { ok: true, state: "ready", bot: bot() });
+  }, {
+    layout: { selectPanel(id) { selected = id; } },
+    window: { addEventListener(name, fn) { if (name === "online") poll = fn; } },
+    Notification: class {
+      static permission = "granted";
+      constructor() { alert = this; }
+    },
+  });
+  panelState.activePanelId = "other";
+  renderer.render();
+  await store.notices.toggle("plans");
+  await settle(renderer);
+  data.plans.push({ id: "a".repeat(32), state: "finished" });
+  poll();
+  await waitFor(() => alert, renderer);
+  assert.equal(selected, undefined);
+  assert.ok(requests.every(path => path === "GET /api/personal-bot/notices"));
+  alert.onclick();
+  assert.equal(selected, "personal-bot");
+  panelState.activePanelId = selected;
+  await waitFor(() => findComponent(renderer, "BotCharacterPane")?.props.pageRequest?.kind === "plans", renderer);
+  const intent = findComponent(renderer, "BotCharacterPane").props.pageRequest;
+  assert.equal(intent.page, "plans");
+  assert.equal(intent.id, data.plans[0].id);
+  assert.equal(store.getSnapshot().noticePage, null);
+  assert.ok(requests.every(path => path.startsWith("GET ")));
+  renderer.unmount();
 });

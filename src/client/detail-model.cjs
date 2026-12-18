@@ -61,12 +61,12 @@ function unseenResults(results, seenIds) {
   ));
 }
 
-function readNotificationsEnabled(store = localStore()) {
-  return readJson(store, NOTIFICATIONS_KEY, false) === true;
+function readNotificationsEnabled(store = localStore(), key = NOTIFICATIONS_KEY) {
+  return readJson(store, key, false) === true;
 }
 
-function writeNotificationsEnabled(value, store = localStore()) {
-  return writeJson(store, NOTIFICATIONS_KEY, value === true);
+function writeNotificationsEnabled(value, store = localStore(), key = NOTIFICATIONS_KEY) {
+  return writeJson(store, key, value === true);
 }
 
 function countOf(value) {
@@ -96,6 +96,7 @@ function normalizeTask(row, terminal) {
   if (!terminal) return Object.freeze(task);
   return Object.freeze({
     ...task,
+    ...(row.noticeId ? { noticeId: row.noticeId } : {}),
     ...(row.notificationStatus === "failed" ? { deliveryFailed: true } : {}),
     resultText: textOf(row.resultText),
     resultEmpty: row.resultEmpty === true,

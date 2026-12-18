@@ -1730,3 +1730,55 @@ test('a later turn with the same number cannot complete a task whose end event w
   assert.equal(tasks.get('work').state, 'unknown')
   assert.equal(tasks.get('work').resultText, null)
 })
+
+test('a stalled title lookup cannot hide receipts or block the status route', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const { service } = createHarness({ initialTasks: {
+    first: makeTaskRecord({ id: 'a', state: 'completed', resultText: 'done' }),
+    second: makeTaskRecord({ id: 'b', state: 'delivered' }),
+  } })
+  let ids
+  service.ctx.sessionQuery.readTitleSnapshots = requested => {
+    ids = requested
+    return new Promise(() => {})
+  }
+  const reading = service.characterStatus()
+  t.mock.timers.tick(1200)
+  const { active, results } = await reading
+  assert.deepEqual(ids, ['target-1'])
+  assert.equal(active[0].targetTitle, null)
+  assert.equal(results[0].targetTitle, null)
+  assert.equal(results[0].resultText.text, 'done')
+})
+
+test('notices are profile-scoped, content-free and not authorization handles', async () => {
+  const { service } = createHarness({
+    initialTasks: {
+      mine: makeTaskRecord({ id: 'private-task', state: 'failed', resultText: 'private-result' }),
+      other: makeTaskRecord({ id: 'private-other', botSessionId: 'elsewhere', state: 'completed' }),
+      pending: makeTaskRecord({ id: 'private-pending', state: 'delivered' }),
+    },
+  })
+  const state = service.agenda.read()
+  const runs = ['finished', 'failed', 'interrupted', 'sent', 'unconfirmed', 'finished'].map((status, i) =>
+    ({ status, previous: i === 5, messageId: 'private-run-' + i, due: i, at: i }))
+  service.agenda.read = () => ({ ...state, plans: [{ id: 'private-plan', text: 'private-text', runs }] })
+  const approval = service.confirmations.ask({ title: 'private-title', body: 'private-action' })
+  const report = service.personalState()
+  const { tasks, plans, approvals } = service.notices()
+  assert.equal(tasks.length, 1)
+  assert.deepEqual(plans.map(row => row.state), ['finished', 'failed', 'interrupted'])
+  assert.deepEqual(plans.map(row => row.id), report.plans[0].runs.slice(0, 3).map(run => run.noticeId))
+  assert.equal(approvals.length, 1)
+  assert.equal(approvals[0].id, report.requests[0].noticeId)
+  assert.ok(approvals[0].ttl > 0 && approvals[0].ttl <= 120000)
+  assert.doesNotMatch(JSON.stringify(service.notices()), /private|target-1|bot-session/)
+  assert.throws(() => service.confirmations.settle(approvals[0].id, true))
+  service.confirmations.settle(report.requests[0].id, true)
+  await approval
+  assert.deepEqual(service.notices().approvals, [])
+  assert.equal(tasks[0].id, (await service.characterStatus()).results[0].noticeId)
+  service._titleMap = () => { throw new Error('no reads of session metadata') }
+  assert.deepEqual(service.notices().tasks, tasks)
+  assert.deepEqual(createHarness({ withBot: false }).service.notices().tasks, [])
+})

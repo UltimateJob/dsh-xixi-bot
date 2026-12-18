@@ -3,7 +3,7 @@
 const { createBotStore } = require("./store.cjs");
 const { LEGACY_PET_POSITION_KEY } = require("./pet-model.cjs");
 const { createConnectorsController } = require("./connectors.cjs");
-const { createComponents, watchResults } = require("./ui.cjs");
+const { createComponents } = require("./ui.cjs");
 const { BotChatSlot } = require("./chat-surface.cjs");
 const { zh, en } = require("./locales.cjs");
 const {
@@ -107,7 +107,7 @@ function apply(ctx) {
     "dsh-xixi-bot: onboarding conversation definition",
   );
   const t = ctx.locale.bind(LOCALE_NS);
-  ctx.effect(() => watchResults(store, t), "dsh-xixi-bot: task notifications");
+  ctx.effect(() => store.notices.start(t, () => ctx.layout?.selectPanel?.(PANEL_ID)), "dsh-xixi-bot: task notifications");
   const { BotSidebarIcon, BotHeaderAvatar, BotPanel } = createComponents(store);
 
   // The character pane's connector section reads the platform's own routes.

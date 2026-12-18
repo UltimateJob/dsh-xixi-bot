@@ -302,12 +302,12 @@ export class Confirmations {
     })
   }
 
-  list() {
+  list(project = view => view) {
     const now = Date.now()
     const active = []
     for (const entry of this.pending.values()) {
       if (now >= entry.expiresAt) entry.finish(false)
-      else active.push(entry.view)
+      else active.push(project(entry.view, entry.expiresAt - now))
     }
     return active
   }

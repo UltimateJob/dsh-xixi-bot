@@ -127,7 +127,7 @@ function createPersonalControls(React) {
       && Date.now() - last.at < 120000;
     return h(React.Fragment, null, alert,
       data.requests.length ? section(heading("confirm"), note(t("plan.timeout")),
-        data.requests.map(item => h("div", { key: item.id, className: "dpb-personal__item" },
+        data.requests.map(item => h("div", { key: item.id, "data-notice": item.noticeId, className: "dpb-personal__item" },
           h("strong", null, item.title.split(" · ").map(part => labels.has(part) ? t("field." + part) : part).join(" · ")),
           note(item.sessionId === "personal-bot-default" ? t("character.name") : item.sessionId),
           h("dl", { className: "dpb-personal__fields" },

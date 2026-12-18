@@ -8,6 +8,7 @@
  *
  *   GET  /api/personal-bot/bot
  *   GET  /api/personal-bot/status
+ *   GET  /api/personal-bot/notices
  *   POST /api/personal-bot/bot/ensure
  *   GET  /api/personal-bot/connectors
  *   GET  /api/personal-bot/version
@@ -99,6 +100,18 @@ export async function apply(ctx, config) {
         }
       },
     }), 'personal-bot status route')
+    connectionCtx.effect(() => connectionCtx.connection.fetch.register({
+      path: '/api/personal-bot/notices',
+      methods: ['GET'],
+      requestBody: 'buffered',
+      fetch: () => {
+        try {
+          return Response.json(service.notices(), { headers: { 'cache-control': 'no-store' } })
+        } catch {
+          return Response.json({ ok: false }, { status: 503 })
+        }
+      },
+    }), 'personal-bot notices route')
     connectionCtx.effect(() => connectionCtx.connection.fetch.register({
       path: '/api/personal-bot/bot/ensure',
       methods: ['POST'],

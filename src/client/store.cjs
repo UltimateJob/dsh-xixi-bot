@@ -1,6 +1,7 @@
 "use strict";
 
-const { BOT_PATH, ENSURE_PATH, STATUS_PATH } = require("./constants.cjs");
+const { API_ROOT, BOT_PATH, ENSURE_PATH, STATUS_PATH } = require("./constants.cjs");
+const { createNotices } = require("./notices.cjs");
 const { normalizeCharacterStatus } = require("./detail-model.cjs");
 
 const DEFAULT_TIMEOUT_MS = 15000;
@@ -353,6 +354,7 @@ function createBotStore(options = {}) {
 
   return {
     getSnapshot,
+    notices: createNotices(() => requestJson(fetchImpl, API_ROOT + "/notices", { timeoutMs: 8000 }), publish),
     subscribe,
     refresh,
     recheck,

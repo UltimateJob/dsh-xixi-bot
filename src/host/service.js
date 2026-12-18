@@ -13,7 +13,7 @@ import { rankedNotes } from './memory-model.js'
 import { capabilityHint, connectorGuide, readCapabilities, visibleTools } from './capabilities.js'
 import { ActivityFeed } from './activity.js'
 import { PersonalAgenda, Confirmations } from './personal.js'
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { mkdir, realpath, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { hostname, platform } from 'node:os'
@@ -91,6 +91,10 @@ async function boundedHostCall(promise, timeoutMs = 15000) {
       timer = setTimeout(() => reject(new Error('Host response timed out')), timeoutMs)
     })])
   } finally { clearTimeout(timer) }
+}
+
+function noticeId(id) {
+  return createHash('sha256').update(id).digest('hex').slice(0, 32)
 }
 
 function iso(ms) {
@@ -255,6 +259,9 @@ export class PersonalBotService {
     const mounted = this.mountedTools()
     return {
       ...cleanMemoryState(state),
+      plans: state.plans.map(plan => plan.runs ? {
+        ...plan, runs: plan.runs.map(run => ({ ...run, noticeId: noticeId(run.messageId) })),
+      } : plan),
       legacyMemories: state.memories?.filter(note => note.source === 'local' || note.source === 'bot') ?? [],
       memoryStatus: this.memory.status(),
       planEditing: true,
@@ -269,7 +276,7 @@ export class PersonalBotService {
       desktop: { paused, revision, counts, latencyMs, timeline: timeline.slice(-5) },
       cloudSetup: this.cloudSetup.view(),
       cloudActivity: { counts: remote.counts, latencyMs: remote.latencyMs, timeline: remote.timeline.slice(-6) },
-      requests: this.confirmations.list(),
+      requests: this.confirmations.list(view => ({ ...view, noticeId: noticeId(view.id) })),
     }
   }
 
@@ -765,6 +772,24 @@ export class PersonalBotService {
     }
   }
 
+  _recentResults(rows) {
+    return rows.filter(task => isTerminalState(task.state))
+      .sort((a, b) => (b.terminalAt ?? b.updatedAt ?? 0) - (a.terminalAt ?? a.updatedAt ?? 0))
+      .slice(0, MAX_RECENT_RESULTS)
+  }
+
+  // Background clients need neither conversation text nor actionable request IDs.
+  notices() {
+    const profile = this.registeredBot()
+    const tasks = profile ? this._recentResults(this._allTasks().filter(task => task.botSessionId === profile.sessionId))
+      .map(task => ({ id: noticeId(task.taskId), state: task.state })) : []
+    const plans = this.agenda.read().plans.flatMap(plan => (plan.runs ?? [])
+      .filter(run => !run.previous && ['finished', 'failed', 'interrupted'].includes(run.status))
+      .map(run => ({ id: noticeId(run.messageId), state: run.status })))
+    const approvals = this.confirmations.list(({ id }, ttl) => ({ id: noticeId(id), ttl }))
+    return { ok: true, tasks, plans, approvals }
+  }
+
   /**
    * What the character panel shows next to the Bot: the machine the Bot runs
    * on, how many tasks it dispatched, the ones still in progress, and the
@@ -788,11 +813,8 @@ export class PersonalBotService {
       .filter(task => !isTerminalState(task.state))
       .sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0) || b.taskId.localeCompare(a.taskId))
       .slice(0, MAX_RECENT_RESULTS)
-    const resultRows = mine
-      .filter(task => isTerminalState(task.state))
-      .sort((a, b) => (b.terminalAt ?? b.updatedAt ?? 0) - (a.terminalAt ?? a.updatedAt ?? 0))
-      .slice(0, MAX_RECENT_RESULTS)
-    const titles = await this._titleMap([...activeRows, ...resultRows].map(task => task.targetSessionId))
+    const resultRows = this._recentResults(mine)
+    const titles = await this._titleMap([...activeRows, ...resultRows].map(task => task.targetSessionId), 1200)
     const counts = {
       total: mine.length,
       active: mine.filter(task => !isTerminalState(task.state)).length,
@@ -815,6 +837,7 @@ export class PersonalBotService {
       active: activeRows.map(task => ({ ...brief(task), updatedAt: iso(task.updatedAt) })),
       results: resultRows.map(task => ({
         ...brief(task),
+        noticeId: noticeId(task.taskId),
         notificationStatus: task.notificationStatus,
         resultText: truncateText(task.resultText ?? '', RESULT_EXCERPT_CHARS),
         resultEmpty: task.resultEmpty === true,
@@ -826,11 +849,11 @@ export class PersonalBotService {
     }
   }
 
-  async _titleMap(sessionIds) {
+  async _titleMap(sessionIds, timeoutMs) {
     const map = new Map()
     if (!Array.isArray(sessionIds) || sessionIds.length === 0) return map
     try {
-      const results = await this.ctx.sessionQuery.readTitleSnapshots(sessionIds)
+      const results = await boundedHostCall(this.ctx.sessionQuery.readTitleSnapshots([...new Set(sessionIds)]), timeoutMs)
       for (const result of results ?? []) {
         if (!result || result.status !== 'fulfilled') continue
         const title = result.value?.title

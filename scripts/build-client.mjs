@@ -32,6 +32,7 @@ const MODULE_FILES = [
   "avatar.cjs",
   "connectors.cjs",
   "detail-model.cjs",
+  "notices.cjs",
   "pet-model.cjs",
   "pet.cjs",
   "chat-surface.cjs",

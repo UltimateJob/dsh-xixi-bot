@@ -7,12 +7,10 @@ const {
   formatDuration,
   markResultsSeen,
   platformLabel,
-  readNotificationsEnabled,
   readSeenResults,
   relativeTimeLabel,
   taskSteps,
   unseenResults,
-  writeNotificationsEnabled,
 } = require("./detail-model.cjs");
 
 /** How often the open character panel re-reads unfinished tasks. */
@@ -777,6 +775,11 @@ details.wl-row { display: block; }
   opacity: 0.5;
   cursor: default;
 }
+.dpb-char [data-notice]:focus {
+  outline: 2px solid var(--dsw-alias-state-business-primary);
+  outline-offset: 2px;
+  border-radius: 8px;
+}
 .dpb-char__result {
   display: flex;
   flex-direction: column;
@@ -1348,65 +1351,6 @@ function DetailList(props) {
   );
 }
 
-/**
- * The Bot panel's own identity header. The embedded Conversation content has
- * no main-panel header, so this is the sole chrome above it.
- */
-/** Ask for desktop notification permission when the user turns the switch on. */
-async function requestDesktopPermission() {
-  try {
-    const api = window.Notification;
-    if (!api) return false;
-    if (api.permission === "granted") return true;
-    return await api.requestPermission() === "granted";
-  } catch {
-    return false;
-  }
-}
-
-/** Best-effort desktop notification for one newly finished task. */
-function notifyDesktopResult(t, result) {
-  try {
-    const api = typeof window === "undefined" ? null : window.Notification;
-    if (!api || api.permission !== "granted") return;
-    const title = t("detail.notification.title").replace("{state}", resultStateLabel(t, result.state));
-    const body = [result.targetTitle || result.targetSessionId]
-      .filter((part) => typeof part === "string" && part.length > 0)
-      .join(" · ")
-      .slice(0, 200);
-    new api(title, { body, tag: "personal-bot-" + result.taskId });
-  } catch {
-    // A failed notification never breaks the panel.
-  }
-}
-
-// The client plugin outlives the conversation panel. A background tab can
-// still receive completions without retaining the Bot Session itself.
-function watchResults(store, t) {
-  if (typeof window === "undefined" || typeof window.setInterval !== "function") return () => {};
-  let previous = null;
-  function update() {
-    const rows = store.getSnapshot().character?.results;
-    if (!rows) return;
-    if (previous && readNotificationsEnabled()) {
-      for (const row of rows) if (!previous.has(row.taskId)) notifyDesktopResult(t, row);
-    }
-    previous = new Set(rows.map(row => row.taskId));
-  }
-  const unsubscribe = store.subscribe(update);
-  function refresh() {
-    if (readNotificationsEnabled()) void store.loadCharacterStatus();
-  }
-  refresh();
-  const timer = window.setInterval(refresh, 20000);
-  window.addEventListener("online", refresh);
-  return () => {
-    window.clearInterval(timer);
-    window.removeEventListener("online", refresh);
-    unsubscribe();
-  };
-}
-
 const QUICK_ACTIONS = Object.freeze([
   Object.freeze({ id: "sessions", label: "detail.quick.sessions", prompt: "detail.quick.prompt.sessions" }),
   Object.freeze({ id: "workspaces", label: "detail.quick.workspaces", prompt: "detail.quick.prompt.workspaces" }),
@@ -1441,6 +1385,7 @@ function timeLabel(value) {
 }
 
 const ICON_PATHS = Object.freeze({
+  calendar: "M2.5 4h11v9h-11zM5 2.5v3M11 2.5v3M2.5 7.5h11",
   sessions: "M3 4.5h10v7H7l-3 2.5v-2.5H3z",
   code: "M5.5 5L2.5 8l3 3M10.5 5l3 3-3 3",
   users: "M6 7.5a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM2.5 13a3.5 3.5 0 0 1 7 0M11 4a2 2 0 0 1 0 4M12 9.5a3.5 3.5 0 0 1 1.5 3.5",
@@ -1509,6 +1454,7 @@ function BotResultCard(props) {
     {
       className: "dpb-char__result",
       "data-personal-bot-result": result.taskId,
+      "data-notice": result.noticeId,
       "data-state": result.state,
     },
     h(
@@ -1938,6 +1884,41 @@ function BotConnectorsSection(props) {
   );
 }
 
+// Observe the heading so a tall result can be read even in a small pane.
+function observeReceipts(cards, onSeen) {
+  if (!cards.length) return;
+  const doc = cards[0].ownerDocument;
+  const Observer = doc.defaultView?.IntersectionObserver;
+  const pending = new Map(cards.map(card =>
+    [card.querySelector(".dpb-char__result-head") || card, card.dataset.personalBotResult]));
+  let observer;
+  function watch() {
+    observer?.disconnect();
+    observer = null;
+    if (doc.hidden || !pending.size) return;
+    if (!Observer) return onSeen([...pending.values()]);
+    observer = new Observer((entries, source) => {
+      if (doc.hidden || source !== observer) return;
+      const ids = [];
+      for (const { target, intersectionRatio } of entries) {
+        if (intersectionRatio < 0.5 || !pending.has(target)) continue;
+        ids.push(pending.get(target));
+        pending.delete(target);
+        source.unobserve(target);
+      }
+      if (ids.length) onSeen(ids);
+    }, { threshold: 0.5 });
+    for (const item of pending.keys()) observer.observe(item);
+  }
+  doc.addEventListener("visibilitychange", watch);
+  watch();
+  return () => {
+    doc.removeEventListener("visibilitychange", watch);
+    observer?.disconnect();
+    observer = null;
+  };
+}
+
 /**
  * The Dot-style character pane beside the conversation: who the Bot is, when
  * it was last active, quick prompts, the tasks it is running, the results it
@@ -1954,7 +1935,7 @@ function BotCharacterPane(props) {
     lastActiveAt,
     now,
     cwd,
-    notifications,
+    noticeOptions = {},
     onToggleNotifications,
     onQuickAction,
     onRefresh,
@@ -2006,15 +1987,34 @@ function BotCharacterPane(props) {
     event.preventDefault?.();
   }
   const [page, setPage] = useState(props.pageRequest?.page || "activity");
+  const pane = useRef(null);
+  const located = useRef(null);
   useEffect(() => { props.onActivity?.(page === "activity"); }, [page]);
   const personal = props.personal || { data: null };
   useEffect(() => {
     if (props.pageRequest) setPage(props.pageRequest.page);
+    if (props.pageRequest?.kind === "tasks") setAttention(false);
   }, [props.pageRequest]);
   const controls = id => h(Controls, { state: personal, page: id, t });
   const [attention, setAttention] = useState(false);
   const needsReview = results.filter(row => row.state !== "completed" || row.deliveryFailed);
   const filtered = attention && needsReview.length ? needsReview : results;
+  useEffect(() => {
+    const request = props.pageRequest;
+    if (!request?.id || request.page !== page || located.current === request || !pane.current) return;
+    if (!/^[a-f0-9]{32}$/.test(request.id)) return;
+    const item = pane.current.querySelector('[data-notice~="' + request.id + '"]');
+    if (!item) return;
+    located.current = request;
+    item.scrollIntoView({ block: "center", inline: "nearest" });
+    item.tabIndex = -1;
+    item.focus({ preventScroll: true });
+  }, [props.pageRequest, page, personal.data, results, attention]);
+  useEffect(() => {
+    if (page !== "activity" || !props.activePanel || !results.length || !pane.current) return;
+    const cards = [...pane.current.querySelectorAll("[data-personal-bot-result]")];
+    return observeReceipts(cards, props.onSeen);
+  }, [page, props.activePanel, results, attention]);
   const emptyResults = !results.length && phase === "ready";
   let resultsBody;
   if (emptyResults) {
@@ -2053,6 +2053,7 @@ function BotCharacterPane(props) {
     "aside",
     {
       className: "dpb-char",
+      ref: pane,
       "data-personal-bot-detail": "",
       "aria-label": t("detail.title"),
       style: { "--dpb-char-width": `${width}px` },
@@ -2223,26 +2224,25 @@ function BotCharacterPane(props) {
       "section",
       { className: "dpb-char__section" },
       h("h3", { className: "dpb-char__section-title" }, t("detail.notifications.title")),
-      props.denied ? h("p", { role: "alert", className: "dpb-char__note" }, t("panel.off")) : null,
-      h(
-        "div",
-        { className: "dpb-char__switch-row" },
-        h("span", { className: "dpb-char__row-icon" }, charIcon("bell")),
-        h(
-          "span",
-          { className: "dpb-char__switch-text" },
-          h("span", { className: "dpb-char__switch-title" }, t("detail.notifications.body")),
-        ),
+      [
+        ["tasks", "tasks", "detail.notifications.body"],
+        ["plans", "calendar", "notice.label.plans"],
+        ["approvals", "bell", "notice.label.approvals"],
+      ].map(([kind, icon, label]) => h("div", { key: kind, className: "dpb-char__switch-row" },
+        h("span", { className: "dpb-char__row-icon" }, charIcon(icon)),
+        h("span", { className: "dpb-char__switch-text" },
+          h("span", { className: "dpb-char__switch-title" }, t(label))),
         h("button", {
-          type: "button",
-          role: "switch",
-          className: "dpb-char__switch",
-          "data-personal-bot-notifications": "",
-          "aria-checked": notifications ? "true" : "false",
-          "aria-label": t("detail.notifications.body"),
-          onClick: onToggleNotifications,
+          type: "button", role: "switch", className: "dpb-char__switch",
+          "data-personal-bot-notifications": kind,
+          "aria-checked": noticeOptions[kind] ? "true" : "false",
+          "aria-label": t(label),
+          disabled: noticeOptions.busy,
+          onClick: () => onToggleNotifications(kind),
         }),
-      ),
+      )),
+      h("p", { className: "dpb-char__note" }, t("notice.note")),
+      noticeOptions.error ? h("p", { role: "alert", className: "dpb-char__note dpb-char__note--error" }, t(noticeOptions.error)) : null,
     ),
     h(
       "section",
@@ -2331,16 +2331,14 @@ function createComponents(store) {
     const [detailOpen, setDetails] = useState(false);
     const [openConnection, setCloudOpen] = useState(false);
     const [pageRequest, setPageRequest] = useState(null);
-    function setDetailOpen(value, page = "activity") {
+    function setDetailOpen(value, page = "activity", intent = null) {
       setCloudOpen(false);
       setReadingActivity(page === "activity");
-      setPageRequest({ page });
+      setPageRequest(intent || { page });
       setDetails(value);
     }
     const [readingActivity, setReadingActivity] = useState(true);
     const [seenResults, setSeenResults] = useState(() => readSeenResults());
-    const [denied, setDenied] = useState(false);
-    const [notifications, setNotifications] = useState(() => readNotificationsEnabled());
     const [now, setNow] = useState(() => Date.now());
     const [sessionInfo, setSessionInfo] = useState(null);
 
@@ -2485,6 +2483,13 @@ function createComponents(store) {
       shownDraft.current = draftId;
       setDetailOpen(true, "settings");
     }, [active, cloudOpen, draftId]);
+    useEffect(() => {
+      if (!active || !chatMode || !snapshot.noticePage) return;
+      setDetailOpen(true, snapshot.noticePage.page, snapshot.noticePage);
+      store.notices.consume();
+      void store.loadCharacterStatus();
+      void personal.request(null, true);
+    }, [active, chatMode, snapshot.noticePage]);
     const sessionRunning = Boolean(attachForSession && attachForSession.snapshot && attachForSession.snapshot.running);
 
     // The Host moves a listed Bot Session to a hidden one as soon as it goes
@@ -2517,7 +2522,7 @@ function createComponents(store) {
     const hasActiveTasks = activeTasks.length > 0;
     const characterStalled = (snapshot.characterFailures || 0) >= STATUS_POLL_MAX_FAILURES;
     useEffect(() => {
-      if (!detailOpen || !hasActiveTasks || characterStalled) return undefined;
+      if (!active || !detailOpen || !hasActiveTasks || characterStalled) return undefined;
       let cancelled = false;
       let timer = null;
       const schedule = () => {
@@ -2534,22 +2539,22 @@ function createComponents(store) {
         cancelled = true;
         if (timer !== null) clearTimeout(timer);
       };
-    }, [detailOpen, hasActiveTasks, characterStalled]);
+    }, [active, detailOpen, hasActiveTasks, characterStalled]);
     useEffect(() => {
-      if (!detailOpen) return;
+      if (!active || !detailOpen) return;
       setNow(Date.now());
       void store.loadCharacterStatus();
-    }, [detailOpen]);
+    }, [active, detailOpen]);
     useEffect(() => {
       // The Bot is idle (first render, or it just finished a turn): a
       // notification may have delivered a result.
       if (sessionRunning || !activeRef.current) return;
       void store.loadCharacterStatus();
     }, [sessionRunning]);
-    useEffect(() => {
-      if (!detailOpen || !readingActivity || results.length === 0) return;
-      setSeenResults(markResultsSeen(results));
-    }, [detailOpen, readingActivity, character]);
+    function onSeen(ids) {
+      const fresh = ids.filter(id => !seenResults.includes(id));
+      if (fresh.length) setSeenResults(markResultsSeen(fresh.map(taskId => ({ taskId }))));
+    }
     useEffect(() => {
       const list = sessions && sessions.list;
       if (!list || typeof list.subscribe !== "function") return undefined;
@@ -2560,21 +2565,6 @@ function createComponents(store) {
       read();
       return list.subscribe(read);
     }, [sessions, attachSessionId]);
-    function toggleNotifications() {
-      const next = !notifications;
-      setNotifications(next);
-      writeNotificationsEnabled(next);
-      setDenied(false);
-      if (next && typeof window !== "undefined") {
-        void requestDesktopPermission().then(granted => {
-          if (granted) return;
-          writeNotificationsEnabled(false);
-          setNotifications(false);
-          setDenied(true);
-        });
-      }
-    }
-
     function quickAction(prompt, { replace = false } = {}) {
       if (typeof promptBot !== "function" || !attachSessionId) return;
       const inserted = promptBot(attachSessionId, prompt, replace ? undefined : t("detail.quick.draftKept"));
@@ -2677,13 +2667,14 @@ function createComponents(store) {
       if (!attachedReference) {
         pill = { state: "loading", text: t("chat.status.loading"), actionLabel: null, onAction: null };
       } else if (personal.data?.requests?.length && (!detailOpen || !readingActivity)) {
-        pill = { state: "results", text: t("plan.confirm"), actionLabel: t("detail.results.view"), onAction: () => { setDetailOpen(true); } };
+        pill = { state: "results", text: t("plan.confirm"), actionLabel: t("detail.results.view"),
+          onAction: () => setDetailOpen(true, "activity", { page: "activity", kind: "approvals", id: personal.data.requests[0].noticeId }) };
       } else if (unseen.length > 0) {
         pill = {
           state: "results",
           text: t("detail.results.new").replace("{n}", String(unseen.length)),
           actionLabel: t("detail.results.view"),
-          onAction: () => { setDetailOpen(true); },
+          onAction: () => setDetailOpen(true, "activity", { page: "activity", kind: "tasks", id: unseen[0].noticeId }),
         };
       }
       return h(
@@ -2746,6 +2737,7 @@ function createComponents(store) {
             ? h(BotCharacterPane, {
                 personal,
                 pageRequest, onActivity: setReadingActivity,
+                onSeen, activePanel: active,
                 t,
                 host: character ? character.host : null,
                 counts,
@@ -2755,8 +2747,8 @@ function createComponents(store) {
                 lastActiveAt: sessionInfo ? sessionInfo.updatedAt : null,
                 now,
                 cwd: sessionInfo ? sessionInfo.cwd : null,
-                notifications, denied,
-                onToggleNotifications: toggleNotifications,
+                noticeOptions: snapshot.noticeOptions,
+                onToggleNotifications: store.notices.toggle,
                 onQuickAction: quickAction,
                 onRefresh: refreshCharacter,
                 onCopy: copyText,
@@ -2844,12 +2836,12 @@ function createComponents(store) {
 
 module.exports = {
   PANEL_CSS,
-  watchResults,
   STATUS_POLL_MAX_FAILURES,
   STATUS_POLL_MS,
   BotActiveTask,
   BotCharacterPane,
   BotConnectorsSection,
   BotResultCard,
+  observeReceipts,
   createComponents,
 };

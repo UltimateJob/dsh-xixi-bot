@@ -65,6 +65,8 @@ async function smoke(cli) {
     let api = await start()
     assert.equal((await api('bot')).state, 'none')
     assert.ok((await api('status')).ok)
+    const emptyNotices = { ok: true, tasks: [], plans: [], approvals: [] }
+    assert.deepEqual(await api('notices'), emptyNotices)
     assert.ok(Array.isArray((await api('connectors')).connectors))
     const bot = await api('bot/ensure', {})
     assert.equal(bot.state, 'ready', bot.code)
@@ -111,6 +113,7 @@ async function smoke(cli) {
     assert.equal(restored.created, false)
     assert.equal(restored.bot.sessionId, bot.bot.sessionId)
     const after = await api('personal')
+    assert.deepEqual(await api('notices'), emptyNotices)
     assert.deepEqual(after.memories, memory.memories)
     assert.equal(after.memoryStatus.phase, 'paused')
     assert.equal(after.preferences, panel.preferences)

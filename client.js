@@ -6,7 +6,7 @@ window.__ModuleLoader__.load({
     var exports = module.exports;
     Object.defineProperty(exports, Symbol.toStringTag, { value: "Module" });
     const __react = require("react");
-    globalThis.__DPB_BUILT_AT__ = 1797575862150;
+    globalThis.__DPB_BUILT_AT__ = 1797578197481;
     const __modules = Object.create(null);
     __modules["./constants.cjs"] = function (module, exports, require) {
 "use strict";
@@ -285,7 +285,8 @@ module.exports = {
     __modules["./store.cjs"] = function (module, exports, require) {
 "use strict";
 
-const { BOT_PATH, ENSURE_PATH, STATUS_PATH } = require("./constants.cjs");
+const { API_ROOT, BOT_PATH, ENSURE_PATH, STATUS_PATH } = require("./constants.cjs");
+const { createNotices } = require("./notices.cjs");
 const { normalizeCharacterStatus } = require("./detail-model.cjs");
 
 const DEFAULT_TIMEOUT_MS = 15000;
@@ -638,6 +639,7 @@ function createBotStore(options = {}) {
 
   return {
     getSnapshot,
+    notices: createNotices(() => requestJson(fetchImpl, API_ROOT + "/notices", { timeoutMs: 8000 }), publish),
     subscribe,
     refresh,
     recheck,
@@ -983,8 +985,17 @@ const zh = Object.freeze({
   "detail.quick.prompt.tasks": "请按状态整理我的任务，概括各项进展、遇到的问题和下一步，优先列出需要我处理的事项。",
   "detail.quick.draftKept": "输入框里还有草稿，已为你聚焦，没有覆盖。",
   "detail.notifications.title": "桌面通知",
-  "detail.notifications.body": "任务完成或失败时通知我",
-  "detail.notification.title": "DSH Xixi Bot · 任务{state}",
+  "detail.notifications.body": "任务回执",
+  "notice.label.plans": "计划回执",
+  "notice.label.approvals": "需要我确认",
+  "notice.note": "仅在此设备上提醒，通知中隐藏对话和操作内容。",
+  "notice.tasks": "汐汐收到了新的任务回执",
+  "notice.plans": "汐汐有新的计划回执",
+  "notice.approvals": "汐汐正在等你确认",
+  "notice.open.activity": "打开「动态」查看详情",
+  "notice.open.plans": "打开「计划」查看详情",
+  "notice.unavailable": "暂时无法获取桌面提醒，稍后会自动重试。",
+  "notice.storage": "无法保存通知偏好，请检查本地存储权限。",
   "detail.runtime.title": "运行位置",
   "detail.runtime.thisDevice": "此电脑",
   "detail.runtime.connected": "Bot 运行在这里",
@@ -1316,8 +1327,17 @@ const en = Object.freeze({
   "detail.quick.prompt.tasks": "Group my tasks by status and summarize progress, blockers, and next steps. Start with tasks that need my attention.",
   "detail.quick.draftKept": "Your draft is kept; the composer is focused and nothing was overwritten.",
   "detail.notifications.title": "Desktop notifications",
-  "detail.notifications.body": "Notify me when a task finishes or fails",
-  "detail.notification.title": "DSH Xixi Bot · task {state}",
+  "detail.notifications.body": "Task results",
+  "notice.label.plans": "Plan updates",
+  "notice.label.approvals": "Requests for approval",
+  "notice.note": "On this device only. Notifications hide conversation and action details.",
+  "notice.tasks": "Xixi received a new task result",
+  "notice.plans": "Xixi has a plan update",
+  "notice.approvals": "Xixi needs your approval",
+  "notice.open.activity": "Open Activity for details",
+  "notice.open.plans": "Open Plans for details",
+  "notice.unavailable": "Desktop alerts are unavailable. Retrying automatically.",
+  "notice.storage": "Cannot save notification preferences. Check local storage permissions.",
   "detail.runtime.title": "Runs on",
   "detail.runtime.thisDevice": "This computer",
   "detail.runtime.connected": "the Bot runs here",
@@ -1735,12 +1755,12 @@ function unseenResults(results, seenIds) {
   ));
 }
 
-function readNotificationsEnabled(store = localStore()) {
-  return readJson(store, NOTIFICATIONS_KEY, false) === true;
+function readNotificationsEnabled(store = localStore(), key = NOTIFICATIONS_KEY) {
+  return readJson(store, key, false) === true;
 }
 
-function writeNotificationsEnabled(value, store = localStore()) {
-  return writeJson(store, NOTIFICATIONS_KEY, value === true);
+function writeNotificationsEnabled(value, store = localStore(), key = NOTIFICATIONS_KEY) {
+  return writeJson(store, key, value === true);
 }
 
 function countOf(value) {
@@ -1770,6 +1790,7 @@ function normalizeTask(row, terminal) {
   if (!terminal) return Object.freeze(task);
   return Object.freeze({
     ...task,
+    ...(row.noticeId ? { noticeId: row.noticeId } : {}),
     ...(row.notificationStatus === "failed" ? { deliveryFailed: true } : {}),
     resultText: textOf(row.resultText),
     resultEmpty: row.resultEmpty === true,
@@ -1875,6 +1896,182 @@ module.exports = {
   unseenResults,
   writeNotificationsEnabled,
 };
+    };
+    __modules["./notices.cjs"] = function (module, exports, require) {
+"use strict";
+
+const { NOTIFICATIONS_KEY, readNotificationsEnabled, writeNotificationsEnabled } = require("./detail-model.cjs");
+
+const kinds = ["tasks", "plans", "approvals"];
+// Keep the original opt-in for tasks only.
+const key = kind => kind === "tasks" ? NOTIFICATIONS_KEY : NOTIFICATIONS_KEY + ":" + kind;
+
+function createNotices(load, publish, win = typeof window === "undefined" ? null : window) {
+  let active = false;
+  let busy = false;
+  let generation = 0;
+  let lastOptions;
+  let timer;
+  let t, selectPanel;
+  const visible = new Map();
+
+  function enabled(kind) {
+    try { return readNotificationsEnabled(win.localStorage, key(kind)); }
+    catch { return false; }
+  }
+
+  function preferences(error) {
+    const options = Object.fromEntries(kinds.map(kind => [kind, enabled(kind)]));
+    if (!error && kinds.some(kind => options[kind]) && win.Notification?.permission !== "granted") {
+      error = "panel.off";
+    }
+    const next = { ...options, busy, error };
+    if (lastOptions && Object.keys(next).every(k => next[k] === lastOptions[k])) return;
+    lastOptions = next;
+    publish({ noticeOptions: next });
+  }
+
+  function dismiss(kind) {
+    const current = visible.get(kind);
+    if (!current) return;
+    visible.delete(kind);
+    win.clearTimeout?.(current.timer);
+    current.alert.onclick = null;
+    current.alert.close?.();
+  }
+
+  function show(kind, rows) {
+    dismiss(kind);
+    const page = kind === "plans" ? "plans" : "activity";
+    const alert = new win.Notification(t("notice." + kind), {
+      body: t("notice.open." + page),
+      tag: "personal-bot-" + kind,
+    });
+    const current = { alert, id: rows[0].id };
+    visible.set(kind, current);
+    if (kind === "approvals") {
+      current.timer = win.setTimeout(() => dismiss(kind), rows[0].ttl);
+    }
+    alert.onclick = () => {
+      dismiss(kind);
+      win.focus?.();
+      // This intent only opens a page, never a decision or a chat message.
+      publish({ noticePage: { page, kind, id: current.id } });
+      selectPanel();
+    };
+  }
+
+  function receive(kind, rows) {
+    const cursor = key(kind) + ":seen";
+    const raw = win.localStorage.getItem(cursor);
+    let saved;
+    try { saved = JSON.parse(raw); } catch { /* Re-seed corrupt cursors. */ }
+    const history = Array.isArray(saved) ? saved : null;
+    const seen = new Set(history);
+    const fresh = rows.filter(row => !seen.has(row.id));
+    const approval = kind === "approvals";
+    const target = visible.get(kind);
+    if (target && !rows.some(row => row.id === target.id)) dismiss(kind);
+    // Refresh recency so a long-lived receipt cannot age out and alert again.
+    for (const row of rows) { seen.delete(row.id); seen.add(row.id); }
+    const next = JSON.stringify([...seen].slice(-600));
+    // Reserve before dispatch. A full storage quota must not cause a notification storm.
+    if (raw !== next) win.localStorage.setItem(cursor, next);
+    // Existing receipts form the first baseline. Live approvals still need attention.
+    if ((history || approval) && fresh.length) {
+      try { show(kind, fresh); }
+      catch (error) {
+        if (raw == null) win.localStorage.removeItem(cursor);
+        else win.localStorage.setItem(cursor, raw);
+        throw error;
+      }
+    }
+  }
+
+  async function poll() {
+    const epoch = ++generation;
+    win.clearTimeout?.(timer);
+    for (const kind of kinds) if (!enabled(kind) || win.Notification?.permission !== "granted") dismiss(kind);
+    if (!active || !kinds.some(enabled)) return;
+    if (win.Notification?.permission !== "granted") return preferences();
+    const start = Date.now();
+    try {
+      const data = await load();
+      const deliver = () => {
+        if (generation !== epoch || win.Notification?.permission !== "granted") return;
+        let failed = false;
+        for (const kind of ["approvals", "tasks", "plans"]) {
+          if (!enabled(kind)) continue;
+          let rows = data[kind];
+          if (!Array.isArray(rows)) { failed = true; continue; }
+          if (kind === "approvals") {
+            // Only rely on durations, since client and host clocks may differ.
+            rows = rows.map(row => ({ id: row.id, ttl: row.ttl - Math.max(0, Date.now() - start) }))
+              .filter(row => row.ttl > 0);
+          }
+          try { receive(kind, rows); } catch { failed = true; }
+        }
+        preferences(failed ? "notice.unavailable" : undefined);
+      };
+      // Serialize read/show/write across tabs when the browser supports it.
+      if (win.navigator?.locks?.request) await win.navigator.locks.request(NOTIFICATIONS_KEY, deliver);
+      else deliver();
+    } catch {
+      if (epoch === generation) preferences("notice.unavailable");
+    } finally {
+      if (epoch === generation && win.setTimeout) timer = win.setTimeout(poll, 12000);
+    }
+  }
+
+  function refresh(event) {
+    if (event?.type === "storage" && event.key && !kinds.some(kind => event.key === key(kind))) return;
+    preferences();
+    void poll();
+  }
+
+  async function toggle(kind = "tasks") {
+    if (!active || busy || !kinds.includes(kind)) return;
+    const next = !enabled(kind);
+    if (next) {
+      busy = true;
+      preferences();
+      let granted = false;
+      try {
+        const api = win.Notification;
+        granted = api?.permission === "granted" || await api?.requestPermission() === "granted";
+      } catch { /* Unavailable in some embedded browsers. */ }
+      busy = false;
+      if (!active) return;
+      if (!granted) return preferences("panel.off");
+    }
+    try {
+      if (next) win.localStorage.removeItem(key(kind) + ":seen");
+      if (!writeNotificationsEnabled(next, win.localStorage, key(kind))) return preferences("notice.storage");
+    } catch { return preferences("notice.storage"); }
+    refresh();
+  }
+
+  function start(translate, open) {
+    if (!win) return () => {};
+    active = true;
+    t = translate;
+    selectPanel = open;
+    const events = ["online", "focus", "storage"];
+    for (const name of events) win.addEventListener?.(name, refresh);
+    refresh();
+    return () => {
+      active = false;
+      generation++;
+      for (const name of events) win.removeEventListener?.(name, refresh);
+      win.clearTimeout?.(timer);
+      for (const kind of kinds) dismiss(kind);
+    };
+  }
+
+  return { start, toggle, consume: () => publish({ noticePage: null }) };
+}
+
+module.exports = { createNotices };
     };
     __modules["./pet-model.cjs"] = function (module, exports, require) {
 "use strict";
@@ -2496,7 +2693,7 @@ function createPlans(React) {
       const toggle = enabled ? "plan.pause" : last === "draft" ? "plan.enable" : "schedule.resume";
       const result = last === "failed" || last === "unconfirmed" || last === "sent";
       const status = runs[0]?.at === lastAt && runs.length ? runs[0].status : last;
-      return h("li", { key: id },
+      return h("li", { key: id, "data-notice": runs.map(run => run.noticeId).join(" ") },
         h("time", { dateTime: new Date(history ? lastAt : due).toISOString(), title: stamp.replace("T", " ") + " " + zone },
           h("b", null, time), date),
         h("div", { className: "xp-task" },
@@ -2768,7 +2965,7 @@ function createPersonalControls(React) {
       && Date.now() - last.at < 120000;
     return h(React.Fragment, null, alert,
       data.requests.length ? section(heading("confirm"), note(t("plan.timeout")),
-        data.requests.map(item => h("div", { key: item.id, className: "dpb-personal__item" },
+        data.requests.map(item => h("div", { key: item.id, "data-notice": item.noticeId, className: "dpb-personal__item" },
           h("strong", null, item.title.split(" · ").map(part => labels.has(part) ? t("field." + part) : part).join(" · ")),
           note(item.sessionId === "personal-bot-default" ? t("character.name") : item.sessionId),
           h("dl", { className: "dpb-personal__fields" },
@@ -4085,12 +4282,10 @@ const {
   formatDuration,
   markResultsSeen,
   platformLabel,
-  readNotificationsEnabled,
   readSeenResults,
   relativeTimeLabel,
   taskSteps,
   unseenResults,
-  writeNotificationsEnabled,
 } = require("./detail-model.cjs");
 
 /** How often the open character panel re-reads unfinished tasks. */
@@ -4855,6 +5050,11 @@ details.wl-row { display: block; }
   opacity: 0.5;
   cursor: default;
 }
+.dpb-char [data-notice]:focus {
+  outline: 2px solid var(--dsw-alias-state-business-primary);
+  outline-offset: 2px;
+  border-radius: 8px;
+}
 .dpb-char__result {
   display: flex;
   flex-direction: column;
@@ -5426,65 +5626,6 @@ function DetailList(props) {
   );
 }
 
-/**
- * The Bot panel's own identity header. The embedded Conversation content has
- * no main-panel header, so this is the sole chrome above it.
- */
-/** Ask for desktop notification permission when the user turns the switch on. */
-async function requestDesktopPermission() {
-  try {
-    const api = window.Notification;
-    if (!api) return false;
-    if (api.permission === "granted") return true;
-    return await api.requestPermission() === "granted";
-  } catch {
-    return false;
-  }
-}
-
-/** Best-effort desktop notification for one newly finished task. */
-function notifyDesktopResult(t, result) {
-  try {
-    const api = typeof window === "undefined" ? null : window.Notification;
-    if (!api || api.permission !== "granted") return;
-    const title = t("detail.notification.title").replace("{state}", resultStateLabel(t, result.state));
-    const body = [result.targetTitle || result.targetSessionId]
-      .filter((part) => typeof part === "string" && part.length > 0)
-      .join(" · ")
-      .slice(0, 200);
-    new api(title, { body, tag: "personal-bot-" + result.taskId });
-  } catch {
-    // A failed notification never breaks the panel.
-  }
-}
-
-// The client plugin outlives the conversation panel. A background tab can
-// still receive completions without retaining the Bot Session itself.
-function watchResults(store, t) {
-  if (typeof window === "undefined" || typeof window.setInterval !== "function") return () => {};
-  let previous = null;
-  function update() {
-    const rows = store.getSnapshot().character?.results;
-    if (!rows) return;
-    if (previous && readNotificationsEnabled()) {
-      for (const row of rows) if (!previous.has(row.taskId)) notifyDesktopResult(t, row);
-    }
-    previous = new Set(rows.map(row => row.taskId));
-  }
-  const unsubscribe = store.subscribe(update);
-  function refresh() {
-    if (readNotificationsEnabled()) void store.loadCharacterStatus();
-  }
-  refresh();
-  const timer = window.setInterval(refresh, 20000);
-  window.addEventListener("online", refresh);
-  return () => {
-    window.clearInterval(timer);
-    window.removeEventListener("online", refresh);
-    unsubscribe();
-  };
-}
-
 const QUICK_ACTIONS = Object.freeze([
   Object.freeze({ id: "sessions", label: "detail.quick.sessions", prompt: "detail.quick.prompt.sessions" }),
   Object.freeze({ id: "workspaces", label: "detail.quick.workspaces", prompt: "detail.quick.prompt.workspaces" }),
@@ -5519,6 +5660,7 @@ function timeLabel(value) {
 }
 
 const ICON_PATHS = Object.freeze({
+  calendar: "M2.5 4h11v9h-11zM5 2.5v3M11 2.5v3M2.5 7.5h11",
   sessions: "M3 4.5h10v7H7l-3 2.5v-2.5H3z",
   code: "M5.5 5L2.5 8l3 3M10.5 5l3 3-3 3",
   users: "M6 7.5a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM2.5 13a3.5 3.5 0 0 1 7 0M11 4a2 2 0 0 1 0 4M12 9.5a3.5 3.5 0 0 1 1.5 3.5",
@@ -5587,6 +5729,7 @@ function BotResultCard(props) {
     {
       className: "dpb-char__result",
       "data-personal-bot-result": result.taskId,
+      "data-notice": result.noticeId,
       "data-state": result.state,
     },
     h(
@@ -6016,6 +6159,41 @@ function BotConnectorsSection(props) {
   );
 }
 
+// Observe the heading so a tall result can be read even in a small pane.
+function observeReceipts(cards, onSeen) {
+  if (!cards.length) return;
+  const doc = cards[0].ownerDocument;
+  const Observer = doc.defaultView?.IntersectionObserver;
+  const pending = new Map(cards.map(card =>
+    [card.querySelector(".dpb-char__result-head") || card, card.dataset.personalBotResult]));
+  let observer;
+  function watch() {
+    observer?.disconnect();
+    observer = null;
+    if (doc.hidden || !pending.size) return;
+    if (!Observer) return onSeen([...pending.values()]);
+    observer = new Observer((entries, source) => {
+      if (doc.hidden || source !== observer) return;
+      const ids = [];
+      for (const { target, intersectionRatio } of entries) {
+        if (intersectionRatio < 0.5 || !pending.has(target)) continue;
+        ids.push(pending.get(target));
+        pending.delete(target);
+        source.unobserve(target);
+      }
+      if (ids.length) onSeen(ids);
+    }, { threshold: 0.5 });
+    for (const item of pending.keys()) observer.observe(item);
+  }
+  doc.addEventListener("visibilitychange", watch);
+  watch();
+  return () => {
+    doc.removeEventListener("visibilitychange", watch);
+    observer?.disconnect();
+    observer = null;
+  };
+}
+
 /**
  * The Dot-style character pane beside the conversation: who the Bot is, when
  * it was last active, quick prompts, the tasks it is running, the results it
@@ -6032,7 +6210,7 @@ function BotCharacterPane(props) {
     lastActiveAt,
     now,
     cwd,
-    notifications,
+    noticeOptions = {},
     onToggleNotifications,
     onQuickAction,
     onRefresh,
@@ -6084,15 +6262,34 @@ function BotCharacterPane(props) {
     event.preventDefault?.();
   }
   const [page, setPage] = useState(props.pageRequest?.page || "activity");
+  const pane = useRef(null);
+  const located = useRef(null);
   useEffect(() => { props.onActivity?.(page === "activity"); }, [page]);
   const personal = props.personal || { data: null };
   useEffect(() => {
     if (props.pageRequest) setPage(props.pageRequest.page);
+    if (props.pageRequest?.kind === "tasks") setAttention(false);
   }, [props.pageRequest]);
   const controls = id => h(Controls, { state: personal, page: id, t });
   const [attention, setAttention] = useState(false);
   const needsReview = results.filter(row => row.state !== "completed" || row.deliveryFailed);
   const filtered = attention && needsReview.length ? needsReview : results;
+  useEffect(() => {
+    const request = props.pageRequest;
+    if (!request?.id || request.page !== page || located.current === request || !pane.current) return;
+    if (!/^[a-f0-9]{32}$/.test(request.id)) return;
+    const item = pane.current.querySelector('[data-notice~="' + request.id + '"]');
+    if (!item) return;
+    located.current = request;
+    item.scrollIntoView({ block: "center", inline: "nearest" });
+    item.tabIndex = -1;
+    item.focus({ preventScroll: true });
+  }, [props.pageRequest, page, personal.data, results, attention]);
+  useEffect(() => {
+    if (page !== "activity" || !props.activePanel || !results.length || !pane.current) return;
+    const cards = [...pane.current.querySelectorAll("[data-personal-bot-result]")];
+    return observeReceipts(cards, props.onSeen);
+  }, [page, props.activePanel, results, attention]);
   const emptyResults = !results.length && phase === "ready";
   let resultsBody;
   if (emptyResults) {
@@ -6131,6 +6328,7 @@ function BotCharacterPane(props) {
     "aside",
     {
       className: "dpb-char",
+      ref: pane,
       "data-personal-bot-detail": "",
       "aria-label": t("detail.title"),
       style: { "--dpb-char-width": `${width}px` },
@@ -6301,26 +6499,25 @@ function BotCharacterPane(props) {
       "section",
       { className: "dpb-char__section" },
       h("h3", { className: "dpb-char__section-title" }, t("detail.notifications.title")),
-      props.denied ? h("p", { role: "alert", className: "dpb-char__note" }, t("panel.off")) : null,
-      h(
-        "div",
-        { className: "dpb-char__switch-row" },
-        h("span", { className: "dpb-char__row-icon" }, charIcon("bell")),
-        h(
-          "span",
-          { className: "dpb-char__switch-text" },
-          h("span", { className: "dpb-char__switch-title" }, t("detail.notifications.body")),
-        ),
+      [
+        ["tasks", "tasks", "detail.notifications.body"],
+        ["plans", "calendar", "notice.label.plans"],
+        ["approvals", "bell", "notice.label.approvals"],
+      ].map(([kind, icon, label]) => h("div", { key: kind, className: "dpb-char__switch-row" },
+        h("span", { className: "dpb-char__row-icon" }, charIcon(icon)),
+        h("span", { className: "dpb-char__switch-text" },
+          h("span", { className: "dpb-char__switch-title" }, t(label))),
         h("button", {
-          type: "button",
-          role: "switch",
-          className: "dpb-char__switch",
-          "data-personal-bot-notifications": "",
-          "aria-checked": notifications ? "true" : "false",
-          "aria-label": t("detail.notifications.body"),
-          onClick: onToggleNotifications,
+          type: "button", role: "switch", className: "dpb-char__switch",
+          "data-personal-bot-notifications": kind,
+          "aria-checked": noticeOptions[kind] ? "true" : "false",
+          "aria-label": t(label),
+          disabled: noticeOptions.busy,
+          onClick: () => onToggleNotifications(kind),
         }),
-      ),
+      )),
+      h("p", { className: "dpb-char__note" }, t("notice.note")),
+      noticeOptions.error ? h("p", { role: "alert", className: "dpb-char__note dpb-char__note--error" }, t(noticeOptions.error)) : null,
     ),
     h(
       "section",
@@ -6409,16 +6606,14 @@ function createComponents(store) {
     const [detailOpen, setDetails] = useState(false);
     const [openConnection, setCloudOpen] = useState(false);
     const [pageRequest, setPageRequest] = useState(null);
-    function setDetailOpen(value, page = "activity") {
+    function setDetailOpen(value, page = "activity", intent = null) {
       setCloudOpen(false);
       setReadingActivity(page === "activity");
-      setPageRequest({ page });
+      setPageRequest(intent || { page });
       setDetails(value);
     }
     const [readingActivity, setReadingActivity] = useState(true);
     const [seenResults, setSeenResults] = useState(() => readSeenResults());
-    const [denied, setDenied] = useState(false);
-    const [notifications, setNotifications] = useState(() => readNotificationsEnabled());
     const [now, setNow] = useState(() => Date.now());
     const [sessionInfo, setSessionInfo] = useState(null);
 
@@ -6563,6 +6758,13 @@ function createComponents(store) {
       shownDraft.current = draftId;
       setDetailOpen(true, "settings");
     }, [active, cloudOpen, draftId]);
+    useEffect(() => {
+      if (!active || !chatMode || !snapshot.noticePage) return;
+      setDetailOpen(true, snapshot.noticePage.page, snapshot.noticePage);
+      store.notices.consume();
+      void store.loadCharacterStatus();
+      void personal.request(null, true);
+    }, [active, chatMode, snapshot.noticePage]);
     const sessionRunning = Boolean(attachForSession && attachForSession.snapshot && attachForSession.snapshot.running);
 
     // The Host moves a listed Bot Session to a hidden one as soon as it goes
@@ -6595,7 +6797,7 @@ function createComponents(store) {
     const hasActiveTasks = activeTasks.length > 0;
     const characterStalled = (snapshot.characterFailures || 0) >= STATUS_POLL_MAX_FAILURES;
     useEffect(() => {
-      if (!detailOpen || !hasActiveTasks || characterStalled) return undefined;
+      if (!active || !detailOpen || !hasActiveTasks || characterStalled) return undefined;
       let cancelled = false;
       let timer = null;
       const schedule = () => {
@@ -6612,22 +6814,22 @@ function createComponents(store) {
         cancelled = true;
         if (timer !== null) clearTimeout(timer);
       };
-    }, [detailOpen, hasActiveTasks, characterStalled]);
+    }, [active, detailOpen, hasActiveTasks, characterStalled]);
     useEffect(() => {
-      if (!detailOpen) return;
+      if (!active || !detailOpen) return;
       setNow(Date.now());
       void store.loadCharacterStatus();
-    }, [detailOpen]);
+    }, [active, detailOpen]);
     useEffect(() => {
       // The Bot is idle (first render, or it just finished a turn): a
       // notification may have delivered a result.
       if (sessionRunning || !activeRef.current) return;
       void store.loadCharacterStatus();
     }, [sessionRunning]);
-    useEffect(() => {
-      if (!detailOpen || !readingActivity || results.length === 0) return;
-      setSeenResults(markResultsSeen(results));
-    }, [detailOpen, readingActivity, character]);
+    function onSeen(ids) {
+      const fresh = ids.filter(id => !seenResults.includes(id));
+      if (fresh.length) setSeenResults(markResultsSeen(fresh.map(taskId => ({ taskId }))));
+    }
     useEffect(() => {
       const list = sessions && sessions.list;
       if (!list || typeof list.subscribe !== "function") return undefined;
@@ -6638,21 +6840,6 @@ function createComponents(store) {
       read();
       return list.subscribe(read);
     }, [sessions, attachSessionId]);
-    function toggleNotifications() {
-      const next = !notifications;
-      setNotifications(next);
-      writeNotificationsEnabled(next);
-      setDenied(false);
-      if (next && typeof window !== "undefined") {
-        void requestDesktopPermission().then(granted => {
-          if (granted) return;
-          writeNotificationsEnabled(false);
-          setNotifications(false);
-          setDenied(true);
-        });
-      }
-    }
-
     function quickAction(prompt, { replace = false } = {}) {
       if (typeof promptBot !== "function" || !attachSessionId) return;
       const inserted = promptBot(attachSessionId, prompt, replace ? undefined : t("detail.quick.draftKept"));
@@ -6755,13 +6942,14 @@ function createComponents(store) {
       if (!attachedReference) {
         pill = { state: "loading", text: t("chat.status.loading"), actionLabel: null, onAction: null };
       } else if (personal.data?.requests?.length && (!detailOpen || !readingActivity)) {
-        pill = { state: "results", text: t("plan.confirm"), actionLabel: t("detail.results.view"), onAction: () => { setDetailOpen(true); } };
+        pill = { state: "results", text: t("plan.confirm"), actionLabel: t("detail.results.view"),
+          onAction: () => setDetailOpen(true, "activity", { page: "activity", kind: "approvals", id: personal.data.requests[0].noticeId }) };
       } else if (unseen.length > 0) {
         pill = {
           state: "results",
           text: t("detail.results.new").replace("{n}", String(unseen.length)),
           actionLabel: t("detail.results.view"),
-          onAction: () => { setDetailOpen(true); },
+          onAction: () => setDetailOpen(true, "activity", { page: "activity", kind: "tasks", id: unseen[0].noticeId }),
         };
       }
       return h(
@@ -6824,6 +7012,7 @@ function createComponents(store) {
             ? h(BotCharacterPane, {
                 personal,
                 pageRequest, onActivity: setReadingActivity,
+                onSeen, activePanel: active,
                 t,
                 host: character ? character.host : null,
                 counts,
@@ -6833,8 +7022,8 @@ function createComponents(store) {
                 lastActiveAt: sessionInfo ? sessionInfo.updatedAt : null,
                 now,
                 cwd: sessionInfo ? sessionInfo.cwd : null,
-                notifications, denied,
-                onToggleNotifications: toggleNotifications,
+                noticeOptions: snapshot.noticeOptions,
+                onToggleNotifications: store.notices.toggle,
                 onQuickAction: quickAction,
                 onRefresh: refreshCharacter,
                 onCopy: copyText,
@@ -6922,13 +7111,13 @@ function createComponents(store) {
 
 module.exports = {
   PANEL_CSS,
-  watchResults,
   STATUS_POLL_MAX_FAILURES,
   STATUS_POLL_MS,
   BotActiveTask,
   BotCharacterPane,
   BotConnectorsSection,
   BotResultCard,
+  observeReceipts,
   createComponents,
 };
     };
@@ -6938,7 +7127,7 @@ module.exports = {
 const { createBotStore } = require("./store.cjs");
 const { LEGACY_PET_POSITION_KEY } = require("./pet-model.cjs");
 const { createConnectorsController } = require("./connectors.cjs");
-const { createComponents, watchResults } = require("./ui.cjs");
+const { createComponents } = require("./ui.cjs");
 const { BotChatSlot } = require("./chat-surface.cjs");
 const { zh, en } = require("./locales.cjs");
 const {
@@ -7042,7 +7231,7 @@ function apply(ctx) {
     "dsh-xixi-bot: onboarding conversation definition",
   );
   const t = ctx.locale.bind(LOCALE_NS);
-  ctx.effect(() => watchResults(store, t), "dsh-xixi-bot: task notifications");
+  ctx.effect(() => store.notices.start(t, () => ctx.layout?.selectPanel?.(PANEL_ID)), "dsh-xixi-bot: task notifications");
   const { BotSidebarIcon, BotHeaderAvatar, BotPanel } = createComponents(store);
 
   // The character pane's connector section reads the platform's own routes.
