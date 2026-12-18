@@ -78,12 +78,11 @@ test('credentials and system settings are blocked, outbound and sensitive action
   let seen = desktop.observe({ app: 'Keychain Access', window: 'login', summary: 'keys' })
   assert.equal(desktop.commit({ frameId: seen.frame.id, actions: [{ id: 'k', type: 'click', x: 1, y: 1 }] }).decisions[0].decision, 'BLOCK')
 
-  seen = desktop.observe({ app: 'Mail', window: 'New message', summary: 'draft' })
+  seen = desktop.observe({ app: 'Mail', window: 'New message', summary: 'draft', area: AREA })
   const asked = desktop.commit({ frameId: seen.frame.id, actions: [{ id: 'send', type: 'key', key: 'Enter' }, { id: 'del', type: 'click', x: 1, y: 1, sensitive: true }, { id: 'nope', type: 'launch' }] })
   assert.deepEqual(asked.decisions.map((entry) => entry.decision), ['ASK_USER', 'ASK_USER', 'BLOCK'])
-  desktop.approve('send')
-  const after = desktop.commit({ frameId: seen.frame.id, actions: [{ id: 'send', type: 'key', key: 'Enter' }] })
-  assert.equal(after.decisions[0].decision, 'EXECUTE')
+  const after = desktop.release(asked.callId, seen.frame.id, { id: 'send', type: 'key', key: 'Enter' })
+  assert.equal(after.decision, 'EXECUTE')
   // A click without a usable point never runs.
   assert.equal(desktop.commit({ frameId: seen.frame.id, actions: [{ id: 'blind', type: 'click' }] }).decisions[0].decision, 'BLOCK')
 })
@@ -107,4 +106,47 @@ test('the report carries the counts and the commit-to-result timings', () => {
   assert.ok(report.timeline.some((event) => event.kind === 'result' && event.ok === false))
   assert.equal(desktopCall(desktop, { operation: 'reset' }).revision, 1)
   assert.throws(() => desktopCall(desktop, { operation: 'nope' }), /unknown operation/)
+})
+
+test('invalid points are blocked before approval and scaled edge pixels stay inside the display', () => {
+  const area = { imageWidth: 1280, imageHeight: 800, width: 640, height: 400, originX: -640, originY: 10 }
+  assert.deepEqual(mapImagePoint({ x: 1279, y: 799 }, area), { x: -1, y: 409 })
+  assert.equal(mapImagePoint({ x: null, y: null }, area), null)
+  assert.equal(mapImagePoint({ x: 1, y: 1 }, { ...area, originY: Infinity }), null)
+  const { desktop } = session()
+  const frameId = desktop.observe({ app: 'Editor', area }).frame.id
+  const invalid = { id: 'reused', type: 'right_click', x: 1280, y: 40, sensitive: true }
+  assert.equal(desktop.commit({ frameId, actions: [invalid] }).decisions[0].decision, 'BLOCK')
+  assert.equal(desktop.commit({ frameId, actions: [{ ...invalid, x: 10 }] }).decisions[0].decision, 'ASK_USER')
+})
+
+test('an owner response is bound to its round, frame and exact action and consumed even on mismatch', () => {
+  const { desktop } = session()
+  const frameId = desktop.observe({ app: 'Editor', area: AREA }).frame.id
+  const action = { id: 'same', type: 'type', text: 'initial', sensitive: true }
+  const submit = () => desktop.commit({ frameId, actions: [action] })
+  const first = submit()
+  const second = submit()
+  assert.throws(() => desktop.release(first.callId, frameId, { ...action, text: 'changed' }), /changed/)
+  assert.throws(() => desktop.release(first.callId, frameId, action), /expired/)
+  assert.throws(() => desktop.release(second.callId, 'different-frame', action), /changed/)
+  assert.equal(submit().decisions[0].decision, 'ASK_USER')
+  assert.throws(() => desktopCall(desktop, { operation: 'approve', action_id: 'same' }), /unknown/)
+  const third = desktop.commit({ frameId, actions: [action, { ...action, sensitive: false }] })
+  assert.deepEqual(third.decisions.map(d => d.decision), ['ASK_USER', 'DUPLICATE'])
+  assert.equal(desktop.release(third.callId, frameId, action).decision, 'EXECUTE')
+  assert.throws(() => desktop.release(third.callId, frameId, action), /expired/)
+  assert.equal(submit().decisions[0].decision, 'DUPLICATE')
+  assert.doesNotMatch(JSON.stringify(desktop.report()), /initial|changed/)
+})
+
+test('modified return in a messaging app needs confirmation and a fresh observation invalidates the pending gesture', () => {
+  const { desktop } = session()
+  const frameId = desktop.observe({ app: 'Mail', window: 'Draft' }).frame.id
+  const action = { id: 'send', type: 'key', key: 'ctrl+Return' }
+  const submit = desktop.commit({ frameId, actions: [action] })
+  assert.equal(submit.decisions[0].decision, 'ASK_USER')
+  const next = desktop.observe({ app: 'Mail', window: 'New draft' }).frame.id
+  assert.equal(desktop.release(submit.callId, frameId, action).decision, 'REPLAN')
+  assert.equal(desktop.commit({ frameId: next, actions: [action] }).decisions[0].decision, 'ASK_USER')
 })

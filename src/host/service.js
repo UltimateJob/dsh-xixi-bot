@@ -300,6 +300,9 @@ export class PersonalBotService {
 
   async cloudStep(agent, input, signal) {
     this._assertRegisteredCaller(agent)
+    if (input.type !== 'status' && this.agenda.read().takeover) {
+      throw invalidArgument('Owner has control. Stop cloud actions, including observation. Wait until the owner hands back control.')
+    }
     try {
       if (input.type === 'setup') return this.cloudSetup.suggest(input)
       const result = await this.cloud.bot(agent, input, signal, this.ctx.get?.('attachments'))
@@ -407,7 +410,6 @@ export class PersonalBotService {
         throw invalidArgument('Observe the desktop again')
       }
       signal?.throwIfAborted?.()
-      this.desktop.approve(decision.id)
       result.decisions[index] = this.desktop.release(result.callId, result.frameId, action)
     }
     return result

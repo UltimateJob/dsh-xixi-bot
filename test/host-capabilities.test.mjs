@@ -194,6 +194,8 @@ test('first call without a setup job or a recent summary survives DSH lossless o
   assertLossless(status)
   assert.equal(status.configured, true)
   assert.equal(status.takeover, true)
+  assert.equal(status.ownerControl, true)
+  assert.match(status.next, /Only status is allowed/)
   assert.equal(status.setup, 'idle')
   assert.equal(service.personalState().runtime.cloud, true)
   assertPrivate(status)
@@ -253,4 +255,13 @@ test('progress tool rechecks owner identity after reading, and discloses no memo
   session.header.agentPreset = 'standard'
   gate.resolve([])
   await assert.rejects(pending)
+})
+
+test('a held desktop exposes status only, including when the model asks to change the connection', async () => {
+  const { agent, definitions, service } = fixture()
+  for (const type of ['setup', 'check', 'observe', 'right_click', 'run']) {
+    await assert.rejects(definitions.get('personal_bot_cloud').execute({ type }, { agent }), /Owner has control/)
+  }
+  assert.deepEqual(service.cloudSetup.view(), { draft: null, job: null })
+  assert.deepEqual(service.confirmations.list(), [])
 })

@@ -141,7 +141,13 @@ export class CloudComputer {
     const { cloud, takeover } = this.agenda.read()
     if (input.type === 'status') {
       const { counts, latencyMs } = this.desktop.report()
-      return { configured: Boolean(cloud), takeover, counts, latencyMs }
+      return {
+        configured: Boolean(cloud), takeover, counts, latencyMs,
+        ...(takeover && {
+          ownerControl: true,
+          next: 'STOP. The human owner controls this desktop. Only status is allowed. Do not check, observe or send any input. Ask the user to hand back control before continuing.',
+        }),
+      }
     }
     if (!cloud || takeover || this.busy || this.ownerWrite) throw new Error('Cloud computer unavailable or in owner control')
     const action = botAction(input)
@@ -200,7 +206,6 @@ export class CloudComputer {
       try {
         await ask()
         validate()
-        this.desktop.approve(decision.id)
         const next = this.desktop.release(callId, frame.id, { ...pending, id: decision.id })
         if (next.decision !== 'EXECUTE') return { decision: next.decision }
         const result = await this.run(cloud, { ...action, windowId: frame.windowId, window: frame.window }, abort)

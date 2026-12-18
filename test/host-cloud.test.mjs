@@ -45,13 +45,14 @@ test('every remote gesture needs a separate image and confirmation, and reports 
 })
 
 test('takeover aborts queued commands, blocks the bot and keeps owner viewing available', async () => {
-  const { cloud, state, writes, confirmations } = setup()
+  const { cloud, state, writes, confirmations, observe } = setup()
   const work = cloud.bot(agent, { type: 'run', command: 'pwd' })
   assert.equal(confirmations.list().length, 1)
   state.takeover = true
   cloud.interrupt()
   await assert.rejects(work)
   assert.equal(confirmations.list().length, 0)
+  await assert.rejects(observe(), /owner control/)
   await assert.rejects(cloud.bot(agent, { type: 'run', command: 'pwd' }))
   await assert.rejects(cloud.owner({ type: 'run', command: 'pwd' }))
   assert.equal((await cloud.owner({ type: 'observe' })).window, 'Editor')

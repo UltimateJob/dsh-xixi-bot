@@ -16,7 +16,7 @@
  * - per-action claims, so a repeated action id never runs twice;
  * - timings from commit to result.
  */
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 
 export const DESKTOP_ACTION_TYPES = Object.freeze(['click', 'double_click', 'right_click', 'type', 'key', 'scroll', 'drag', 'wait'])
 
@@ -40,19 +40,29 @@ export function mapImagePoint(point, area) {
   const imageHeight = Number(area?.imageHeight)
   const width = Number(area?.width)
   const height = Number(area?.height)
-  const x = Number(point?.x)
-  const y = Number(point?.y)
+  const x = point?.x
+  const y = point?.y
+  const originX = area?.originX ?? 0
+  const originY = area?.originY ?? 0
+  if (![originX, originY, width, height, originX + width, originY + height].every(Number.isSafeInteger)) return null
   if (![imageWidth, imageHeight, width, height, x, y].every(Number.isFinite)) return null
   if (imageWidth <= 0 || imageHeight <= 0 || width <= 0 || height <= 0 || x < 0 || y < 0 || x >= imageWidth || y >= imageHeight) return null
   return {
-    x: Math.round((Number(area.originX) || 0) + (x / imageWidth) * width),
-    y: Math.round((Number(area.originY) || 0) + (y / imageHeight) * height),
+    x: originX + Math.min(width - 1, Math.round((x / imageWidth) * width)),
+    y: originY + Math.min(height - 1, Math.round((y / imageHeight) * height)),
   }
 }
 
 function percentile(sorted, fraction) {
   if (sorted.length === 0) return null
   return sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * fraction))]
+}
+
+// Store no keystrokes or clipboard contents while waiting for a decision.
+// Bind every field in the flat tool schema, including the resolved defaults.
+function signature(action, actionId, frameId, revision) {
+  const fields = { ...action, id: actionId, frameId, revision: action.revision ?? revision }
+  return createHash('sha256').update(JSON.stringify(Object.keys(fields).sort().map(key => [key, fields[key]]))).digest('hex')
 }
 
 /**
@@ -67,7 +77,6 @@ export function createDesktopSession({ now = () => Date.now(), id = () => random
   let frame = null
   let timeline = []
   const claimed = new Set()
-  const approved = new Set()
   const calls = new Map()
   const counts = { observed: 0, committed: 0, executed: 0, dropped: 0, replanned: 0, blocked: 0, asked: 0, duplicates: 0, interrupts: 0, results: 0 }
   const latencies = []
@@ -78,7 +87,6 @@ export function createDesktopSession({ now = () => Date.now(), id = () => random
   }
 
   function observe(input) {
-    approved.clear()
     const previous = frame
     frame = {
       id: id(),
@@ -95,7 +103,6 @@ export function createDesktopSession({ now = () => Date.now(), id = () => random
   }
 
   function interrupt(reason) {
-    approved.clear()
     frame = null
     paused = true
     revision += 1
@@ -113,14 +120,7 @@ export function createDesktopSession({ now = () => Date.now(), id = () => random
     return { revision, paused }
   }
 
-  function approve(actionId) {
-    const key = text(actionId)
-    if (key) approved.add(key)
-    record('approve', { actionId: key })
-    return { approved: key }
-  }
-
-  function decide(action) {
+  function decide(action, approved = false) {
     const actionId = text(action?.id) || id()
     const type = text(action?.type)
     const base = { id: actionId, type }
@@ -136,11 +136,6 @@ export function createDesktopSession({ now = () => Date.now(), id = () => random
       counts.blocked += 1
       return { ...base, decision: 'BLOCK', reason: 'not permitted here' }
     }
-    const outbound = type === 'key' && /^(enter|return)$/i.test(text(action?.key)) && matches(OUTBOUND_APPS, `${frame.app} ${frame.window}`)
-    if ((action?.sensitive === true || outbound) && !approved.has(actionId)) {
-      counts.asked += 1
-      return { ...base, decision: 'ASK_USER', reason: outbound ? 'Enter sends to other people here' : 'marked sensitive' }
-    }
     if (claimed.has(actionId)) {
       counts.duplicates += 1
       return { ...base, decision: 'DUPLICATE', reason: 'already dispatched' }
@@ -153,8 +148,12 @@ export function createDesktopSession({ now = () => Date.now(), id = () => random
       counts.blocked += 1
       return { ...base, decision: 'BLOCK', reason: 'no usable point or frame geometry' }
     }
+    const outbound = type === 'key' && /(?:^|\+)(enter|return)$/i.test(text(action?.key)) && matches(OUTBOUND_APPS, `${frame.app} ${frame.window}`)
+    if ((action?.sensitive === true || outbound) && !approved) {
+      counts.asked += 1
+      return { ...base, decision: 'ASK_USER', reason: outbound ? 'Enter sends to other people here' : 'marked sensitive' }
+    }
     claimed.add(actionId)
-    approved.delete(actionId)
     counts.executed += 1
     return { ...base, decision: 'EXECUTE', mapped }
   }
@@ -164,9 +163,19 @@ export function createDesktopSession({ now = () => Date.now(), id = () => random
     if (calls.has(callId)) throw new Error('Desktop round already submitted')
     const actions = Array.isArray(input?.actions) ? input.actions.slice(0, 20) : []
     counts.committed += 1
-    const decisions = actions.map((action) => decide({ frameId: input?.frameId, ...action }))
+    const pending = new Map()
+    const decisions = actions.map(action => {
+      const key = text(action?.id)
+      if (key && pending.has(key)) {
+        counts.duplicates++
+        return { id: key, type: text(action.type), decision: 'DUPLICATE', reason: 'already submitted' }
+      }
+      const decision = decide({ ...action, frameId: input.frameId })
+      if (decision.decision === 'ASK_USER') pending.set(decision.id, signature(action, decision.id, frame.id, revision))
+      return decision
+    })
     if (calls.size >= 1000) calls.delete(calls.keys().next().value)
-    calls.set(callId, { at: now(), done: false, superseded: false, ids: decisions.filter((entry) => entry.decision === 'EXECUTE').map((entry) => entry.id) })
+    calls.set(callId, { at: now(), done: false, superseded: false, pending, ids: decisions.filter((entry) => entry.decision === 'EXECUTE').map((entry) => entry.id) })
     record('commit', { callId, decisions: decisions.map((entry) => `${entry.id}:${entry.decision}`) })
     return { callId, revision, paused, frameId: frame?.id ?? null, decisions }
   }
@@ -174,7 +183,14 @@ export function createDesktopSession({ now = () => Date.now(), id = () => random
   function release(callId, frameId, action) {
     const call = calls.get(callId)
     if (!call || call.done || call.superseded) throw new Error('Desktop round expired')
-    const decision = decide({ ...action, frameId })
+    // Only the host calls release, after a positive owner response. Consume
+    // the exact proposal before rechecking it, including on stale frames.
+    const key = text(action?.id)
+    const expected = call.pending.get(key)
+    call.pending.delete(key)
+    if (!expected || expected !== signature(action, key, frameId, revision)) throw new Error('Desktop action changed or expired')
+    record('approve', { actionId: key })
+    const decision = decide({ ...action, frameId }, true)
     if (decision.decision === 'EXECUTE') call.ids.push(decision.id)
     return decision
   }
@@ -220,14 +236,13 @@ export function createDesktopSession({ now = () => Date.now(), id = () => random
     frame = null
     timeline = []
     claimed.clear()
-    approved.clear()
     calls.clear()
     for (const key of Object.keys(counts)) counts[key] = 0
     latencies.length = 0
     return { revision, paused }
   }
 
-  return { observe, interrupt, resume, approve, commit, release, result, report, reset }
+  return { observe, interrupt, resume, commit, release, result, report, reset }
 }
 
 /** One tool call into the session. */
@@ -239,7 +254,6 @@ export function desktopCall(session, input) {
     case 'result': return session.result(input)
     case 'interrupt': return session.interrupt(input.reason)
     case 'resume': return session.resume()
-    case 'approve': return session.approve(input.action_id)
     case 'report': return session.report()
     case 'reset': return session.reset()
     default: throw new Error(`unknown operation "${operation}"`)
